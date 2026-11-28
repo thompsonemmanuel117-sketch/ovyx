@@ -1434,6 +1434,13 @@
     if (welcome && !welcome.dataset.ovyxNativeWelcome) {
       welcome.dataset.ovyxNativeWelcome = '1';
       welcome.classList.add('ovyx-native-welcome');
+      // The first render can inherit the legacy welcome card from the original
+      // panel markup. Replace that copy immediately instead of waiting for the
+      // user to start a New Chat before the concise empty state appears.
+      const prompt = document.createElement('div');
+      prompt.className = 'ovyx-native-welcome-prompt';
+      prompt.textContent = 'What can I help you with?';
+      welcome.replaceChildren(prompt);
     }
     return true;
   }
