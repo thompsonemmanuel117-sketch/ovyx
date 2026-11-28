@@ -80,7 +80,7 @@
       close.title = 'Back to previous page';
     }
     const input = assistant.querySelector('#bot-chat-input');
-    if (input) input.placeholder = 'Ask OVYX about your workspace, projects or next step…';
+    if (input) input.placeholder = 'Message OVYX AI…';
     return true;
   }
 
