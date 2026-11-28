@@ -196,6 +196,18 @@ try {
       composerHintAbsent: !document.querySelector('#kernel-brain-bot-panel .ovyx-native-composer-hint'),
       conciseWelcome: document.querySelector('#bot-chat-history .ovyx-native-welcome-prompt')?.textContent === 'What can I help you with?',
       placeholder: document.getElementById('bot-chat-input')?.getAttribute('placeholder'),
+      composer: (() => {
+        const root = document.querySelector('#kernel-brain-bot-panel .ovyx-native-composer');
+        const width = selector => root?.querySelector(selector)?.getBoundingClientRect().width || 0;
+        return {
+          display: root ? getComputedStyle(root).display : '',
+          height: root?.getBoundingClientRect().height || 0,
+          inputWidth: width('#bot-chat-input'),
+          attachWidth: width('.ovyx-native-attach'),
+          micWidth: width('.ovyx-native-mic'),
+          sendWidth: width('.ovyx-native-send'),
+        };
+      })(),
     }));
     assert.equal(cleanChrome.workspaceStripHidden, true,
       '[' + target.name + '] redundant workspace/personal-workspace status strip must be hidden.');
@@ -205,6 +217,16 @@ try {
       '[' + target.name + '] empty chat must use one short welcome prompt instead of a long UX paragraph.');
     assert.equal(cleanChrome.placeholder, 'Message OVYX AI…',
       '[' + target.name + '] composer placeholder must be concise and conversational.');
+    assert.equal(cleanChrome.composer.display, 'grid',
+      '[' + target.name + '] composer must use the compact four-column layout.');
+    assert.ok(cleanChrome.composer.height <= 82,
+      '[' + target.name + '] idle composer must remain compact instead of becoming a tall input board: ' + JSON.stringify(cleanChrome.composer));
+    assert.ok(cleanChrome.composer.inputWidth > 90,
+      '[' + target.name + '] message field must retain flexible usable width: ' + JSON.stringify(cleanChrome.composer));
+    for (const control of ['attachWidth', 'micWidth', 'sendWidth']) {
+      assert.ok(cleanChrome.composer[control] >= 36 && cleanChrome.composer[control] <= 50,
+        '[' + target.name + '] composer action control must stay balanced: ' + control + ' ' + JSON.stringify(cleanChrome.composer));
+    }
     assert.equal(emptyStateLayout.display, 'grid',
       '[' + target.name + '] the empty transcript must use the dedicated centered grid layout.');
     assert.match(emptyStateLayout.placeContent, /center/,
