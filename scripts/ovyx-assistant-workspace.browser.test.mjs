@@ -196,6 +196,18 @@ try {
       composerHintAbsent: !document.querySelector('#kernel-brain-bot-panel .ovyx-native-composer-hint'),
       conciseWelcome: document.querySelector('#bot-chat-history .ovyx-native-welcome-prompt')?.textContent === 'What can I help you with?',
       placeholder: document.getElementById('bot-chat-input')?.getAttribute('placeholder'),
+      composer: (() => {
+        const root = document.querySelector('#kernel-brain-bot-panel .ovyx-native-composer');
+        const width = selector => root?.querySelector(selector)?.getBoundingClientRect().width || 0;
+        return {
+          display: root ? getComputedStyle(root).display : '',
+          height: root?.getBoundingClientRect().height || 0,
+          inputWidth: width('#bot-chat-input'),
+          attachWidth: width('.ovyx-native-attach'),
+          micWidth: width('.ovyx-native-mic'),
+          sendWidth: width('.ovyx-native-send'),
+        };
+      })(),
     }));
     assert.equal(cleanChrome.workspaceStripHidden, true,
       '[' + target.name + '] redundant workspace/personal-workspace status strip must be hidden.');
@@ -205,6 +217,16 @@ try {
       '[' + target.name + '] empty chat must use one short welcome prompt instead of a long UX paragraph.');
     assert.equal(cleanChrome.placeholder, 'Message OVYX AI…',
       '[' + target.name + '] composer placeholder must be concise and conversational.');
+    assert.equal(cleanChrome.composer.display, 'grid',
+      '[' + target.name + '] composer must use the compact four-column layout.');
+    assert.ok(cleanChrome.composer.height <= 82,
+      '[' + target.name + '] idle composer must remain compact instead of becoming a tall input board: ' + JSON.stringify(cleanChrome.composer));
+    assert.ok(cleanChrome.composer.inputWidth > 90,
+      '[' + target.name + '] message field must retain flexible usable width: ' + JSON.stringify(cleanChrome.composer));
+    for (const control of ['attachWidth', 'micWidth', 'sendWidth']) {
+      assert.ok(cleanChrome.composer[control] >= 36 && cleanChrome.composer[control] <= 50,
+        '[' + target.name + '] composer action control must stay balanced: ' + control + ' ' + JSON.stringify(cleanChrome.composer));
+    }
     assert.equal(emptyStateLayout.display, 'grid',
       '[' + target.name + '] the empty transcript must use the dedicated centered grid layout.');
     assert.match(emptyStateLayout.placeContent, /center/,
@@ -1117,21 +1139,39 @@ try {
     }, null, { timeout: 10000 });
 
     await page.unroute('**/api/support');
-    await page.route('**/api/support', async route => route.fulfill({
-      status: 201,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        ok: true,
-        ticket: { ticketId: 'OVYX-BROWSERFAIL', status: 'open', notificationStatus: 'failed', attachmentCount: 0 },
-      }),
-    }));
+    let failureScenarioRequest = null;
+    await page.route('**/api/support', async route => {
+      failureScenarioRequest = route.request();
+      await route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ok: true,
+          ticket: { ticketId: 'OVYX-BROWSERFAIL', status: 'open', notificationStatus: 'failed', attachmentCount: 0 },
+        }),
+      });
+    });
     await page.locator('#view-support #ovyx-help-support-subject').fill('Email delivery failure check');
     await page.locator('#view-support #ovyx-help-support-message').fill('This test verifies honest email delivery failure messaging.');
-    // The shell's scrollable viewport can still be settling after the
-    // assistant draft focus/route transition; dispatch the real submit-button
-    // click without relying on Playwright's scroll-into-view pointer heuristic.
+    // Submit through the real button after the first request has fully released it.
     await page.locator('#view-support #ovyx-help-support-submit').evaluate(button => button.click());
-    await page.waitForFunction(() => /OVYX-BROWSERFAIL/.test(document.getElementById('ovyx-help-support-status')?.textContent || ''), null, { timeout: 15000 });
+    try {
+      await page.waitForFunction(() => /OVYX-BROWSERFAIL/.test(document.getElementById('ovyx-help-support-status')?.textContent || ''), null, { timeout: 15000 });
+    } catch (error) {
+      const diagnostic = await page.evaluate(() => ({
+        route: window.KernelState?.activeView,
+        status: document.getElementById('ovyx-help-support-status')?.textContent || '',
+        email: document.getElementById('ovyx-help-support-email')?.value || '',
+        userEmail: window.firebase?.auth?.()?.currentUser?.email || '',
+        submitDisabled: !!document.getElementById('ovyx-help-support-submit')?.disabled,
+        formBound: document.getElementById('ovyx-help-support-form')?.dataset?.ovyxSupportEmailBound || null,
+      })).catch(pageError => ({ diagnosticError: String(pageError?.message || pageError) }));
+      console.error('[' + target.name + '] failed-delivery support diagnostic: ' + JSON.stringify({
+        ...diagnostic,
+        requestObserved: !!failureScenarioRequest,
+      }));
+      throw error;
+    }
     assert.match(await page.locator('#ovyx-help-support-status').innerText(), /email delivery was not confirmed/i,
       '[' + target.name + '] a saved ticket with failed email delivery must not be reported as emailed.');
     await page.waitForFunction(() => window.OVYXSupportCenter?.__ovyxStandalonePageRoute === true, null, { timeout: 10000 });

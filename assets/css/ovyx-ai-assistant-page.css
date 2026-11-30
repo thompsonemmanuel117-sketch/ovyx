@@ -301,3 +301,120 @@ body.ovyx-ai-assistant-page-active #ovyx-sentinel-root {
     border-radius: 18px !important;
   }
 }
+
+
+/* Compact native composer rebuild. Keep the action controls predictable on
+   narrow Android screens and let the message field own the flexible width. */
+#view-ai-assistant #kernel-brain-bot-panel.ovyx-native-workspace .ovyx-native-composer {
+  display: grid !important;
+  grid-template-columns: 42px minmax(0, 1fr) 42px 46px !important;
+  align-items: center !important;
+  gap: 7px !important;
+  box-sizing: border-box !important;
+  width: min(100%, 900px) !important;
+  min-width: 0 !important;
+  min-height: 66px !important;
+  padding: 8px !important;
+  border: 1px solid rgba(255,255,255,.12) !important;
+  border-radius: 22px !important;
+  background: #111113 !important;
+  box-shadow: 0 8px 28px rgba(0,0,0,.22) !important;
+}
+#view-ai-assistant #kernel-brain-bot-panel.ovyx-native-workspace .ovyx-native-composer > * {
+  min-width: 0 !important;
+}
+#view-ai-assistant #kernel-brain-bot-panel.ovyx-native-workspace .ovyx-native-composer #bot-chat-input {
+  grid-column: 2 !important;
+  grid-row: 1 !important;
+  display: block !important;
+  box-sizing: border-box !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 44px !important;
+  max-height: 132px !important;
+  margin: 0 !important;
+  padding: 11px 3px !important;
+  border: 0 !important;
+  outline: 0 !important;
+  background: transparent !important;
+  color: #f4f4f5 !important;
+  font: 400 16px/22px Inter, system-ui, sans-serif !important;
+  resize: none !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  overflow-wrap: anywhere !important;
+}
+#view-ai-assistant #kernel-brain-bot-panel.ovyx-native-workspace .ovyx-native-composer #bot-chat-input::placeholder {
+  color: #85858e !important;
+  opacity: 1 !important;
+  white-space: nowrap !important;
+}
+#view-ai-assistant #kernel-brain-bot-panel.ovyx-native-workspace .ovyx-native-composer .ovyx-native-attach {
+  grid-column: 1 !important;
+  grid-row: 1 !important;
+}
+#view-ai-assistant #kernel-brain-bot-panel.ovyx-native-workspace .ovyx-native-composer .ovyx-native-mic {
+  grid-column: 3 !important;
+  grid-row: 1 !important;
+}
+#view-ai-assistant #kernel-brain-bot-panel.ovyx-native-workspace .ovyx-native-send {
+  grid-column: 4 !important;
+  grid-row: 1 !important;
+}
+#view-ai-assistant #kernel-brain-bot-panel.ovyx-native-workspace .ovyx-native-composer .ovyx-native-attach,
+#view-ai-assistant #kernel-brain-bot-panel.ovyx-native-workspace .ovyx-native-composer .ovyx-native-mic,
+#view-ai-assistant #kernel-brain-bot-panel.ovyx-native-workspace .ovyx-native-send {
+  display: inline-flex !important;
+  position: relative !important;
+  align-items: center !important;
+  justify-content: center !important;
+  box-sizing: border-box !important;
+  width: 42px !important;
+  min-width: 42px !important;
+  max-width: 42px !important;
+  height: 42px !important;
+  min-height: 42px !important;
+  max-height: 42px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border-radius: 14px !important;
+  flex: none !important;
+  line-height: 1 !important;
+}
+#view-ai-assistant #kernel-brain-bot-panel.ovyx-native-workspace .ovyx-native-send {
+  width: 46px !important;
+  min-width: 46px !important;
+  max-width: 46px !important;
+  height: 46px !important;
+  min-height: 46px !important;
+  max-height: 46px !important;
+  border-radius: 15px !important;
+}
+#view-ai-assistant #kernel-brain-bot-panel.ovyx-native-workspace > div:last-child {
+  margin-top: auto !important;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom)) !important;
+}
+@media (max-width: 380px) {
+  #view-ai-assistant #kernel-brain-bot-panel.ovyx-native-workspace .ovyx-native-composer {
+    grid-template-columns: 38px minmax(0, 1fr) 38px 42px !important;
+    gap: 5px !important;
+    padding: 7px !important;
+  }
+  #view-ai-assistant #kernel-brain-bot-panel.ovyx-native-workspace .ovyx-native-composer .ovyx-native-attach,
+  #view-ai-assistant #kernel-brain-bot-panel.ovyx-native-workspace .ovyx-native-composer .ovyx-native-mic {
+    width: 38px !important;
+    min-width: 38px !important;
+    max-width: 38px !important;
+    height: 40px !important;
+    min-height: 40px !important;
+    max-height: 40px !important;
+  }
+  #view-ai-assistant #kernel-brain-bot-panel.ovyx-native-workspace .ovyx-native-send {
+    width: 42px !important;
+    min-width: 42px !important;
+    max-width: 42px !important;
+    height: 42px !important;
+    min-height: 42px !important;
+    max-height: 42px !important;
+  }
+}
