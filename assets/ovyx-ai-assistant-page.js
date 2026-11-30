@@ -86,6 +86,43 @@
 
   function setPageState(active) {
     document.body?.classList.toggle('ovyx-ai-assistant-page-active', active);
+
+    // On narrow screens the legacy shell can shrink #app-container to the
+    // height of its current route. CSS percentage heights then resolve against
+    // that short box, leaving the lower phone viewport unused. Give the shell
+    // the actual space below its own top edge while Assistant owns the route.
+    if (window.matchMedia?.('(max-width: 767px)').matches) {
+      const shell = document.getElementById('app-container');
+      const main = shell?.querySelector(':scope > main');
+      const root = viewport();
+      if (active && shell && main && root) {
+        const top = Math.max(0, Math.round(shell.getBoundingClientRect().top));
+        shell.style.setProperty('flex', '1 1 0%', 'important');
+        shell.style.setProperty('height', 'calc(100dvh - ' + top + 'px)', 'important');
+        shell.style.setProperty('min-height', '0', 'important');
+        shell.style.setProperty('max-height', 'none', 'important');
+        shell.style.setProperty('overflow', 'hidden', 'important');
+        main.style.setProperty('display', 'flex', 'important');
+        main.style.setProperty('flex', '1 1 0%', 'important');
+        main.style.setProperty('height', '100%', 'important');
+        main.style.setProperty('min-height', '0', 'important');
+        main.style.setProperty('max-height', 'none', 'important');
+        main.style.setProperty('flex-direction', 'column', 'important');
+        root.style.setProperty('display', 'flex', 'important');
+        root.style.setProperty('flex', '1 1 0%', 'important');
+        root.style.setProperty('height', '100%', 'important');
+        root.style.setProperty('min-height', '0', 'important');
+        root.style.setProperty('max-height', 'none', 'important');
+        root.style.setProperty('flex-direction', 'column', 'important');
+        root.style.setProperty('overflow', 'hidden', 'important');
+      } else if (!active) {
+        [shell, main, root].filter(Boolean).forEach(node => {
+          ['flex','height','min-height','max-height','overflow','display','flex-direction']
+            .forEach(property => node.style.removeProperty(property));
+        });
+      }
+    }
+
     const currentPage = page();
     if (currentPage) {
       currentPage.dataset.active = active ? 'true' : 'false';
