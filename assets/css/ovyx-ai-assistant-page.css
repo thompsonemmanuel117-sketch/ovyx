@@ -469,3 +469,25 @@ body.ovyx-ai-assistant-page-active #ovyx-sentinel-root {
     max-height: none !important;
   }
 }
+
+
+/* Fresh conversation layout: bring the welcome line down beside the composer.
+   The empty transcript previously centered its only child in a full-height
+   scrolling region, creating a large dead gap above the bottom composer.
+   Keep the full-height route for real conversations, but anchor this one
+   welcome item at the bottom of the transcript with a deliberate small gap. */
+#view-ai-assistant #kernel-brain-bot-panel.ovyx-native-workspace #bot-chat-history:has(> .ovyx-native-welcome:only-child) {
+  display: grid !important;
+  place-content: end center !important;
+  align-content: end !important;
+  justify-content: center !important;
+  padding-bottom: 12px !important;
+  overflow-y: hidden !important;
+}
+#view-ai-assistant #kernel-brain-bot-panel.ovyx-native-workspace #bot-chat-history:has(> .ovyx-native-welcome:only-child) > .ovyx-native-welcome {
+  align-self: end !important;
+  margin: 0 auto !important;
+}
+#view-ai-assistant #kernel-brain-bot-panel.ovyx-native-workspace:has(#bot-chat-history > .ovyx-native-welcome:only-child) > div:last-child {
+  margin-top: 0 !important;
+}
