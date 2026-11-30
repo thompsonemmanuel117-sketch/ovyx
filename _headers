@@ -146,3 +146,15 @@
 
 /assets/ovyx-app-studio-visual-redesign.js
   Cache-Control: no-store, no-cache, must-revalidate
+
+# Keep the Assistant presentation assets fresh on mobile browsers. The native
+# workspace runtime can change independently of the main HTML shell, and a
+# stale cached stylesheet can leave the old context strip visible after deploy.
+/assets/css/ovyx-ai-assistant-page.css
+  Cache-Control: no-store, no-cache, must-revalidate, max-age=0
+
+/assets/ovyx-ai-assistant-page.js
+  Cache-Control: no-store, no-cache, must-revalidate, max-age=0
+
+/assets/ovyx-assistant-composer-reliability.js
+  Cache-Control: no-store, no-cache, must-revalidate, max-age=0
