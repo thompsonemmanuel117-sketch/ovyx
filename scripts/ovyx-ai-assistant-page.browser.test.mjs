@@ -66,13 +66,19 @@ try {
       const panel = document.getElementById('kernel-brain-bot-panel');
       const s = surface.getBoundingClientRect();
       const p = panel.getBoundingClientRect();
+      const routerViewport = document.getElementById('view-router-viewport');
+      const v = routerViewport.getBoundingClientRect();
+      const footer = panel.lastElementChild?.getBoundingClientRect();
       const dock = document.getElementById('ovyx-v52-bottom-bar');
       return {
         route: window.KernelState?.activeView,
         panelParent: panel.parentElement?.id,
         panelPosition: getComputedStyle(panel).position,
-        surface: { x: Math.round(s.x), y: Math.round(s.y), width: Math.round(s.width), height: Math.round(s.height) },
-        panel: { x: Math.round(p.x), y: Math.round(p.y), width: Math.round(p.width), height: Math.round(p.height) },
+        routerDisplay: getComputedStyle(routerViewport).display,
+        router: { y: Math.round(v.y), height: Math.round(v.height), bottom: Math.round(v.bottom) },
+        surface: { x: Math.round(s.x), y: Math.round(s.y), width: Math.round(s.width), height: Math.round(s.height), bottom: Math.round(s.bottom) },
+        panel: { x: Math.round(p.x), y: Math.round(p.y), width: Math.round(p.width), height: Math.round(p.height), bottom: Math.round(p.bottom) },
+        footer: footer ? { y: Math.round(footer.y), height: Math.round(footer.height), bottom: Math.round(footer.bottom) } : null,
         dockDisplay: dock ? getComputedStyle(dock).display : 'missing',
         bodyPageActive: document.body.classList.contains('ovyx-ai-assistant-page-active'),
       };
@@ -88,6 +94,10 @@ try {
     assert.equal(geometry.panel.height, geometry.surface.height, `[${target.name}] Assistant does not fill the page height.`);
     assert.equal(geometry.bodyPageActive, true, `[${target.name}] page state was not synchronized with the shell.`);
     if (target.name === 'mobile') {
+      assert.equal(geometry.routerDisplay, 'flex', '[mobile] the routed viewport must become a flex column while Assistant is active.');
+      assert.ok(geometry.surface.height > 500, '[mobile] Assistant surface must fill the available phone viewport instead of collapsing to its content: ' + JSON.stringify(geometry));
+      assert.ok(Math.abs(geometry.surface.bottom - geometry.router.bottom) <= 2, '[mobile] Assistant surface must reach the bottom of the routed viewport: ' + JSON.stringify(geometry));
+      assert.ok(geometry.footer && Math.abs(geometry.footer.bottom - geometry.panel.bottom) <= 2, '[mobile] composer footer must remain attached to the bottom of the full-height Assistant panel: ' + JSON.stringify(geometry));
       assert.equal(geometry.dockDisplay, 'none', '[mobile] dashboard bottom navigation must remain hidden on the Assistant page.');
       const mic = panel.locator('[data-ovyx-native-mic]');
       await mic.waitFor({ state: 'visible' });
