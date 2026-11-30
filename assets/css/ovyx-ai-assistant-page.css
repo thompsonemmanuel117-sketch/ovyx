@@ -482,7 +482,7 @@ body.ovyx-ai-assistant-page-active #ovyx-sentinel-root {
   align-content: end !important;
   justify-content: center !important;
   padding-bottom: 12px !important;
-  overflow-y: hidden !important;
+  overflow-y: auto !important;
 }
 #view-ai-assistant #kernel-brain-bot-panel.ovyx-native-workspace #bot-chat-history:has(> .ovyx-native-welcome:only-child) > .ovyx-native-welcome {
   align-self: end !important;
