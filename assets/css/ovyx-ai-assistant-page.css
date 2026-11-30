@@ -418,3 +418,49 @@ body.ovyx-ai-assistant-page-active #ovyx-sentinel-root {
     max-height: 42px !important;
   }
 }
+
+/* Mobile Assistant viewport ownership.
+   The app shell is a column flex layout: its global header takes its natural
+   height and #view-router-viewport must consume the remaining height. The
+   legacy viewport was left as an auto-height scrolling block, so the routed
+   Assistant and its composer stopped after the welcome content while the
+   rest of the phone viewport remained an empty black area. Only take over
+   this flex chain while the dedicated Assistant route is active. */
+@media (max-width: 767px) {
+  body.ovyx-ai-assistant-page-active #app-container > main {
+    display: flex !important;
+    flex: 1 1 auto !important;
+    flex-direction: column !important;
+    height: 100dvh !important;
+    min-height: 0 !important;
+    max-height: 100dvh !important;
+    overflow: hidden !important;
+  }
+  body.ovyx-ai-assistant-page-active #app-container > main > #view-router-viewport {
+    display: flex !important;
+    flex: 1 1 0% !important;
+    flex-direction: column !important;
+    width: 100% !important;
+    height: 0 !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    padding-bottom: 0 !important;
+    overflow: hidden !important;
+  }
+  body.ovyx-ai-assistant-page-active #view-router-viewport > #view-ai-assistant {
+    display: flex !important;
+    flex: 1 1 auto !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: hidden !important;
+  }
+  body.ovyx-ai-assistant-page-active #view-ai-assistant > #kernel-brain-bot-panel {
+    flex: 1 1 auto !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-height: 0 !important;
+    max-height: none !important;
+  }
+}
