@@ -174,19 +174,20 @@ try {
     console.log('[' + target.name + '] assistant panel state after open: ' + JSON.stringify(panelState));
     await panel.waitFor({ state: 'visible', timeout: 15000 });
 
-    // The empty transcript must use its available height intentionally instead
-    // of leaving the welcome copy pinned near the top above a dead black void.
-    // As soon as a real message is appended, chronological chat layout returns.
+    // On a fresh conversation, keep the welcome line directly above the
+    // composer instead of centering it in a full-height empty transcript.
+    // Once a real message is appended, the transcript returns to normal chat flow.
     const emptyStateLayout = await page.locator('#bot-chat-history').evaluate(history => {
       const welcome = history.querySelector(':scope > .ovyx-native-welcome');
-      const box = history.getBoundingClientRect();
       const welcomeBox = welcome?.getBoundingClientRect();
+      const footerBox = history.parentElement?.lastElementChild?.getBoundingClientRect();
       return {
         onlyWelcome: history.children.length === 1 && !!welcome,
         display: getComputedStyle(history).display,
         placeContent: getComputedStyle(history).placeContent,
-        historyCenter: (box.top + box.bottom) / 2,
-        welcomeCenter: welcomeBox ? (welcomeBox.top + welcomeBox.bottom) / 2 : 0,
+        welcomeBottom: welcomeBox ? welcomeBox.bottom : 0,
+        footerTop: footerBox ? footerBox.top : 0,
+        welcomeFooterGap: welcomeBox && footerBox ? footerBox.top - welcomeBox.bottom : Infinity,
       };
     });
     assert.equal(emptyStateLayout.onlyWelcome, true,
@@ -228,11 +229,11 @@ try {
         '[' + target.name + '] composer action control must stay balanced: ' + control + ' ' + JSON.stringify(cleanChrome.composer));
     }
     assert.equal(emptyStateLayout.display, 'grid',
-      '[' + target.name + '] the empty transcript must use the dedicated centered grid layout.');
-    assert.match(emptyStateLayout.placeContent, /center/,
-      '[' + target.name + '] the empty transcript grid must center its welcome state.');
-    assert.ok(Math.abs(emptyStateLayout.historyCenter - emptyStateLayout.welcomeCenter) < 90,
-      '[' + target.name + '] the welcome state must be visually centered in the available chat area: ' + JSON.stringify(emptyStateLayout));
+      '[' + target.name + '] the empty transcript must use its dedicated compact grid layout.');
+    assert.match(emptyStateLayout.placeContent, /end/,
+      '[' + target.name + '] the empty welcome state must sit beside the composer, not in the middle of a tall empty canvas.');
+    assert.ok(emptyStateLayout.welcomeFooterGap >= 0 && emptyStateLayout.welcomeFooterGap <= 64,
+      '[' + target.name + '] the welcome line must sit directly above the composer with a small intentional gap: ' + JSON.stringify(emptyStateLayout));
 
     // A separate fixed-position admin companion must not cover the full-screen Assistant.
     await page.evaluate(() => {
