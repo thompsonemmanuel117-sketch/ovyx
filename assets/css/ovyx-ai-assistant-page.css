@@ -30,6 +30,11 @@
   mask-image: linear-gradient(to bottom, rgba(0,0,0,.38), transparent 75%);
 }
 body.ovyx-ai-assistant-page-active #view-router-viewport {
+  display: flex !important;
+  flex: 1 1 auto !important;
+  flex-direction: column !important;
+  width: 100% !important;
+  height: 100% !important;
   min-height: 0 !important;
   overflow: hidden !important;
 }
