@@ -1139,21 +1139,39 @@ try {
     }, null, { timeout: 10000 });
 
     await page.unroute('**/api/support');
-    await page.route('**/api/support', async route => route.fulfill({
-      status: 201,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        ok: true,
-        ticket: { ticketId: 'OVYX-BROWSERFAIL', status: 'open', notificationStatus: 'failed', attachmentCount: 0 },
-      }),
-    }));
+    let failureScenarioRequest = null;
+    await page.route('**/api/support', async route => {
+      failureScenarioRequest = route.request();
+      await route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ok: true,
+          ticket: { ticketId: 'OVYX-BROWSERFAIL', status: 'open', notificationStatus: 'failed', attachmentCount: 0 },
+        }),
+      });
+    });
     await page.locator('#view-support #ovyx-help-support-subject').fill('Email delivery failure check');
     await page.locator('#view-support #ovyx-help-support-message').fill('This test verifies honest email delivery failure messaging.');
-    // The shell's scrollable viewport can still be settling after the
-    // assistant draft focus/route transition; dispatch the real submit-button
-    // click without relying on Playwright's scroll-into-view pointer heuristic.
+    // Submit through the real button after the first request has fully released it.
     await page.locator('#view-support #ovyx-help-support-submit').evaluate(button => button.click());
-    await page.waitForFunction(() => /OVYX-BROWSERFAIL/.test(document.getElementById('ovyx-help-support-status')?.textContent || ''), null, { timeout: 15000 });
+    try {
+      await page.waitForFunction(() => /OVYX-BROWSERFAIL/.test(document.getElementById('ovyx-help-support-status')?.textContent || ''), null, { timeout: 15000 });
+    } catch (error) {
+      const diagnostic = await page.evaluate(() => ({
+        route: window.KernelState?.activeView,
+        status: document.getElementById('ovyx-help-support-status')?.textContent || '',
+        email: document.getElementById('ovyx-help-support-email')?.value || '',
+        userEmail: window.firebase?.auth?.()?.currentUser?.email || '',
+        submitDisabled: !!document.getElementById('ovyx-help-support-submit')?.disabled,
+        formBound: document.getElementById('ovyx-help-support-form')?.dataset?.ovyxSupportEmailBound || null,
+      })).catch(pageError => ({ diagnosticError: String(pageError?.message || pageError) }));
+      console.error('[' + target.name + '] failed-delivery support diagnostic: ' + JSON.stringify({
+        ...diagnostic,
+        requestObserved: !!failureScenarioRequest,
+      }));
+      throw error;
+    }
     assert.match(await page.locator('#ovyx-help-support-status').innerText(), /email delivery was not confirmed/i,
       '[' + target.name + '] a saved ticket with failed email delivery must not be reported as emailed.');
     await page.waitForFunction(() => window.OVYXSupportCenter?.__ovyxStandalonePageRoute === true, null, { timeout: 10000 });
