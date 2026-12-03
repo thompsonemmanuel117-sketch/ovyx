@@ -107,6 +107,10 @@
         main.style.setProperty('height', '100%', 'important');
         main.style.setProperty('min-height', '0', 'important');
         main.style.setProperty('max-height', 'none', 'important');
+        // Ordinary mobile routes reserve 64px for the bottom navigation.
+        // Assistant suppresses that navigation, so retaining its spacer leaves
+        // the entire routed workspace and composer 64px above the phone bottom.
+        main.style.setProperty('padding-bottom', '0', 'important');
         main.style.setProperty('flex-direction', 'column', 'important');
         root.style.setProperty('display', 'flex', 'important');
         root.style.setProperty('flex', '1 1 0%', 'important');
@@ -117,7 +121,7 @@
         root.style.setProperty('overflow', 'hidden', 'important');
       } else if (!active) {
         [shell, main, root].filter(Boolean).forEach(node => {
-          ['flex','height','min-height','max-height','overflow','display','flex-direction']
+          ['flex','height','min-height','max-height','overflow','display','flex-direction','padding-bottom']
             .forEach(property => node.style.removeProperty(property));
         });
       }
