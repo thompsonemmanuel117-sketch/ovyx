@@ -64,8 +64,8 @@ const freeCard = appHtml.indexOf('<article class="ovyx-v31-plan-card free">');
 const proCard = appHtml.indexOf('<article class="ovyx-v31-plan-card pro">');
 const maxCard = appHtml.indexOf('<article class="ovyx-v31-plan-card max">');
 assert.ok(freeCard >= 0 && freeCard < proCard && proCard < maxCard, 'Plan markup must remain Free Trial, Pro, Max.');
-assert.match(appHtml, /\.ovyx-v31-plan-card\.free\\{order:0\\}\.ovyx-v31-plan-card\.pro\\{order:1\\}\.ovyx-v31-plan-card\.max\\{order:2\\}/, 'Mobile plan ordering must preserve Free Trial before Pro and Max.');
-assert.doesNotMatch(appHtml, /\.ovyx-v31-plan-card\.pro\\{order:-1\\}/, 'Pro must never be forced ahead of Free Trial on mobile.');
+assert.ok(appHtml.includes('.ovyx-v31-plan-card.free{order:0}.ovyx-v31-plan-card.pro{order:1}.ovyx-v31-plan-card.max{order:2}'), 'Mobile plan ordering must preserve Free Trial before Pro and Max.');
+assert.ok(!appHtml.includes('.ovyx-v31-plan-card.pro{order:-1}'), 'Pro must never be forced ahead of Free Trial on mobile.');
 assert.match(appHtml, /gi===2\?i===9:i>=10/, 'Settings Plan must be grouped under Billing, not Security.');
 console.log('OVYX mobile plan order and Settings billing navigation regressions passed.');
 
