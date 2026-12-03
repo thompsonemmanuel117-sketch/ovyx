@@ -56,8 +56,17 @@ try {
     await root.waitFor({ state: 'visible' });
     const navItems = root.locator('.ovyx-settings-sidebar [data-settings-nav]');
     const count = await navItems.count();
-    assert.equal(count, 15, '[' + target.name + '] all 15 Settings categories must be present exactly once.');\n    const categoryIds = await navItems.evaluateAll(items => items.map(item => item.dataset.settingsNav));\n    assert.equal(new Set(categoryIds).size, 15, '[' + target.name + '] Settings navigation must not contain duplicate categories.');
-    await page.waitForFunction(() => document.querySelectorAll('#view-settings [data-settings-panel]').length === 15, null, { timeout: 15000 });\n    for (const [query, expected] of [['Brand Identity Lock', 'brand-identity'], ['Personal Connections', 'connections']]) {\n      const search = root.locator('#ovyx-settings-search');\n      await search.fill(query);\n      await page.waitForFunction(id => document.querySelector('#view-settings [data-settings-panel].active')?.dataset.settingsPanel === id, expected);\n      assert.ok(await root.locator('[data-settings-nav="' + expected + '"]').isVisible(), '[' + target.name + '] search must reveal ' + expected + '.');\n      await search.fill('');\n    }
+    assert.equal(count, 15, '[' + target.name + '] all 15 Settings categories must be present exactly once.');
+    const categoryIds = await navItems.evaluateAll(items => items.map(item => item.dataset.settingsNav));
+    assert.equal(new Set(categoryIds).size, 15, '[' + target.name + '] Settings navigation must not contain duplicate categories.');
+    await page.waitForFunction(() => document.querySelectorAll('#view-settings [data-settings-panel]').length === 15, null, { timeout: 15000 });
+    for (const [query, expected] of [['Brand Identity Lock', 'brand-identity'], ['Personal Connections', 'connections']]) {
+      const search = root.locator('#ovyx-settings-search');
+      await search.fill(query);
+      await page.waitForFunction(id => document.querySelector('#view-settings [data-settings-panel].active')?.dataset.settingsPanel === id, expected);
+      assert.ok(await root.locator('[data-settings-nav="' + expected + '"]').isVisible(), '[' + target.name + '] search must reveal ' + expected + '.');
+      await search.fill('');
+    }
 
     const first = await navItems.first().evaluate(el => ({
       height: el.getBoundingClientRect().height,
