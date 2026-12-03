@@ -174,6 +174,48 @@ try {
     console.log('[' + target.name + '] assistant panel state after open: ' + JSON.stringify(panelState));
     await panel.waitFor({ state: 'visible', timeout: 15000 });
 
+    // The global mobile scroll-recovery pass runs after route navigation.
+    // It must not replace the Assistant's dedicated flex viewport with the
+    // generic block/auto-height contract, or the composer ends above a dead
+    // black strip at the bottom of the phone.
+    await page.waitForTimeout(450);
+    const assistantViewportOwnership = await page.evaluate(() => {
+      const main = document.querySelector('#app-container > main');
+      const router = document.getElementById('view-router-viewport');
+      const route = document.getElementById('view-ai-assistant');
+      const panel = document.getElementById('kernel-brain-bot-panel');
+      const rect = node => {
+        const box = node?.getBoundingClientRect();
+        return box ? { top: Math.round(box.top), bottom: Math.round(box.bottom), height: Math.round(box.height) } : null;
+      };
+      return {
+        routerDisplay: router ? getComputedStyle(router).display : '',
+        routerOverflowY: router ? getComputedStyle(router).overflowY : '',
+        routeDisplay: route ? getComputedStyle(route).display : '',
+        routeOverflow: route ? getComputedStyle(route).overflow : '',
+        main: rect(main),
+        router: rect(router),
+        route: rect(route),
+        panel: rect(panel),
+        panelToRouterBottomGap: router && panel
+          ? Math.round(router.getBoundingClientRect().bottom - panel.getBoundingClientRect().bottom)
+          : Infinity,
+        routerToMainBottomGap: main && router
+          ? Math.round(main.getBoundingClientRect().bottom - router.getBoundingClientRect().bottom)
+          : Infinity,
+      };
+    });
+    if (target.name === 'mobile') {
+      assert.equal(assistantViewportOwnership.routerDisplay, 'flex',
+        '[mobile] generic mobile scroll recovery must not change the Assistant router back to display:block: ' + JSON.stringify(assistantViewportOwnership));
+      assert.equal(assistantViewportOwnership.routeDisplay, 'flex',
+        '[mobile] the Assistant route must remain a flex column after delayed mobile recovery: ' + JSON.stringify(assistantViewportOwnership));
+      assert.ok(Math.abs(assistantViewportOwnership.panelToRouterBottomGap) <= 4,
+        '[mobile] the Assistant panel must reach the router bottom without a dead black strip: ' + JSON.stringify(assistantViewportOwnership));
+      assert.ok(Math.abs(assistantViewportOwnership.routerToMainBottomGap) <= 4,
+        '[mobile] the Assistant router must consume the main viewport height: ' + JSON.stringify(assistantViewportOwnership));
+    }
+
     // On a fresh conversation, keep the welcome line directly above the
     // composer instead of centering it in a full-height empty transcript.
     // Once a real message is appended, the transcript returns to normal chat flow.

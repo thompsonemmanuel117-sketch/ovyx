@@ -17169,8 +17169,13 @@ body.ovyx-webstudio-active #view-webstudio[data-ws-code-open="1"] #ws-code-works
   function enforceMobileRouteScrollOwner(){
     if(window.innerWidth>=768||!document.body)return false;
     const route=String(window.KernelState?.activeView||'home').replace(/^view-/,'').trim().toLowerCase();
-    /* Web Studio owns its own split panes and editor scrollers; do not turn that fixed canvas into a page scroller. */
-    if(route==='webstudio'||route==='appstudio'||document.body.classList.contains('ovyx-webstudio-active'))return false;
+    /* Dedicated workspaces own their own viewport and scroll containers.
+       In particular, the routed Assistant sets a flex height chain; applying
+       the generic block/auto-height route contract after navigation collapses
+       that chain and strands the composer above unused viewport space. */
+    if(route==='webstudio'||route==='appstudio'||route==='ai-assistant'||
+       document.body.classList.contains('ovyx-webstudio-active')||
+       document.body.classList.contains('ovyx-ai-assistant-page-active'))return false;
     const viewport=$('view-router-viewport');
     if(!viewport)return false;
     const app=$('app-container');
