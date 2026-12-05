@@ -447,7 +447,10 @@
       // Pin the authenticated request to the account that initiated this save.
       // A later auth transition must never redirect its token or local mirror.
       const data = await api(PROFILE_ENDPOINT, jsonOptions('PUT', { profile: { displayName, workspaceName } }), requestedUser);
-      const saved = data.profile || { displayName, workspaceName };
+      if (data?.authority !== 'SERVER' || data?.scope !== 'account' || !data.profile) {
+        throw new Error('The server did not confirm the saved account profile.');
+      }
+      const saved = data.profile;
       syncLocalProfileCache(saved, data.updatedAt || new Date().toISOString(), requestedUser);
       const activeUser = currentUser();
       if (!activeUser || String(activeUser.uid || '') !== requestedUid) {
