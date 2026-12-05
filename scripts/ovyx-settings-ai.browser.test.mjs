@@ -404,6 +404,69 @@ try {
     const afterFailedSave = await page.evaluate(key => JSON.parse(localStorage.getItem(key) || '{}'), key);
     assert.equal(afterFailedSave.provider, 'automatic', '[' + target.name + '] A failed account save must keep the last confirmed OVYX-managed routing.');
     assert.equal(serverPreferences.provider, 'automatic', '[' + target.name + '] A failed account save must not mutate server preferences.');
+
+    // Account-switch regression: a delayed response for account A must not
+    // block account B's load or hydrate B with A's preferences.
+    let releaseStaleAIRead;
+    let staleAIReadStarted;
+    const staleAIReadGate = new Promise(resolve => { releaseStaleAIRead = resolve; });
+    const staleAIReadSignal = new Promise(resolve => { staleAIReadStarted = resolve; });
+    await page.route('**/api/settings/ai', async route => {
+      const headers = await route.request().allHeaders();
+      const authorization = headers.authorization || '';
+      if (route.request().method() !== 'GET') {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+          ok: true, preferences: serverPreferences, updatedAt: serverUpdatedAt, authority: 'SERVER', scope: 'account',
+        }) });
+        return;
+      }
+      if (authorization === 'Bearer settings-ai-browser-token') {
+        staleAIReadStarted();
+        await staleAIReadGate;
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+          ok: true, preferences: { ...serverPreferences, mode: 'fast' }, updatedAt: '2026-10-24T05:00:00.000Z', authority: 'SERVER', scope: 'account',
+        }) });
+        return;
+      }
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+        ok: true,
+        preferences: { ...serverPreferences, mode: 'quality', contextLimit: 'expanded' },
+        updatedAt: '2026-10-25T05:00:00.000Z',
+        authority: 'SERVER',
+        scope: 'account',
+      }) });
+    });
+    await page.evaluate(() => window.OVYXSettings.show('ai'));
+    await staleAIReadSignal;
+    await page.evaluate(() => {
+      window.__setOVYXBrowserAuthUser({
+        uid: 'settings-ai-second-account',
+        email: 'second-account@example.test',
+        token: 'settings-ai-second-token',
+      });
+      window.OVYXSettings.show('ai');
+    });
+    await page.waitForFunction(
+      () => window.firebase?.auth?.().currentUser?.uid === 'settings-ai-second-account'
+        && window.OVYXAI?.mode === 'quality'
+        && JSON.parse(localStorage.getItem('ovyx.ai.preferences.v1.user.settings-ai-second-account') || '{}').contextLimit === 'expanded',
+      null,
+      { timeout: 15000 },
+    );
+    releaseStaleAIRead();
+    await page.waitForTimeout(150);
+    const accountIsolation = await page.evaluate(() => ({
+      activeUid: window.firebase?.auth?.().currentUser?.uid,
+      activeMode: window.OVYXAI?.mode,
+      activeCache: JSON.parse(localStorage.getItem('ovyx.ai.preferences.v1.user.settings-ai-second-account') || '{}'),
+      firstCache: JSON.parse(localStorage.getItem('ovyx.ai.preferences.v1.user.settings-ai-browser-user') || '{}'),
+    }));
+    assert.equal(accountIsolation.activeUid, 'settings-ai-second-account');
+    assert.equal(accountIsolation.activeMode, 'quality', '[' + target.name + '] a late first-account response must not overwrite the active account AI mode.');
+    assert.equal(accountIsolation.activeCache.mode, 'quality', '[' + target.name + '] account B preferences must be cached only under account B.');
+    assert.equal(accountIsolation.activeCache.contextLimit, 'expanded');
+    assert.notEqual(accountIsolation.firstCache.mode, 'fast', '[' + target.name + '] stale account A response must not be cached after account switching.');
+
     assert.deepEqual(pageErrors, [], '[' + target.name + '] AI Preferences should not throw browser errors.');
     await context.close();
   }
