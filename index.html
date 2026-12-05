@@ -5191,12 +5191,12 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   window.OVYXSettingsToggles={load:loadToggles,save:saveToggles};
   function syncSettingsToggles(){
     const st=loadToggles();
-    const map={'set-autosave':'autosave','set-confirm-delete':'confirmDelete','set-notify-build':'notifyBuild','set-notify-fail':'notifyFail','set-notify-usage':'notifyUsage','set-inspector':'inspector','set-live-preview':'livePreview','set-ai-safe':'aiSafe'};
+    const map={'set-notify-build':'notifyBuild','set-notify-fail':'notifyFail','set-notify-usage':'notifyUsage'};
     Object.entries(map).forEach(([id,k])=>{const b=document.getElementById(id);if(b)b.setAttribute('aria-checked',String(st[k]))});
   }
   document.addEventListener('click',e=>{
     const b=e.target.closest('.ovyx-toggle');if(!b)return;
-    const map={'set-autosave':'autosave','set-confirm-delete':'confirmDelete','set-notify-build':'notifyBuild','set-notify-fail':'notifyFail','set-notify-usage':'notifyUsage','set-inspector':'inspector','set-live-preview':'livePreview','set-ai-safe':'aiSafe'};
+    const map={'set-notify-build':'notifyBuild','set-notify-fail':'notifyFail','set-notify-usage':'notifyUsage'};
     const k=map[b.id];if(!k)return;
     const st=loadToggles();st[k]=!st[k];saveToggles(st);b.setAttribute('aria-checked',String(st[k]));
     toast(`${b.getAttribute('aria-label')||k}: ${st[k]?'ON':'OFF'}.`,'success');
