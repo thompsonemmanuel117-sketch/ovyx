@@ -422,6 +422,36 @@ try {
     assert.equal(events.applied.filter(reason => reason === 'cancel').length, 1,
       '[' + target.name + '] Cancel must restore the preview exactly once.');
 
+    // Cancelling a custom colour edit must also roll back the Theme Lab's
+    // locally persisted draft and its visible controls, not just shell colors.
+    const labBeforeCancel = await page.evaluate(() => ({
+      customThemeIds: Object.keys(window.OVYXThemeLab?.state?.customThemes || {}).sort(),
+      savedAccent: JSON.parse(localStorage.getItem('ovyx-theme') || '{}').accentColor,
+    }));
+    await appearance.locator('[data-theme-hex="accent"]').fill('#AA7733');
+    await appearance.locator('[data-theme-hex="accent"]').dispatchEvent('change');
+    await page.waitForFunction(() => window.ThemeContext?.get?.().accentColor === '#AA7733', null, { timeout: 10000 });
+    assert.equal(await page.evaluate(() => window.OVYXThemeLab?.state?.custom?.accent), '#AA7733',
+      '[' + target.name + '] Theme Lab should reflect the unsaved custom colour draft before Cancel.');
+    await appearance.locator('[data-appearance-cancel]').click();
+    await page.waitForFunction(() => window.ThemeContext?.isDirty?.() === false
+      && window.OVYXThemeLab?.state?.custom?.accent === JSON.parse(localStorage.getItem('ovyx-theme') || '{}').accentColor,
+      null,
+      { timeout: 15000 },
+    );
+    const labAfterCancel = await page.evaluate(() => ({
+      customAccent: window.OVYXThemeLab?.state?.custom?.accent,
+      inputAccent: document.querySelector('[data-theme-hex="accent"]')?.value?.toUpperCase(),
+      customThemeIds: Object.keys(window.OVYXThemeLab?.state?.customThemes || {}).sort(),
+      savedAccent: JSON.parse(localStorage.getItem('ovyx-theme') || '{}').accentColor,
+    }));
+    assert.equal(labAfterCancel.customAccent, labBeforeCancel.savedAccent,
+      '[' + target.name + '] Cancel must restore the saved custom colour draft.');
+    assert.equal(labAfterCancel.inputAccent, labBeforeCancel.savedAccent,
+      '[' + target.name + '] Cancel must restore the visible Theme Lab colour control.');
+    assert.deepEqual(labAfterCancel.customThemeIds, labBeforeCancel.customThemeIds,
+      '[' + target.name + '] Cancel must preserve saved custom themes.');
+
     await page.evaluate(() => {
       window.__settingsThemeAppliedEvents.length = 0;
       window.__settingsAppearanceCanonicalizedEvents.length = 0;
