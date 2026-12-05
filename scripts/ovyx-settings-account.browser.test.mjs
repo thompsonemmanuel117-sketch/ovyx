@@ -114,6 +114,7 @@ try {
     let profileSaveArrivedResolve = null;
     const profileSaveArrived = new Promise(resolve => { profileSaveArrivedResolve = resolve; });
     const profilePuts = [];
+    let profileSaveAttempts = 0;
     await page.route('**/api/settings/profile', async route => {
       const request = route.request();
       if (request.method() === 'GET') {
@@ -130,6 +131,7 @@ try {
       }
       const requestHeaders = await request.allHeaders();
       const body = request.postDataJSON();
+      profileSaveAttempts += 1;
       profilePuts.push({ method: request.method(), headers: requestHeaders, body });
       if (holdNextProfileSave) {
         holdNextProfileSave = false;
@@ -140,6 +142,7 @@ try {
           contentType: 'application/json',
           body: JSON.stringify({
             ok: true, profile: body.profile, updatedAt: '2026-10-15T22:02:00.000Z',
+            authority: 'SERVER', scope: 'account',
           }),
         });
         return;
@@ -151,12 +154,21 @@ try {
           contentType: 'application/json',
           body: JSON.stringify({ ok: false, message: 'Simulated profile service failure.' }),
         });
+      } else if (profileSaveAttempts === 2) {
+        // A successful HTTP status without the endpoint's explicit account
+        // authority contract must not be treated as a confirmed profile save.
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ ok: true, profile: body.profile, updatedAt: '2026-10-15T22:00:00.000Z' }),
+        });
       } else {
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
           body: JSON.stringify({
             ok: true, profile: body.profile, updatedAt: '2026-10-15T22:00:00.000Z',
+            authority: 'SERVER', scope: 'account',
           }),
         });
       }
@@ -198,7 +210,22 @@ try {
     );
 
     await profileSave.click({ noWaitAfter: true });
-    console.log('[settings-account] ' + target.name + ': second profile save clicked');
+    console.log('[settings-account] ' + target.name + ': unconfirmed profile save clicked');
+    await page.waitForFunction(
+      () => document.getElementById('ovyx-profile-server-status')?.textContent
+        ?.includes('Your profile was not saved. Please try again.'),
+      null,
+      { timeout: 12000 },
+    );
+    assert.equal(profilePuts.length, 2);
+    assert.equal(await page.evaluate(() => window.__settingsBrowserTestUser.updateProfileCalls), 0,
+      '[' + target.name + '] an unconfirmed HTTP 200 must not update Firebase profile.');
+    await page.waitForFunction(
+      () => !document.querySelector('#profile-save-action, [data-settings-panel="profile"] [data-save-profile]')?.disabled,
+    );
+
+    await profileSave.click({ noWaitAfter: true });
+    console.log('[settings-account] ' + target.name + ': confirmed profile retry clicked');
     await page.waitForFunction(
       () => document.getElementById('ovyx-profile-server-status')?.textContent
         ?.includes('Profile saved to your OVYX account. Last updated'),
@@ -208,7 +235,7 @@ try {
     await page.waitForFunction(
       () => !document.querySelector('#profile-save-action, [data-settings-panel="profile"] [data-save-profile]')?.disabled,
     );
-    assert.equal(profilePuts.length, 2, '[' + target.name + '] one account PUT is allowed per Profile Save click.');
+    assert.equal(profilePuts.length, 3, '[' + target.name + '] one account PUT is allowed per Profile Save click.');
     assert.equal(await page.evaluate(() => window.__settingsBrowserTestUser.updateProfileCalls), 1,
       '[' + target.name + '] older local-only Profile listener must not fire alongside server-backed save.');
     const profileMirror = await page.evaluate(
@@ -242,8 +269,8 @@ try {
     holdNextProfileSave = true;
     await profileSave.click({ noWaitAfter: true });
     await profileSaveArrived;
-    assert.equal(profilePuts.length, 3, '[' + target.name + '] delayed profile save must issue one request.');
-    assert.equal(profilePuts[2].headers.authorization, 'Bearer settings-browser-test-token',
+    assert.equal(profilePuts.length, 4, '[' + target.name + '] delayed profile save must issue one request.');
+    assert.equal(profilePuts[3].headers.authorization, 'Bearer settings-browser-test-token',
       '[' + target.name + '] delayed save must use the initiating account token.');
     await page.evaluate(() => {
       window.__settingsBrowserTestState.currentUser = window.__settingsBrowserTestUserB;
