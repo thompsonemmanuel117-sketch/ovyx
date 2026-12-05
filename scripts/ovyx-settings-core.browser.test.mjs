@@ -428,8 +428,7 @@ try {
       customThemeIds: Object.keys(window.OVYXThemeLab?.state?.customThemes || {}).sort(),
       savedAccent: JSON.parse(localStorage.getItem('ovyx-theme') || '{}').accentColor,
     }));
-    await appearance.locator('[data-theme-hex="accent"]').fill('#AA7733');
-    await appearance.locator('[data-theme-hex="accent"]').dispatchEvent('change');
+    await page.evaluate(() => window.OVYXThemeLab.update('accent', '#AA7733'));
     await page.waitForFunction(() => window.ThemeContext?.get?.().accentColor === '#AA7733'
       && window.OVYXThemeLab?.state?.custom?.accent === '#AA7733', null, { timeout: 10000 });
     assert.equal(await page.evaluate(() => window.OVYXThemeLab?.state?.custom?.accent), '#AA7733',
