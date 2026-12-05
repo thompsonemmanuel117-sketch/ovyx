@@ -406,3 +406,29 @@ assert.ok(runtime.includes('min-height: 44px'), 'Settings category controls must
 assert.ok(runtime.includes('overflow-x: auto'), 'Mobile Settings categories must remain horizontally reachable without clipping.');
 assert.ok(runtime.includes('-webkit-overflow-scrolling: touch'), 'Mobile Settings category navigation must support native momentum scrolling.');
 assert.ok(runtime.includes('.ovyx-settings-main {\n        min-height: 62svh;\n        height: auto;\n        overflow: visible !important;'), 'Settings content must not be clipped by the main panel wrapper.');
+
+// Notification reads and writes must remain bound to the Firebase account
+// that initiated the request, even if the user switches accounts mid-flight.
+const notificationLoad = runtime.slice(
+  runtime.indexOf('async function loadNotifications()'),
+  runtime.indexOf('async function saveNotifications(button, reset)')
+);
+const notificationSave = runtime.slice(
+  runtime.indexOf('async function saveNotifications(button, reset)'),
+  runtime.indexOf('async function loadUsage()')
+);
+assert.ok(notificationLoad.includes('const requestedUser = currentUser()')
+  && notificationLoad.includes('const requestedUid = String(requestedUser && requestedUser.uid || \'\')')
+  && notificationLoad.includes('const storageKey = notificationStorageKey(requestedUser)'),
+  'Notification hydration must capture the initiating account and its dedicated local cache key.');
+assert.ok(notificationLoad.includes('String(activeUser.uid) !== requestedUid')
+  && notificationLoad.includes('localStorage.getItem(storageKey)'),
+  'Late notification responses and fallback reads must not hydrate another account.');
+assert.ok(runtime.includes('function notificationStorageKey(user)')
+  && runtime.includes('notificationStorageKey(requestedUser)'),
+  'Notification cache keys must accept an explicit account identity.');
+assert.ok(notificationSave.includes('const requestedUser = currentUser()')
+  && notificationSave.includes('String(activeUser.uid) !== requestedUid')
+  && notificationSave.includes('localStorage.setItem(storageKey, JSON.stringify(savedNotifications))'),
+  'Notification writes must cache under the initiating account and avoid applying stale responses to a newly active account.');
+
