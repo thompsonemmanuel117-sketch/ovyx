@@ -75,6 +75,29 @@ try {
     assert.ok(first.height >= 44, '[' + target.name + '] Settings category buttons must have a 44px touch target.');
     assert.equal(first.pointerEvents, 'auto', '[' + target.name + '] Settings categories must accept pointer input.');
 
+    // Workspace and notification controls must each have one persistence owner.
+    await root.locator('[data-settings-nav="workspace"]').click();
+    const autosave = root.locator('#set-autosave');
+    const autosaveBefore = await autosave.getAttribute('aria-checked');
+    await autosave.click();
+    const autosaveAfter = await autosave.getAttribute('aria-checked');
+    assert.equal(autosaveAfter, String(autosaveBefore !== 'true'), '[' + target.name + '] autosave must toggle exactly once.');
+    assert.equal(await page.evaluate(() => window.OVYXSettingsIntegrity?.load?.().autosave), autosaveAfter === 'true', '[' + target.name + '] autosave must persist through its canonical settings store.');
+    await root.locator('[data-settings-nav="notifications"]').click();
+    const notify = root.locator('#set-notify-build');
+    const notifyBefore = await notify.getAttribute('aria-checked');
+    await notify.click();
+    const notifyAfter = await notify.getAttribute('aria-checked');
+    assert.equal(notifyAfter, String(notifyBefore !== 'true'), '[' + target.name + '] build notification must toggle exactly once.');
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('ovyx.settings.toggles.v34') || '{}').notifyBuild), notifyAfter === 'true', '[' + target.name + '] notification preference must persist through its canonical settings store.');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => window.OVYXSettingsIntegrity?.load && window.OVYXSettingsToggles?.load, null, { timeout: 30000 });
+    await page.waitForFunction(() => document.querySelector('#view-settings [data-settings-panel="notifications"]'), null, { timeout: 30000 });
+    await root.locator('[data-settings-nav="workspace"]').click();
+    assert.equal(await root.locator('#set-autosave').getAttribute('aria-checked'), autosaveAfter, '[' + target.name + '] autosave state must survive reload.');
+    await root.locator('[data-settings-nav="notifications"]').click();
+    assert.equal(await root.locator('#set-notify-build').getAttribute('aria-checked'), notifyAfter, '[' + target.name + '] notification state must survive reload.');
+
     for (let index = 0; index < count; index += 1) {
       const item = navItems.nth(index);
       const id = await item.getAttribute('data-settings-nav');
