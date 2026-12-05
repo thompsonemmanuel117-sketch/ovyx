@@ -900,11 +900,17 @@
   async function loadAIPreferencesFromServer() {
     const requestedUser = currentUser();
     const requestedUid = String(requestedUser && requestedUser.uid || '');
+    const key = aiPreferencesStorageKey(requestedUser);
+    const cached = safeJson(localStorage.getItem(key));
+    // Hydrate the account-scoped cache immediately. This clears stale global
+    // preferences from the previous Firebase account while the server verifies
+    // the new account's authoritative copy.
+    const cachedPreferences = canonicalAIPreferences(cached);
+    window.OVYXAI = Object.assign({}, window.OVYXAI || {}, cachedPreferences);
+    syncAISettingsControls();
     if (!requestedUid) return null;
     const identity = requestedUid;
     if (aiPreferencesLoadPromise && aiPreferencesLoadIdentity === identity) return aiPreferencesLoadPromise;
-    const key = aiPreferencesStorageKey(requestedUser);
-    const cached = safeJson(localStorage.getItem(key));
     const requestPromise = (async function () {
       try {
         const data = await api(AI_PREFERENCES_ENDPOINT);
@@ -1269,7 +1275,10 @@
         if (settings.current === 'profile') loadProfile();
         if (settings.current === 'notifications') loadNotifications();
         if (settings.current === 'usage') loadUsage();
-        if (settings.current === 'ai') loadAIPreferencesFromServer();
+        // Refresh account AI preferences on every auth transition, not only
+        // while the AI tab is visible. Global consumers must never retain the
+        // previous account's mode after sign-in or sign-out.
+        loadAIPreferencesFromServer();
       }, 50);
       if (currentUser()) setTimeout(loadNotifications, 100);
     }, { passive: true });
