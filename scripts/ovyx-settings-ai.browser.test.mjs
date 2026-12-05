@@ -461,6 +461,9 @@ try {
     });
     await page.evaluate(() => window.OVYXSettings.show('ai'));
     await staleAIReadSignal;
+    // Keep the Settings UI away from AI Preferences: auth transitions must
+    // refresh the global AI state even when that panel is not currently open.
+    await page.evaluate(() => window.OVYXSettings.show('general'));
     const preLoadGeneration = await page.evaluate(async () => {
       window.__setOVYXBrowserAuthUser({
         uid: 'settings-ai-second-account',
@@ -472,12 +475,14 @@ try {
         explain: true, preserve: true, confirmDestructive: false, contextFiles: true, contextPage: true, contextGithub: true,
         contextLimit: 'automatic', budget: 'automatic',
       }));
-      // Simulate stale global state left behind by account A. Generation must
-      // read account B's scoped cache rather than letting this object override it.
-      window.OVYXAI = Object.assign({}, window.OVYXAI || {}, { mode: 'quality' });
+      // The auth-ready event refreshes account B even though the AI panel is
+      // hidden. Simulate a stale global value until that async refresh runs.
+      window.OVYXAI = Object.assign({}, window.OVYXAI || {}, { mode: 'balanced' });
+      window.dispatchEvent(new CustomEvent('firebase-auth-state-ready', {
+        detail: { user: window.firebase?.auth?.().currentUser || null },
+      }));
       try {
         await window.OVYXAIService.generate({ mode: 'assistant', prompt: 'Check active account AI mode.' });
-        window.OVYXSettings.show('ai');
         return { ok: true };
       } catch (error) {
         return { ok: false, message: String(error?.message || error) };
