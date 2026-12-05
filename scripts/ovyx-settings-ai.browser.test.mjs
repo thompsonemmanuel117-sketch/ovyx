@@ -405,6 +405,29 @@ try {
     assert.equal(afterFailedSave.provider, 'automatic', '[' + target.name + '] A failed account save must keep the last confirmed OVYX-managed routing.');
     assert.equal(serverPreferences.provider, 'automatic', '[' + target.name + '] A failed account save must not mutate server preferences.');
 
+    // A failed reset must keep the last server-confirmed local preferences.
+    const beforeFailedReset = await page.evaluate(key => localStorage.getItem(key), key);
+    failNextPreferencePut = true;
+    const failedResetResponse = page.waitForResponse(response =>
+      response.url().includes('/api/settings/ai')
+      && response.request().method() === 'PUT'
+      && response.status() === 503,
+      { timeout: 15000 },
+    );
+    await panel.locator('#set-ai-reset').click();
+    await failedResetResponse;
+    await page.waitForFunction(
+      () => document.getElementById('ovyx-ai-preference-status')?.dataset.state === 'warning'
+        && document.getElementById('ovyx-ai-preference-status')?.textContent?.includes('Previous preferences remain active'),
+      null,
+      { timeout: 10000 },
+    );
+    assert.equal(
+      await page.evaluate(key => localStorage.getItem(key), key),
+      beforeFailedReset,
+      '[' + target.name + '] failed account reset must not delete the last confirmed local preference copy.',
+    );
+
     // Account-switch regression: a delayed response for account A must not
     // block account B's load or hydrate B with A's preferences.
     let releaseStaleAIRead;
