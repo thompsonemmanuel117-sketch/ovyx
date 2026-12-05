@@ -6345,15 +6345,13 @@ window.OVYXV58={syncDock,route:safeRoute,useTemplate,previewTemplate,featureLock
     });
   }
   function bindWorkspace(){
-    const root=document.getElementById('view-settings');if(!root||root.dataset.v83Workspace==='1')return;
+    const root=document.getElementById('view-settings');if(!root)return;
+    // The reliability runtime owns Workspace changes in capture phase:
+    // open behavior, toggles and Editor mode each have one persistence path.
+    // Keep this legacy runtime responsible only for hydrating the existing UI
+    // and applying the initial inspector state; do not attach competing handlers.
     root.dataset.v83Workspace='1';
-    const open=root.querySelector('#set-open-behavior');
-    open?.addEventListener('change',()=>{const s=load();s.openBehavior=open.value;save(s);status('Project open behavior saved.')});
-    const map={'set-autosave':'autosave','set-confirm-delete':'confirmDelete','set-inspector':'inspector','set-live-preview':'livePreview','set-ai-safe':'aiSafe'};
-    Object.entries(map).forEach(([id,key])=>{
-      const b=root.querySelector('#'+id);if(!b)return;
-      b.addEventListener('click',()=>{const s=load();s[key]=!s[key];save(s);syncWorkspaceUI();if(key==='inspector')applyInspector();const label=key==='aiSafe'?'AI safe generation':key.replace(/([A-Z])/g,' $1');status(label+' '+(s[key]?'enabled.':'disabled.'));});
-    });
+    syncWorkspaceUI();
   }
   function applyInspector(){
     const on=!!load().inspector;

@@ -166,6 +166,12 @@ try {
     await page.evaluate(() => window.OVYXRuntimeSession.save());
     const disabledAutosave = await page.evaluate(() => JSON.parse(localStorage.getItem('ovyx.runtime.session.v4') || '{}'));
     assert.equal(disabledAutosave.draft, null, '[' + target.name + '] disabled autosave must not leave a recovery draft.');
+    const autosaveStores = await page.evaluate(() => ({
+      integrity: JSON.parse(localStorage.getItem('ovyx.settings.integrity.v83') || '{}').autosave,
+      legacy: JSON.parse(localStorage.getItem('ovyx.settings.toggles.v34') || '{}').autosave,
+    }));
+    assert.deepEqual(autosaveStores, { integrity: false, legacy: false },
+      '[' + target.name + '] Workspace preference changes must keep both supported compatibility stores synchronized.');
     assert.equal(await workspace.locator('#set-autosave').getAttribute('aria-checked'), 'false');
 
     await workspace.locator('#set-autosave').click();
