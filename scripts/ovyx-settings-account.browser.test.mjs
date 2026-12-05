@@ -287,6 +287,7 @@ try {
     const profileIsolation = await page.evaluate(() => ({
       previousAccountCache: JSON.parse(localStorage.getItem('ovyx.profile.v2.user.settings-browser-test-user') || '{}'),
       activeAccountCache: localStorage.getItem('ovyx.profile.v2.user.settings-browser-test-user-b'),
+      previousUpdateCalls: window.__settingsBrowserTestUser.updateProfileCalls,
       activeDisplayName: window.__settingsBrowserTestUserB.displayName,
       activeUpdateCalls: window.__settingsBrowserTestUserB.updateProfileCalls,
       heading: document.getElementById('profile-name-heading')?.textContent || '',
@@ -296,9 +297,12 @@ try {
     assert.equal(profileIsolation.previousAccountCache.workspace, 'Previous Account Saved Workspace');
     assert.equal(profileIsolation.activeAccountCache, null,
       '[' + target.name + '] previous account response must not create the active account cache.');
+    assert.equal(profileIsolation.previousUpdateCalls, 1,
+      '[' + target.name + '] delayed save must not perform a second Firebase displayName update after the account switch.');
     assert.equal(profileIsolation.activeDisplayName, 'Active Account B',
       '[' + target.name + '] previous account response must not update the active Firebase profile.');
     assert.equal(profileIsolation.activeUpdateCalls, 0);
+    console.log('[settings-account] ' + target.name + ': delayed Profile response stayed isolated to its initiating account.');
     assert.equal(profileIsolation.heading, 'Active Account B',
       '[' + target.name + '] previous account response must not repaint the active account UI.');
 
