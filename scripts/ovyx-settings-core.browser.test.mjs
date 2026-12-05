@@ -430,7 +430,8 @@ try {
     }));
     await appearance.locator('[data-theme-hex="accent"]').fill('#AA7733');
     await appearance.locator('[data-theme-hex="accent"]').dispatchEvent('change');
-    await page.waitForFunction(() => window.ThemeContext?.get?.().accentColor === '#AA7733', null, { timeout: 10000 });
+    await page.waitForFunction(() => window.ThemeContext?.get?.().accentColor === '#AA7733'
+      && window.OVYXThemeLab?.state?.custom?.accent === '#AA7733', null, { timeout: 10000 });
     assert.equal(await page.evaluate(() => window.OVYXThemeLab?.state?.custom?.accent), '#AA7733',
       '[' + target.name + '] Theme Lab should reflect the unsaved custom colour draft before Cancel.');
     await appearance.locator('[data-appearance-cancel]').click();
