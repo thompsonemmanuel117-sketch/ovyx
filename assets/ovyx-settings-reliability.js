@@ -1267,14 +1267,16 @@
     setTimeout(installEditorMode, 200);
   }
   function bindAuthenticationRefresh() {
-    document.addEventListener('firebase-auth-state-ready', function () {
+    // The auth runtime dispatches this event on window, not document.
+    window.addEventListener('firebase-auth-state-ready', function () {
       setTimeout(function () {
         const settings = window.OVYXSettings;
-        if (!settings) return;
-        loadNotifications();
-        if (settings.current === 'profile') loadProfile();
-        if (settings.current === 'notifications') loadNotifications();
-        if (settings.current === 'usage') loadUsage();
+        if (settings) {
+          loadNotifications();
+          if (settings.current === 'profile') loadProfile();
+          if (settings.current === 'notifications') loadNotifications();
+          if (settings.current === 'usage') loadUsage();
+        }
         // Refresh account AI preferences on every auth transition, not only
         // while the AI tab is visible. Global consumers must never retain the
         // previous account's mode after sign-in or sign-out.
