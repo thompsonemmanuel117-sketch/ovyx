@@ -512,6 +512,31 @@ try {
     assert.equal(accountIsolation.activeCache.contextLimit, 'expanded');
     assert.notEqual(accountIsolation.firstCache.mode, 'fast', '[' + target.name + '] stale account A response must not be cached after account switching.');
 
+    // Signing out must immediately switch global AI state to guest preferences,
+    // never leave the last signed-in account's mode active in the shared runtime.
+    await page.evaluate(() => {
+      localStorage.setItem('ovyx.ai.preferences.v1.guest', JSON.stringify({
+        mode: 'balanced', provider: 'automatic', model: 'automatic',
+        routing: 'automatic', fallback: 'automatic',
+        explain: true, preserve: true, confirmDestructive: false,
+        contextFiles: true, contextPage: true, contextGithub: true,
+        contextLimit: 'automatic', budget: 'automatic',
+      }));
+      window.__setOVYXBrowserAuthUser(null);
+      window.dispatchEvent(new CustomEvent('firebase-auth-state-ready', { detail: { user: null } }));
+    });
+    await page.waitForFunction(() => !window.firebase?.auth?.().currentUser
+      && window.OVYXAI?.mode === 'balanced'
+      && window.OVYXAIStorageKey?.() === 'ovyx.ai.preferences.v1.guest',
+      null,
+      { timeout: 15000 },
+    );
+    assert.equal(
+      await page.evaluate(() => JSON.parse(localStorage.getItem('ovyx.ai.preferences.v1.user.settings-ai-second-account') || '{}').mode),
+      'quality',
+      '[' + target.name + '] signing out must not clear or overwrite the previous account's saved preferences.',
+    );
+
     assert.deepEqual(pageErrors, [], '[' + target.name + '] AI Preferences should not throw browser errors.');
     await context.close();
   }
