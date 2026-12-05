@@ -881,21 +881,40 @@
     });
   }
   let aiPreferencesLoadPromise = null;
-  function setAIPreferenceStatus(message, state) {
-    const panel = document.querySelector('[data-settings-panel="ai"]');
+  let aiPreferencesLoadIdentity = '';
+  function aiPreferencesStorageKey(user) {
+    const uid = String(user && user.uid || '');
+    return uid ? 'ovyx.ai.preferences.v1.user.' + uid : 'ovyx.ai.preferences.v1.guest';
+  }
+  function isSameAIAccount(uid) {
+    const active = currentUser();
+    return !!uid && !!active && String(active.uid || '') === uid;
+  }
+  function setAIPreferenceStatus(message, state, targetPanel) {
+    const panel = targetPanel || document.querySelector('[data-settings-panel="ai"]');
     const status = addStatus(panel, 'ovyx-ai-preference-status', message);
     if (!status) return;
     status.textContent = String(message || '');
     status.dataset.state = String(state || 'info');
   }
   async function loadAIPreferencesFromServer() {
-    if (!currentUser()) return null;
-    if (aiPreferencesLoadPromise) return aiPreferencesLoadPromise;
-    const key = window.OVYXAIStorageKey ? window.OVYXAIStorageKey() : 'ovyx.ai.preferences.v1';
+    const requestedUser = currentUser();
+    const requestedUid = String(requestedUser && requestedUser.uid || '');
+    const key = aiPreferencesStorageKey(requestedUser);
     const cached = safeJson(localStorage.getItem(key));
-    aiPreferencesLoadPromise = (async function () {
+    // Hydrate the account-scoped cache immediately. This clears stale global
+    // preferences from the previous Firebase account while the server verifies
+    // the new account's authoritative copy.
+    const cachedPreferences = canonicalAIPreferences(cached);
+    window.OVYXAI = Object.assign({}, window.OVYXAI || {}, cachedPreferences);
+    syncAISettingsControls();
+    if (!requestedUid) return null;
+    const identity = requestedUid;
+    if (aiPreferencesLoadPromise && aiPreferencesLoadIdentity === identity) return aiPreferencesLoadPromise;
+    const requestPromise = (async function () {
       try {
         const data = await api(AI_PREFERENCES_ENDPOINT);
+        if (!isSameAIAccount(requestedUid)) return null;
         const remote = Object.assign({}, AI_PREFERENCE_DEFAULTS, data.preferences || {});
         const legacyLocal = !data.updatedAt && Object.keys(cached).length > 0;
         const cachedHasLegacyOverrides = ['provider','model','routing','fallback'].some(name =>
@@ -908,6 +927,7 @@
         const needsLegacyNormalization = cachedHasLegacyOverrides || remoteHasLegacyOverrides;
         if (legacyLocal || needsLegacyNormalization) {
           const saved = await api(AI_PREFERENCES_ENDPOINT, jsonOptions('PUT', { preferences }));
+          if (!isSameAIAccount(requestedUid)) return null;
           if (saved?.authority !== 'SERVER' || !saved.preferences) {
             throw new Error('The server did not confirm the OVYX-managed AI preferences.');
           }
@@ -928,19 +948,26 @@
             : 'No account AI preferences have been saved yet. Your OVYX mode and safety preferences are ready to save.',
             'info');
         }
+        if (!isSameAIAccount(requestedUid)) return null;
         localStorage.setItem(key, JSON.stringify(preferences));
         window.OVYXAI = Object.assign({}, window.OVYXAI || {}, preferences);
         syncAISettingsControls();
         return preferences;
       } catch (error) {
+        if (!isSameAIAccount(requestedUid)) return null;
         setAIPreferenceStatus('Account AI preferences could not be verified. The existing device copy was kept: ' + String(error?.message || 'server unavailable'), 'warning');
         syncAISettingsControls();
         return null;
       } finally {
-        aiPreferencesLoadPromise = null;
+        if (aiPreferencesLoadPromise === requestPromise) {
+          aiPreferencesLoadPromise = null;
+          aiPreferencesLoadIdentity = '';
+        }
       }
     })();
-    return aiPreferencesLoadPromise;
+    aiPreferencesLoadIdentity = identity;
+    aiPreferencesLoadPromise = requestPromise;
+    return requestPromise;
   }
   function limitContextFiles(files, maxChars) {
     if (!files || typeof files !== 'object') return files;
@@ -978,9 +1005,15 @@
       const button = event.target && event.target.closest && event.target.closest('#set-ai-save');
       if (!button) return;
       event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation();
+      const requestedUser = currentUser();
+      const requestedUid = String(requestedUser && requestedUser.uid || '');
+      const key = aiPreferencesStorageKey(requestedUser);
+      const panel = button.closest('[data-settings-panel="ai"]') || document.querySelector('[data-settings-panel="ai"]');
+      if (!requestedUid) {
+        setAIPreferenceStatus('Sign in to save AI preferences to your OVYX account.', 'warning', panel);
+        return;
+      }
       try {
-        const panel = button.closest('[data-settings-panel="ai"]') || document.querySelector('[data-settings-panel="ai"]');
-        const key = window.OVYXAIStorageKey ? window.OVYXAIStorageKey() : 'ovyx.ai.preferences.v1';
         let prefs = canonicalAIPreferences(safeJson(localStorage.getItem(key)));
         const visibleMode = String(
           panel && (
@@ -996,81 +1029,74 @@
           if (input) prefs[name] = !!input.checked;
         });
         prefs = canonicalAIPreferences(prefs);
-        let serverError = '';
-        let savedPreferences = prefs;
-        try {
-          const saved = await api(AI_PREFERENCES_ENDPOINT, jsonOptions('PUT', { preferences: prefs }));
-          if (saved?.authority !== 'SERVER' || !saved.preferences) throw new Error('The server did not confirm the saved preferences.');
-          savedPreferences = canonicalAIPreferences(saved.preferences);
-          const stillLegacy = ['provider','model','routing','fallback'].some(name =>
-            String(saved.preferences[name] ?? AI_PREFERENCE_DEFAULTS[name]) !== String(savedPreferences[name])
-          );
-          if (stillLegacy) throw new Error('The server did not confirm OVYX-managed provider routing.');
-          localStorage.setItem(key, JSON.stringify(savedPreferences));
-          window.OVYXAI = Object.assign({}, window.OVYXAI || {}, savedPreferences);
-        } catch (error) {
-          serverError = String(error?.message || 'account preference sync failed');
-          if (currentUser()) {
-            savedPreferences = canonicalAIPreferences(safeJson(localStorage.getItem(key)));
-          } else {
-            try { localStorage.setItem(key, JSON.stringify(prefs)); } catch (_) {}
-          }
+        const saved = await api(AI_PREFERENCES_ENDPOINT, jsonOptions('PUT', { preferences: prefs }));
+        if (saved?.authority !== 'SERVER' || !saved.preferences) throw new Error('The server did not confirm the saved preferences.');
+        const savedPreferences = canonicalAIPreferences(saved.preferences);
+        const stillLegacy = ['provider','model','routing','fallback'].some(name =>
+          String(saved.preferences[name] ?? AI_PREFERENCE_DEFAULTS[name]) !== String(savedPreferences[name])
+        );
+        if (stillLegacy) throw new Error('The server did not confirm OVYX-managed provider routing.');
+        if (!isSameAIAccount(requestedUid)) {
+          try { localStorage.setItem(key, JSON.stringify(savedPreferences)); } catch (_) {}
+          setAIPreferenceStatus('Preferences were saved to the previous account. Reload Settings for the active account.', 'info', panel);
+          return;
         }
-        if (!serverError || !currentUser()) {
-          window.OVYXAI = Object.assign({}, window.OVYXAI || {}, savedPreferences);
+        localStorage.setItem(key, JSON.stringify(savedPreferences));
+        window.OVYXAI = Object.assign({}, window.OVYXAI || {}, savedPreferences);
+        syncAISettingsControls(panel);
+        setAIPreferenceStatus('Preferences saved to your OVYX account and verified by the server.', 'ok', panel);
+        notify('AI preferences saved to your OVYX account.', 'success');
+      } catch (error) {
+        if (!isSameAIAccount(requestedUid)) {
+          setAIPreferenceStatus('The previous account request could not be confirmed. The active account settings were not changed.', 'warning', panel);
+          return;
         }
         syncAISettingsControls(panel);
-        const status = addStatus(panel, 'ovyx-ai-preference-status', 'AI preference save status');
-        if (status) {
-          status.textContent = serverError
-            ? 'Preferences were not confirmed as saved to your OVYX account. Previous settings remain active: ' + serverError
-            : 'Preferences saved to your OVYX account and verified by the server.';
-          status.dataset.state = serverError ? 'warning' : 'ok';
-        }
-        notify(serverError ? 'AI preference save was not confirmed. Previous account settings remain active.' : 'AI preferences saved to your OVYX account.', serverError ? 'warning' : 'success');
-      } catch (error) {
-        notify(error.message || 'AI preferences could not be saved.', 'error');
+        setAIPreferenceStatus('Preferences were not confirmed as saved to your OVYX account. Previous settings remain active: ' + String(error?.message || 'account preference sync failed'), 'warning', panel);
+        notify('AI preference save was not confirmed. Previous account settings remain active.', 'warning');
       }
     }, true);
     document.addEventListener('click', async function (event) {
       const button = event.target && event.target.closest && event.target.closest('#set-ai-reset');
       if (!button) return;
       event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation();
+      const requestedUser = currentUser();
+      const requestedUid = String(requestedUser && requestedUser.uid || '');
+      const key = aiPreferencesStorageKey(requestedUser);
+      const panel = button.closest('[data-settings-panel="ai"]') || document.querySelector('[data-settings-panel="ai"]');
+      if (!requestedUid) {
+        setAIPreferenceStatus('Sign in to reset AI preferences on your OVYX account.', 'warning', panel);
+        return;
+      }
       try {
-        const panel = button.closest('[data-settings-panel="ai"]') || document.querySelector('[data-settings-panel="ai"]');
-        const key = window.OVYXAIStorageKey ? window.OVYXAIStorageKey() : 'ovyx.ai.preferences.v1';
-        let serverError = '';
         let defaults = canonicalAIPreferences(AI_PREFERENCE_DEFAULTS);
-        try {
-          const saved = await api(AI_PREFERENCES_ENDPOINT, jsonOptions('PUT', { preferences: defaults }));
-          if (saved?.authority !== 'SERVER' || !saved.preferences) throw new Error('The server did not confirm the reset.');
-          defaults = canonicalAIPreferences(saved.preferences);
-          const stillLegacy = ['provider','model','routing','fallback'].some(name =>
-            String(saved.preferences[name] ?? AI_PREFERENCE_DEFAULTS[name]) !== String(defaults[name])
-          );
-          if (stillLegacy) throw new Error('The server did not confirm OVYX-managed routing defaults.');
-          localStorage.setItem(key, JSON.stringify(defaults));
-          window.OVYXAI = Object.assign({}, window.OVYXAI || {}, defaults);
-        } catch (error) {
-          serverError = String(error?.message || 'account reset could not be verified');
-          localStorage.removeItem(key);
+        const saved = await api(AI_PREFERENCES_ENDPOINT, jsonOptions('PUT', { preferences: defaults }));
+        if (saved?.authority !== 'SERVER' || !saved.preferences) throw new Error('The server did not confirm the reset.');
+        defaults = canonicalAIPreferences(saved.preferences);
+        const stillLegacy = ['provider','model','routing','fallback'].some(name =>
+          String(saved.preferences[name] ?? AI_PREFERENCE_DEFAULTS[name]) !== String(defaults[name])
+        );
+        if (stillLegacy) throw new Error('The server did not confirm OVYX-managed routing defaults.');
+        if (!isSameAIAccount(requestedUid)) {
+          try { localStorage.setItem(key, JSON.stringify(defaults)); } catch (_) {}
+          setAIPreferenceStatus('Preferences were reset on the previous account. Reload Settings for the active account.', 'info', panel);
+          return;
         }
-        // Refresh the visible controls directly; do not reopen the panel because that
-        // dispatches ovyx-settings-rendered and can race the verified reset status.
+        localStorage.setItem(key, JSON.stringify(defaults));
+        window.OVYXAI = Object.assign({}, window.OVYXAI || {}, defaults);
         syncAISettingsControls(panel);
-        // The AI panel is already active when this control is clicked. Reopening
-        // it here dispatches ovyx-settings-rendered, whose asynchronous account
-        // refresh can overwrite this reset confirmation with a generic load status.
-        // Keep the verified reset result authoritative in the currently open panel.
-        const status = addStatus(panel, 'ovyx-ai-preference-status', 'AI preference reset status');
-        if (status) {
-          status.textContent = serverError
-            ? 'Device preferences were reset, but the account reset could not be verified: ' + serverError
-            : 'AI preferences reset to defaults and verified by the server.';
-          status.dataset.state = serverError ? 'warning' : 'ok';
+        setAIPreferenceStatus('AI preferences reset to defaults and verified by the server.', 'ok', panel);
+        notify('AI preferences reset on your account.', 'success');
+      } catch (error) {
+        if (!isSameAIAccount(requestedUid)) {
+          setAIPreferenceStatus('The previous account reset could not be confirmed. The active account settings were not changed.', 'warning', panel);
+          return;
         }
-        notify(serverError ? 'Device AI preferences were reset, but the account reset needs attention.' : 'AI preferences reset on your account.', serverError ? 'warning' : 'success');
-      } catch (error) { notify(error.message || 'AI preferences could not be reset.', 'error'); }
+        // A failed server reset must preserve the last confirmed local copy.
+        syncAISettingsControls(panel);
+        setAIPreferenceStatus('The account reset could not be verified. Previous preferences remain active: ' + String(error?.message || 'account reset could not be verified'), 'warning', panel);
+        notify('AI preference reset was not confirmed. Previous settings remain active.', 'warning');
+      }
     }, true);
     const service = window.OVYXAIService;
     if (service && typeof service.generate === 'function' && !service.__ovyxSettingsPreferencesV1) {
@@ -1078,7 +1104,7 @@
       service.generate = async function (payload, options) {
         payload = Object.assign({}, payload || {});
         const key = window.OVYXAIStorageKey ? window.OVYXAIStorageKey() : 'ovyx.ai.preferences.v1';
-        const prefs = canonicalAIPreferences(Object.assign({}, safeJson(localStorage.getItem(key)), window.OVYXAI || {}));
+        const prefs = canonicalAIPreferences(safeJson(localStorage.getItem(key)));
         // OVYX has exactly one supported inference engine. Strip caller-selected
         // providers, preferred providers and model names even when an older feature
         // or stored client still sends them. The server independently pins inference
@@ -1241,15 +1267,20 @@
     setTimeout(installEditorMode, 200);
   }
   function bindAuthenticationRefresh() {
-    document.addEventListener('firebase-auth-state-ready', function () {
+    // The auth runtime dispatches this event on window, not document.
+    window.addEventListener('firebase-auth-state-ready', function () {
       setTimeout(function () {
         const settings = window.OVYXSettings;
-        if (!settings) return;
-        loadNotifications();
-        if (settings.current === 'profile') loadProfile();
-        if (settings.current === 'notifications') loadNotifications();
-        if (settings.current === 'usage') loadUsage();
-        if (settings.current === 'ai') loadAIPreferencesFromServer();
+        if (settings) {
+          loadNotifications();
+          if (settings.current === 'profile') loadProfile();
+          if (settings.current === 'notifications') loadNotifications();
+          if (settings.current === 'usage') loadUsage();
+        }
+        // Refresh account AI preferences on every auth transition, not only
+        // while the AI tab is visible. Global consumers must never retain the
+        // previous account's mode after sign-in or sign-out.
+        loadAIPreferencesFromServer();
       }, 50);
       if (currentUser()) setTimeout(loadNotifications, 100);
     }, { passive: true });
