@@ -7550,7 +7550,7 @@ window.OVYXShellCanonical={refreshOwnerAuthority,syncShell,syncDock};
     const panel=el.closest?.('[data-settings-panel="appearance"]');
     if(!panel && !el.matches('[data-clear-appearance]'))return;
     if(el.matches('[data-appearance-save]')){e.preventDefault();e.stopPropagation();saveCanonical();return;}
-    if(el.matches('[data-appearance-cancel]')){e.preventDefault();e.stopPropagation();window.ThemeContext?.cancel?.();syncUi();return;}
+    if(el.matches('[data-appearance-cancel]')){e.preventDefault();e.stopPropagation();window.ThemeContext?.cancel?.();syncLabMirror();syncUi();return;}
     if(el.matches('[data-clear-appearance]')){e.preventDefault();e.stopPropagation();window.ThemeContext?.reset?.();syncUi();return;}
     if(el.matches('[data-mode]')){
       e.preventDefault();e.stopImmediatePropagation();
