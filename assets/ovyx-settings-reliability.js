@@ -616,7 +616,10 @@
     if (button) { button.disabled = true; button.dataset.originalText = button.textContent; button.textContent = 'Saving…'; }
     try {
       const data = await api(NOTIFICATIONS_ENDPOINT, jsonOptions('PUT', { notifications: next }));
-      const savedNotifications = data.notifications || next;
+      if (data?.authority !== 'SERVER' || data?.scope !== 'account' || !data.notifications) {
+        throw new Error('The server did not confirm the saved account notification preferences.');
+      }
+      const savedNotifications = data.notifications;
       const activeUser = currentUser();
       if (!activeUser || String(activeUser.uid) !== requestedUid) {
         // The authenticated write belongs to the account active when Save was
