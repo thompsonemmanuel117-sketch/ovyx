@@ -461,14 +461,31 @@ try {
     });
     await page.evaluate(() => window.OVYXSettings.show('ai'));
     await staleAIReadSignal;
-    await page.evaluate(() => {
+    const preLoadGeneration = await page.evaluate(async () => {
       window.__setOVYXBrowserAuthUser({
         uid: 'settings-ai-second-account',
         email: 'second-account@example.test',
         token: 'settings-ai-second-token',
       });
-      window.OVYXSettings.show('ai');
+      localStorage.setItem('ovyx.ai.preferences.v1.user.settings-ai-second-account', JSON.stringify({
+        mode: 'fast', provider: 'automatic', model: 'automatic', routing: 'automatic', fallback: 'automatic',
+        explain: true, preserve: true, confirmDestructive: false, contextFiles: true, contextPage: true, contextGithub: true,
+        contextLimit: 'automatic', budget: 'automatic',
+      }));
+      // Simulate stale global state left behind by account A. Generation must
+      // read account B's scoped cache rather than letting this object override it.
+      window.OVYXAI = Object.assign({}, window.OVYXAI || {}, { mode: 'quality' });
+      try {
+        await window.OVYXAIService.generate({ mode: 'assistant', prompt: 'Check active account AI mode.' });
+        window.OVYXSettings.show('ai');
+        return { ok: true };
+      } catch (error) {
+        return { ok: false, message: String(error?.message || error) };
+      }
     });
+    assert.equal(preLoadGeneration.ok, true, '[' + target.name + '] generation should remain available during a new account preference load: ' + preLoadGeneration.message);
+    assert.match(aiRequests.at(-1).system || '', /prioritize concise, low-latency iterations/i,
+      '[' + target.name + '] generation must use the new account cache, not stale global AI preferences from the previous account.');
     await page.waitForFunction(
       () => window.firebase?.auth?.().currentUser?.uid === 'settings-ai-second-account'
         && window.OVYXAI?.mode === 'quality'
