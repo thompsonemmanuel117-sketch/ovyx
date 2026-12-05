@@ -953,7 +953,7 @@
         syncAISettingsControls();
         return null;
       } finally {
-        if (aiPreferencesLoadIdentity === identity) {
+        if (aiPreferencesLoadPromise === requestPromise) {
           aiPreferencesLoadPromise = null;
           aiPreferencesLoadIdentity = '';
         }
