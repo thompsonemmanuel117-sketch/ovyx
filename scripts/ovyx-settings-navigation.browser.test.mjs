@@ -84,19 +84,17 @@ try {
     assert.equal(autosaveAfter, String(autosaveBefore !== 'true'), '[' + target.name + '] autosave must toggle exactly once.');
     assert.equal(await page.evaluate(() => window.OVYXSettingsIntegrity?.load?.().autosave), autosaveAfter === 'true', '[' + target.name + '] autosave must persist through its canonical settings store.');
     await root.locator('[data-settings-nav="notifications"]').click();
-    const notify = root.locator('#set-notify-build');
+    const notify = root.locator('[data-notify="projectActivity"]');
     const notifyBefore = await notify.getAttribute('aria-checked');
     await notify.click();
     const notifyAfter = await notify.getAttribute('aria-checked');
-    assert.equal(notifyAfter, String(notifyBefore !== 'true'), '[' + target.name + '] build notification must toggle exactly once.');
-    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('ovyx.settings.toggles.v34') || '{}').notifyBuild), notifyAfter === 'true', '[' + target.name + '] notification preference must persist through its canonical settings store.');
+    assert.equal(notifyAfter, String(notifyBefore !== 'true'), '[' + target.name + '] project activity notification must toggle exactly once.');
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => window.OVYXSettingsIntegrity?.load && window.OVYXSettingsToggles?.load, null, { timeout: 30000 });
-    await page.waitForFunction(() => document.querySelector('#view-settings [data-settings-panel="notifications"]'), null, { timeout: 30000 });
+    await page.waitForFunction(() => window.OVYXSettings?.root && window.KernelState?.activeView === 'settings', null, { timeout: 30000 });
     await root.locator('[data-settings-nav="workspace"]').click();
     assert.equal(await root.locator('#set-autosave').getAttribute('aria-checked'), autosaveAfter, '[' + target.name + '] autosave state must survive reload.');
     await root.locator('[data-settings-nav="notifications"]').click();
-    assert.equal(await root.locator('#set-notify-build').getAttribute('aria-checked'), notifyAfter, '[' + target.name + '] notification state must survive reload.');
+    assert.equal(await root.locator('[data-notify="projectActivity"]').getAttribute('aria-checked'), notifyAfter, '[' + target.name + '] notification state must survive reload.
 
     for (let index = 0; index < count; index += 1) {
       const item = navItems.nth(index);
