@@ -82,8 +82,11 @@ try {
           if (patch?.displayName) this.displayName = patch.displayName;
         },
       };
+      window.__settingsBrowserTestState = { currentUser: user };
       const firebaseStub = window.firebase || {};
-      const fakeAuth = () => ({ currentUser: user });
+      const fakeAuth = () => ({
+        get currentUser() { return window.__settingsBrowserTestState.currentUser; },
+      });
       try {
         Object.defineProperty(firebaseStub, 'auth', {
           configurable: true, enumerable: true, writable: true, value: fakeAuth,
@@ -106,6 +109,10 @@ try {
 
     // Profile API is mocked. Test one failed save followed by one successful retry.
     let failNextProfileSave = true;
+    let holdNextProfileSave = false;
+    let releaseHeldProfileSave = null;
+    let profileSaveArrivedResolve = null;
+    const profileSaveArrived = new Promise(resolve => { profileSaveArrivedResolve = resolve; });
     const profilePuts = [];
     await page.route('**/api/settings/profile', async route => {
       const request = route.request();
@@ -124,6 +131,19 @@ try {
       const requestHeaders = await request.allHeaders();
       const body = request.postDataJSON();
       profilePuts.push({ method: request.method(), headers: requestHeaders, body });
+      if (holdNextProfileSave) {
+        holdNextProfileSave = false;
+        profileSaveArrivedResolve();
+        await new Promise(resolve => { releaseHeldProfileSave = resolve; });
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            ok: true, profile: body.profile, updatedAt: '2026-10-15T22:02:00.000Z',
+          }),
+        });
+        return;
+      }
       if (failNextProfileSave) {
         failNextProfileSave = false;
         await route.fulfill({
@@ -196,6 +216,67 @@ try {
     );
     assert.equal(profileMirror.name, 'Stage Two Browser Name');
     assert.equal(profileMirror.workspace, 'Stage Two Browser Workspace');
+
+    // A profile save that finishes after an account switch must remain scoped
+    // to the account that initiated it. Hold the server response to reproduce
+    // the auth-transition race deterministically on desktop and mobile.
+    await displayName.fill('Previous Account Saved Name');
+    await workspaceName.fill('Previous Account Saved Workspace');
+    await page.evaluate(() => {
+      const heading = document.getElementById('profile-name-heading');
+      if (heading) heading.textContent = 'Active Account B';
+      const active = {
+        uid: 'settings-browser-test-user-b',
+        email: 'settings-browser-test-b@example.test',
+        displayName: 'Active Account B',
+        updateProfileCalls: 0,
+        async getIdToken() { return 'settings-browser-test-token-b'; },
+        async updateProfile() { this.updateProfileCalls += 1; },
+      };
+      window.__settingsBrowserTestState.currentUser = active;
+      window.__settingsBrowserTestUserB = active;
+    });
+    // Restore account A just long enough to initiate its save, then switch to B
+    // while the account-A response is deliberately held.
+    await page.evaluate(() => { window.__settingsBrowserTestState.currentUser = window.__settingsBrowserTestUser; });
+    holdNextProfileSave = true;
+    await profileSave.click({ noWaitAfter: true });
+    await profileSaveArrived;
+    assert.equal(profilePuts.length, 3, '[' + target.name + '] delayed profile save must issue one request.');
+    assert.equal(profilePuts[2].headers.authorization, 'Bearer settings-browser-test-token',
+      '[' + target.name + '] delayed save must use the initiating account token.');
+    await page.evaluate(() => {
+      window.__settingsBrowserTestState.currentUser = window.__settingsBrowserTestUserB;
+      const heading = document.getElementById('profile-name-heading');
+      if (heading) heading.textContent = 'Active Account B';
+    });
+    releaseHeldProfileSave();
+    await page.waitForFunction(
+      () => document.getElementById('ovyx-profile-server-status')?.textContent
+        ?.includes('Profile was saved to the previous account. The active account was not changed.'),
+      null,
+      { timeout: 12000 },
+    );
+    const profileIsolation = await page.evaluate(() => ({
+      previousAccountCache: JSON.parse(localStorage.getItem('ovyx.profile.v2.user.settings-browser-test-user') || '{}'),
+      activeAccountCache: localStorage.getItem('ovyx.profile.v2.user.settings-browser-test-user-b'),
+      activeDisplayName: window.__settingsBrowserTestUserB.displayName,
+      activeUpdateCalls: window.__settingsBrowserTestUserB.updateProfileCalls,
+      heading: document.getElementById('profile-name-heading')?.textContent || '',
+    }));
+    assert.equal(profileIsolation.previousAccountCache.name, 'Previous Account Saved Name',
+      '[' + target.name + '] completed save must update only the initiating account cache.');
+    assert.equal(profileIsolation.previousAccountCache.workspace, 'Previous Account Saved Workspace');
+    assert.equal(profileIsolation.activeAccountCache, null,
+      '[' + target.name + '] previous account response must not create the active account cache.');
+    assert.equal(profileIsolation.activeDisplayName, 'Active Account B',
+      '[' + target.name + '] previous account response must not update the active Firebase profile.');
+    assert.equal(profileIsolation.activeUpdateCalls, 0);
+    assert.equal(profileIsolation.heading, 'Active Account B',
+      '[' + target.name + '] previous account response must not repaint the active account UI.');
+
+    // Return to the fixture account for the notification account-persistence checks.
+    await page.evaluate(() => { window.__settingsBrowserTestState.currentUser = window.__settingsBrowserTestUser; });
 
     // Notification switches must be drafts until Save; failed Save must not update local mirror.
     const notificationDefaults = {
