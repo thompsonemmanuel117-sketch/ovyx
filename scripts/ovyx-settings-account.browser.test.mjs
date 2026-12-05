@@ -82,8 +82,11 @@ try {
           if (patch?.displayName) this.displayName = patch.displayName;
         },
       };
+      window.__settingsBrowserTestState = { currentUser: user };
       const firebaseStub = window.firebase || {};
-      const fakeAuth = () => ({ currentUser: user });
+      const fakeAuth = () => ({
+        get currentUser() { return window.__settingsBrowserTestState.currentUser; },
+      });
       try {
         Object.defineProperty(firebaseStub, 'auth', {
           configurable: true, enumerable: true, writable: true, value: fakeAuth,
@@ -106,7 +109,12 @@ try {
 
     // Profile API is mocked. Test one failed save followed by one successful retry.
     let failNextProfileSave = true;
+    let holdNextProfileSave = false;
+    let releaseHeldProfileSave = null;
+    let profileSaveArrivedResolve = null;
+    const profileSaveArrived = new Promise(resolve => { profileSaveArrivedResolve = resolve; });
     const profilePuts = [];
+    let profileSaveAttempts = 0;
     await page.route('**/api/settings/profile', async route => {
       const request = route.request();
       if (request.method() === 'GET') {
@@ -123,7 +131,22 @@ try {
       }
       const requestHeaders = await request.allHeaders();
       const body = request.postDataJSON();
+      profileSaveAttempts += 1;
       profilePuts.push({ method: request.method(), headers: requestHeaders, body });
+      if (holdNextProfileSave) {
+        holdNextProfileSave = false;
+        profileSaveArrivedResolve();
+        await new Promise(resolve => { releaseHeldProfileSave = resolve; });
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            ok: true, profile: body.profile, updatedAt: '2026-10-15T22:02:00.000Z',
+            authority: 'SERVER', scope: 'account',
+          }),
+        });
+        return;
+      }
       if (failNextProfileSave) {
         failNextProfileSave = false;
         await route.fulfill({
@@ -131,12 +154,21 @@ try {
           contentType: 'application/json',
           body: JSON.stringify({ ok: false, message: 'Simulated profile service failure.' }),
         });
+      } else if (profileSaveAttempts === 2) {
+        // A successful HTTP status without the endpoint's explicit account
+        // authority contract must not be treated as a confirmed profile save.
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ ok: true, profile: body.profile, updatedAt: '2026-10-15T22:00:00.000Z' }),
+        });
       } else {
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
           body: JSON.stringify({
             ok: true, profile: body.profile, updatedAt: '2026-10-15T22:00:00.000Z',
+            authority: 'SERVER', scope: 'account',
           }),
         });
       }
@@ -178,7 +210,22 @@ try {
     );
 
     await profileSave.click({ noWaitAfter: true });
-    console.log('[settings-account] ' + target.name + ': second profile save clicked');
+    console.log('[settings-account] ' + target.name + ': unconfirmed profile save clicked');
+    await page.waitForFunction(
+      () => document.getElementById('ovyx-profile-server-status')?.textContent
+        ?.includes('Your profile was not saved. Please try again.'),
+      null,
+      { timeout: 12000 },
+    );
+    assert.equal(profilePuts.length, 2);
+    assert.equal(await page.evaluate(() => window.__settingsBrowserTestUser.updateProfileCalls), 0,
+      '[' + target.name + '] an unconfirmed HTTP 200 must not update Firebase profile.');
+    await page.waitForFunction(
+      () => !document.querySelector('#profile-save-action, [data-settings-panel="profile"] [data-save-profile]')?.disabled,
+    );
+
+    await profileSave.click({ noWaitAfter: true });
+    console.log('[settings-account] ' + target.name + ': confirmed profile retry clicked');
     await page.waitForFunction(
       () => document.getElementById('ovyx-profile-server-status')?.textContent
         ?.includes('Profile saved to your OVYX account. Last updated'),
@@ -188,7 +235,7 @@ try {
     await page.waitForFunction(
       () => !document.querySelector('#profile-save-action, [data-settings-panel="profile"] [data-save-profile]')?.disabled,
     );
-    assert.equal(profilePuts.length, 2, '[' + target.name + '] one account PUT is allowed per Profile Save click.');
+    assert.equal(profilePuts.length, 3, '[' + target.name + '] one account PUT is allowed per Profile Save click.');
     assert.equal(await page.evaluate(() => window.__settingsBrowserTestUser.updateProfileCalls), 1,
       '[' + target.name + '] older local-only Profile listener must not fire alongside server-backed save.');
     const profileMirror = await page.evaluate(
@@ -196,6 +243,71 @@ try {
     );
     assert.equal(profileMirror.name, 'Stage Two Browser Name');
     assert.equal(profileMirror.workspace, 'Stage Two Browser Workspace');
+
+    // A profile save that finishes after an account switch must remain scoped
+    // to the account that initiated it. Hold the server response to reproduce
+    // the auth-transition race deterministically on desktop and mobile.
+    await displayName.fill('Previous Account Saved Name');
+    await workspaceName.fill('Previous Account Saved Workspace');
+    await page.evaluate(() => {
+      const heading = document.getElementById('profile-name-heading');
+      if (heading) heading.textContent = 'Active Account B';
+      const active = {
+        uid: 'settings-browser-test-user-b',
+        email: 'settings-browser-test-b@example.test',
+        displayName: 'Active Account B',
+        updateProfileCalls: 0,
+        async getIdToken() { return 'settings-browser-test-token-b'; },
+        async updateProfile() { this.updateProfileCalls += 1; },
+      };
+      window.__settingsBrowserTestState.currentUser = active;
+      window.__settingsBrowserTestUserB = active;
+    });
+    // Restore account A just long enough to initiate its save, then switch to B
+    // while the account-A response is deliberately held.
+    await page.evaluate(() => { window.__settingsBrowserTestState.currentUser = window.__settingsBrowserTestUser; });
+    holdNextProfileSave = true;
+    await profileSave.click({ noWaitAfter: true });
+    await profileSaveArrived;
+    assert.equal(profilePuts.length, 4, '[' + target.name + '] delayed profile save must issue one request.');
+    assert.equal(profilePuts[3].headers.authorization, 'Bearer settings-browser-test-token',
+      '[' + target.name + '] delayed save must use the initiating account token.');
+    await page.evaluate(() => {
+      window.__settingsBrowserTestState.currentUser = window.__settingsBrowserTestUserB;
+      const heading = document.getElementById('profile-name-heading');
+      if (heading) heading.textContent = 'Active Account B';
+    });
+    releaseHeldProfileSave();
+    await page.waitForFunction(
+      () => document.getElementById('ovyx-profile-server-status')?.textContent
+        ?.includes('Profile was saved to the previous account. The active account was not changed.'),
+      null,
+      { timeout: 12000 },
+    );
+    const profileIsolation = await page.evaluate(() => ({
+      previousAccountCache: JSON.parse(localStorage.getItem('ovyx.profile.v2.user.settings-browser-test-user') || '{}'),
+      activeAccountCache: localStorage.getItem('ovyx.profile.v2.user.settings-browser-test-user-b'),
+      previousUpdateCalls: window.__settingsBrowserTestUser.updateProfileCalls,
+      activeDisplayName: window.__settingsBrowserTestUserB.displayName,
+      activeUpdateCalls: window.__settingsBrowserTestUserB.updateProfileCalls,
+      heading: document.getElementById('profile-name-heading')?.textContent || '',
+    }));
+    assert.equal(profileIsolation.previousAccountCache.name, 'Previous Account Saved Name',
+      '[' + target.name + '] completed save must update only the initiating account cache.');
+    assert.equal(profileIsolation.previousAccountCache.workspace, 'Previous Account Saved Workspace');
+    assert.equal(profileIsolation.activeAccountCache, null,
+      '[' + target.name + '] previous account response must not create the active account cache.');
+    assert.equal(profileIsolation.previousUpdateCalls, 1,
+      '[' + target.name + '] delayed save must not perform a second Firebase displayName update after the account switch.');
+    assert.equal(profileIsolation.activeDisplayName, 'Active Account B',
+      '[' + target.name + '] previous account response must not update the active Firebase profile.');
+    assert.equal(profileIsolation.activeUpdateCalls, 0);
+    console.log('[settings-account] ' + target.name + ': delayed Profile response stayed isolated to its initiating account.');
+    assert.equal(profileIsolation.heading, 'Active Account B',
+      '[' + target.name + '] previous account response must not repaint the active account UI.');
+
+    // Return to the fixture account for the notification account-persistence checks.
+    await page.evaluate(() => { window.__settingsBrowserTestState.currentUser = window.__settingsBrowserTestUser; });
 
     // Notification switches must be drafts until Save; failed Save must not update local mirror.
     const notificationDefaults = {
@@ -209,6 +321,7 @@ try {
       emailSecurityAlerts: true,
     };
     let failNextNotificationSave = true;
+    let notificationSaveAttempts = 0;
     const notificationPuts = [];
     await page.route('**/api/settings/preferences', async route => {
       const request = route.request();
@@ -224,6 +337,7 @@ try {
       }
       const requestHeaders = await request.allHeaders();
       const body = request.postDataJSON();
+      notificationSaveAttempts += 1;
       notificationPuts.push({ method: request.method(), headers: requestHeaders, body });
       if (failNextNotificationSave) {
         failNextNotificationSave = false;
@@ -232,12 +346,20 @@ try {
           contentType: 'application/json',
           body: JSON.stringify({ ok: false, message: 'Simulated notification service failure.' }),
         });
+      } else if (notificationSaveAttempts === 2) {
+        // HTTP 200 alone is not the account-persistence confirmation contract.
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ ok: true, notifications: body.notifications, updatedAt: '2026-10-15T22:01:00.000Z' }),
+        });
       } else {
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
           body: JSON.stringify({
             ok: true, notifications: body.notifications, updatedAt: '2026-10-15T22:01:00.000Z',
+            authority: 'SERVER', scope: 'account',
           }),
         });
       }
@@ -282,6 +404,24 @@ try {
     await page.waitForFunction(() => !document.getElementById('notify-save')?.disabled);
 
     await savePreferences.click({ noWaitAfter: true });
+    console.log('[settings-account] ' + target.name + ': unconfirmed notification save clicked');
+    await page.waitForFunction(
+      () => {
+        const visiblePanel = Array.from(document.querySelectorAll('[data-settings-panel="notifications"]')).find(node => node.getClientRects().length > 0
+          && getComputedStyle(node).visibility !== 'hidden' && getComputedStyle(node).display !== 'none');
+        return visiblePanel?.querySelector('#ovyx-notification-server-status')?.textContent
+          ?.includes('Your notification preferences could not be saved. Please try again.');
+      },
+      null,
+      { timeout: 12000 },
+    );
+    assert.equal(notificationPuts.length, 2);
+    const savedAfterUnconfirmed = await page.evaluate(key => JSON.parse(localStorage.getItem(key) || '{}'), preferencesKey);
+    assert.equal(savedAfterUnconfirmed.projectActivity, true,
+      '[' + target.name + '] unconfirmed HTTP 200 must not update the local notification mirror.');
+    await page.waitForFunction(() => !document.getElementById('notify-save')?.disabled);
+
+    await savePreferences.click({ noWaitAfter: true });
     console.log('[settings-account] ' + target.name + ': notification retry clicked');
     await page.waitForFunction(
       () => {
@@ -294,8 +434,8 @@ try {
       { timeout: 12000 },
     );
     await page.waitForFunction(() => !document.getElementById('notify-save')?.disabled);
-    assert.equal(notificationPuts.length, 2, '[' + target.name + '] retry must add just one PUT.');
-    assert.equal(notificationPuts[1].body.notifications.projectActivity, false);
+    assert.equal(notificationPuts.length, 3, '[' + target.name + '] confirmed retry must add one PUT.');
+    assert.equal(notificationPuts[2].body.notifications.projectActivity, false);
     const savedAfterSuccess = await page.evaluate(key => JSON.parse(localStorage.getItem(key) || '{}'), preferencesKey);
     assert.equal(savedAfterSuccess.projectActivity, false);
 
@@ -361,8 +501,8 @@ try {
     await page.waitForFunction(
       () => !document.querySelector('[data-settings-panel="notifications"] #notify-reset')?.disabled,
     );
-    assert.equal(notificationPuts.length, 3, '[' + target.name + '] Reset must issue one PUT.');
-    assert.deepEqual(notificationPuts[2].body.notifications, notificationDefaults);
+    assert.equal(notificationPuts.length, 4, '[' + target.name + '] Reset must issue one PUT.');
+    assert.deepEqual(notificationPuts[3].body.notifications, notificationDefaults);
     const savedAfterReset = await page.evaluate(key => JSON.parse(localStorage.getItem(key) || '{}'), preferencesKey);
     assert.deepEqual(savedAfterReset, notificationDefaults);
     assert.match(await page.locator('[data-settings-panel="notifications"]:visible #ovyx-notification-server-status').innerText(),
