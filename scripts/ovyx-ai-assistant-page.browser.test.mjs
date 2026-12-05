@@ -42,15 +42,13 @@ try {
       await page.waitForFunction(() => window.KernelState?.activeView === 'projects', null, { timeout: 60000, polling: 250 });
       await page.locator('#desktop-ai-assistant').click();
     } else {
-      // Exercise the same public Assistant entry API on the mobile viewport.
-      // The account drawer's AI shortcut is conditionally mounted by the
-      // shell and is covered by the Assistant workspace navigation suite;
-      // this page-specific regression focuses on the routed full-screen
-      // surface and its mobile geometry without depending on drawer timing.
-      await page.evaluate(() => window.WorkspaceBrainBot.open());
+      // The mobile account-drawer entry is exercised by the Assistant
+      // navigation regression. Here, enter through the routed public shell
+      // API so this test isolates full-page mobile layout and composer geometry.
+      await page.evaluate(() => window.Router.go('ai-assistant'));
     }
 
-    await page.waitForFunction(() => window.KernelState?.activeView === 'ai-assistant');
+    await page.waitForFunction(() => window.KernelState?.activeView === 'ai-assistant', null, { timeout: 30000, polling: 250 });
     await page.waitForFunction(() =>
       document.getElementById('kernel-brain-bot-panel')?.parentElement?.id === 'view-ai-assistant',
       null,
