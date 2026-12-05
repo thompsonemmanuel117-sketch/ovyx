@@ -317,6 +317,7 @@ try {
       emailSecurityAlerts: true,
     };
     let failNextNotificationSave = true;
+    let notificationSaveAttempts = 0;
     const notificationPuts = [];
     await page.route('**/api/settings/preferences', async route => {
       const request = route.request();
@@ -332,6 +333,7 @@ try {
       }
       const requestHeaders = await request.allHeaders();
       const body = request.postDataJSON();
+      notificationSaveAttempts += 1;
       notificationPuts.push({ method: request.method(), headers: requestHeaders, body });
       if (failNextNotificationSave) {
         failNextNotificationSave = false;
@@ -340,12 +342,20 @@ try {
           contentType: 'application/json',
           body: JSON.stringify({ ok: false, message: 'Simulated notification service failure.' }),
         });
+      } else if (notificationSaveAttempts === 2) {
+        // HTTP 200 alone is not the account-persistence confirmation contract.
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ ok: true, notifications: body.notifications, updatedAt: '2026-10-15T22:01:00.000Z' }),
+        });
       } else {
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
           body: JSON.stringify({
             ok: true, notifications: body.notifications, updatedAt: '2026-10-15T22:01:00.000Z',
+            authority: 'SERVER', scope: 'account',
           }),
         });
       }
@@ -390,6 +400,24 @@ try {
     await page.waitForFunction(() => !document.getElementById('notify-save')?.disabled);
 
     await savePreferences.click({ noWaitAfter: true });
+    console.log('[settings-account] ' + target.name + ': unconfirmed notification save clicked');
+    await page.waitForFunction(
+      () => {
+        const visiblePanel = Array.from(document.querySelectorAll('[data-settings-panel="notifications"]')).find(node => node.getClientRects().length > 0
+          && getComputedStyle(node).visibility !== 'hidden' && getComputedStyle(node).display !== 'none');
+        return visiblePanel?.querySelector('#ovyx-notification-server-status')?.textContent
+          ?.includes('Your notification preferences could not be saved. Please try again.');
+      },
+      null,
+      { timeout: 12000 },
+    );
+    assert.equal(notificationPuts.length, 2);
+    const savedAfterUnconfirmed = await page.evaluate(key => JSON.parse(localStorage.getItem(key) || '{}'), preferencesKey);
+    assert.equal(savedAfterUnconfirmed.projectActivity, true,
+      '[' + target.name + '] unconfirmed HTTP 200 must not update the local notification mirror.');
+    await page.waitForFunction(() => !document.getElementById('notify-save')?.disabled);
+
+    await savePreferences.click({ noWaitAfter: true });
     console.log('[settings-account] ' + target.name + ': notification retry clicked');
     await page.waitForFunction(
       () => {
@@ -402,8 +430,8 @@ try {
       { timeout: 12000 },
     );
     await page.waitForFunction(() => !document.getElementById('notify-save')?.disabled);
-    assert.equal(notificationPuts.length, 2, '[' + target.name + '] retry must add just one PUT.');
-    assert.equal(notificationPuts[1].body.notifications.projectActivity, false);
+    assert.equal(notificationPuts.length, 3, '[' + target.name + '] confirmed retry must add one PUT.');
+    assert.equal(notificationPuts[2].body.notifications.projectActivity, false);
     const savedAfterSuccess = await page.evaluate(key => JSON.parse(localStorage.getItem(key) || '{}'), preferencesKey);
     assert.equal(savedAfterSuccess.projectActivity, false);
 
@@ -469,8 +497,8 @@ try {
     await page.waitForFunction(
       () => !document.querySelector('[data-settings-panel="notifications"] #notify-reset')?.disabled,
     );
-    assert.equal(notificationPuts.length, 3, '[' + target.name + '] Reset must issue one PUT.');
-    assert.deepEqual(notificationPuts[2].body.notifications, notificationDefaults);
+    assert.equal(notificationPuts.length, 4, '[' + target.name + '] Reset must issue one PUT.');
+    assert.deepEqual(notificationPuts[3].body.notifications, notificationDefaults);
     const savedAfterReset = await page.evaluate(key => JSON.parse(localStorage.getItem(key) || '{}'), preferencesKey);
     assert.deepEqual(savedAfterReset, notificationDefaults);
     assert.match(await page.locator('[data-settings-panel="notifications"]:visible #ovyx-notification-server-status').innerText(),
