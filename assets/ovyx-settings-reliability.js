@@ -1098,7 +1098,7 @@
       service.generate = async function (payload, options) {
         payload = Object.assign({}, payload || {});
         const key = window.OVYXAIStorageKey ? window.OVYXAIStorageKey() : 'ovyx.ai.preferences.v1';
-        const prefs = canonicalAIPreferences(Object.assign({}, safeJson(localStorage.getItem(key)), window.OVYXAI || {}));
+        const prefs = canonicalAIPreferences(safeJson(localStorage.getItem(key)));
         // OVYX has exactly one supported inference engine. Strip caller-selected
         // providers, preferred providers and model names even when an older feature
         // or stored client still sends them. The server independently pins inference
