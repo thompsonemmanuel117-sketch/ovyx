@@ -534,7 +534,7 @@ try {
     assert.equal(
       await page.evaluate(() => JSON.parse(localStorage.getItem('ovyx.ai.preferences.v1.user.settings-ai-second-account') || '{}').mode),
       'quality',
-      '[' + target.name + '] signing out must not clear or overwrite the previous account's saved preferences.',
+      "[" + target.name + "] signing out must not clear or overwrite the previous account's saved preferences.",
     );
 
     assert.deepEqual(pageErrors, [], '[' + target.name + '] AI Preferences should not throw browser errors.');
