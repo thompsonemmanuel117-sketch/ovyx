@@ -246,7 +246,7 @@ assert.ok(deletionApi.includes('const RECENT_AUTH_SECONDS = 4 * 60'), 'Server ac
 assert.ok(runtime.includes('Date.now() / 1000 - authTime > 240'), 'Client account deletion must enforce the same recent-auth window before erasing cloud data.');
 assert.ok(runtime.includes("if (!confirmed) return;"), 'Cancelling the Delete Account confirmation must not send a request or erase account state.');
 assert.ok(runtime.includes("closest('#ovyx-security-delete')"), 'The visible Security Delete Account button must be connected to the guarded deletion action.');
-assert.ok(runtime.includes("if(!r.ok||d?.ok!==true||d?.deleted!==true)"), 'Profile account deletion must require explicit server confirmation before deleting the Firebase identity.');
+assert.ok(html.includes("if(!r.ok||d?.ok!==true||d?.deleted!==true)"), 'Profile account deletion must require explicit server confirmation before deleting the Firebase identity.');
 assert.match(deletionApi, /X-OVYX-Account-Deletion/);
 assert.match(brandProfileApi, /setFirestoreDocumentAtPath/);
 assert.match(brandProfileApi, /deleteFirestoreDocumentAtPath/);
