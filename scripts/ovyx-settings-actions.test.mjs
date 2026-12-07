@@ -197,7 +197,7 @@ assert.ok(html.includes('window.OVYXAITrust?.syncModeSelector?.()'),
 for (const requirement of [
   "api(PROFILE_ENDPOINT, jsonOptions('PUT'",
   "api(NOTIFICATIONS_ENDPOINT, jsonOptions('PUT'",
-  "api(QUOTA_ENDPOINT)",
+  "api(QUOTA_ENDPOINT, null, requestedUser)",
   "fetch('/api/account/delete'",
   "X-OVYX-Account-Deletion': 'CONFIRM'",
   "closest('#profile-save-action, [data-save-profile]')",
