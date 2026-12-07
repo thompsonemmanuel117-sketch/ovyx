@@ -207,7 +207,71 @@ try {
       window.dispatchEvent(new Event('firebase-auth-state-ready'));
     });
     await page.waitForFunction(() => document.getElementById('set-token-meter')?.textContent.includes('Sign in to load usage'), null, { timeout: 10000 });
-    assert.deepEqual(pageErrors, [], '[' + target.name + '] Billing and Usage account switching must not throw browser errors.');
+    // The Token Boosters panel uses its own balance reader. Verify it also
+    // ignores a delayed response after an account switch and clears on sign-out.
+    holdUsageA = false;
+    let holdBoosterA = true;
+    let releaseBoosterA;
+    const boosterAGate = new Promise(resolve => { releaseBoosterA = resolve; });
+    await page.route('**/api/tokens/balance', async route => {
+      const account = accountFrom(route.request());
+      if (account === 'A' && holdBoosterA) {
+        requests.push({ path: '/api/tokens/balance', account, method: route.request().method(), source: 'booster' });
+        await boosterAGate;
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json; charset=utf-8',
+          headers: { 'cache-control': 'no-store' },
+          body: JSON.stringify({ ok: true, boosterTokens: 111, baseRemaining: 1000 }),
+        });
+      }
+      if (account === 'B') {
+        requests.push({ path: '/api/tokens/balance', account, method: route.request().method(), source: 'booster' });
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json; charset=utf-8',
+          headers: { 'cache-control': 'no-store' },
+          body: JSON.stringify({ ok: true, boosterTokens: 333, baseRemaining: 1800 }),
+        });
+      }
+      return route.fallback();
+    });
+    await page.evaluate(() => {
+      window.__setOVYXBrowserAuthUser({
+        uid: 'billing-account-a',
+        email: 'billing-a@example.test',
+        token: 'billing-token-a',
+      });
+      window.dispatchEvent(new Event('firebase-auth-state-ready'));
+    });
+    await page.evaluate(() => window.OVYXSettings.show('boosters'));
+    const boosterBalance = page.locator('#ovyx-v65-booster-balance');
+    await boosterBalance.waitFor({ state: 'visible' });
+    await waitFor(() => requests.some(item => item.source === 'booster' && item.account === 'A'),
+      '[' + target.name + '] Account A Booster balance request');
+    await page.evaluate(() => {
+      window.__setOVYXBrowserAuthUser({
+        uid: 'billing-account-b',
+        email: 'billing-b@example.test',
+        token: 'billing-token-b',
+      });
+      window.dispatchEvent(new Event('firebase-auth-state-ready'));
+    });
+    await waitFor(() => requests.some(item => item.source === 'booster' && item.account === 'B'),
+      '[' + target.name + '] Account B Booster balance request');
+    await page.waitForFunction(() => document.getElementById('ovyx-v65-booster-balance')?.textContent.includes('333 extra tokens'), null, { timeout: 15000 });
+    releaseBoosterA();
+    holdBoosterA = false;
+    await page.waitForTimeout(150);
+    assert.match(await boosterBalance.innerText(), /333 extra tokens/,
+      '[' + target.name + '] Late Account A Booster response must not overwrite Account B.');
+
+    await page.evaluate(() => {
+      window.__setOVYXBrowserAuthUser(null);
+      window.dispatchEvent(new Event('firebase-auth-state-ready'));
+    });
+    await page.waitForFunction(() => document.getElementById('ovyx-v65-booster-balance')?.textContent.includes('Sign in to see your balance'), null, { timeout: 10000 });
+    assert.deepEqual(pageErrors, [], '[' + target.name + '] Billing, Usage and Token Booster account switching must not throw browser errors.');
     await context.close();
   }
   console.log('OVYX Billing and Usage account-isolation browser tests passed on desktop and mobile: late responses cannot cross Firebase accounts, auth changes refresh on the correct event target, and sign-out clears private billing/usage values.');
