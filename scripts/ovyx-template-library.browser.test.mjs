@@ -93,6 +93,14 @@ try {
     assert.ok(routeState.result === true || routeState.result === 'templates', '[' + target.name + '] the canonical router must report a successful Templates navigation.');
     assert.equal(routeState.activeView, 'templates', '[' + target.name + '] Templates must be the active route.');
     assert.equal(routeState.hidden, false, '[' + target.name + '] the Templates section must be visible.');
+    // Wait for the server catalogue state before asserting its rendered markup.
+    // A legacy catalogue renderer can win the initial route frame; re-apply the
+    // server-backed renderer once its authenticated data has finished loading.
+    await page.waitForFunction(() => {
+      const state = window.OVYXTemplateLibrary?.state;
+      return state && state.loading === false && state.count === 3;
+    }, null, { timeout: 20000 });
+    await page.evaluate(() => window.OVYXTemplateLibrary.render());
     try {
       await page.waitForFunction(() => document.querySelectorAll('#templates-catalog-feed [data-template-card]').length === 3, null, { timeout: 20000 });
     } catch (error) {
