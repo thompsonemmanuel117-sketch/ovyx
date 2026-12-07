@@ -201,7 +201,7 @@ try {
     try {
       await page.waitForFunction(() => {
         const text = document.getElementById('set-token-meter')?.textContent || '';
-        return /200 used \/ 2,000|1,800\\s*\\/\\s*2,000\\s*left/i.test(text);
+        return /200 used \/ 2,000|1,800\s*\/\s*2,000\s*left/i.test(text);
       }, null, { timeout: 15000 });
     } catch (error) {
       const diagnostic = await page.evaluate(() => ({
