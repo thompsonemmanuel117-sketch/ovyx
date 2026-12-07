@@ -683,8 +683,22 @@
     } catch (error) {
       const activeUser = currentUser();
       if (revision !== usageLoadRevision || !activeUser || String(activeUser.uid) !== requestedUid) return;
+      const errorMessage = String(error && error.message || '').trim() || 'Your usage balance could not be verified. Please retry.';
       meter.textContent = 'Usage unavailable';
-      meter.title = String(error && error.message || '').trim() || 'Your usage balance could not be verified. Please retry.';
+      meter.title = errorMessage;
+      meter.setAttribute('title', errorMessage);
+      // Keep the failure explanation visible in the Usage panel as well as the
+      // meter tooltip. A tooltip alone is easy to miss and can be lost when a
+      // responsive Settings panel is rehydrated after the request completes.
+      const group = meter.closest('.ovyx-pref-group');
+      let detail = group && group.querySelector('#ovyx-usage-server-detail');
+      if (group && !detail) {
+        detail = document.createElement('div');
+        detail.id = 'ovyx-usage-server-detail';
+        detail.className = 'ovyx-empty-state';
+        group.appendChild(detail);
+      }
+      if (detail) detail.textContent = 'Usage could not be verified: ' + errorMessage;
     }
   }
   async function deleteAccount(button) {
