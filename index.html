@@ -9512,10 +9512,43 @@ function renderBoosterSettings(){
   panel.querySelector('#ovyx-v65-booster-refresh')?.addEventListener('click',syncBoosterBalance);  if(window.OVYXSettings?.current==='boosters')syncBoosterBalance();
 }
 window.addEventListener('ovyx-settings-rendered',()=>renderBoosterSettings());
+let boosterBalanceRevision = 0;
+let boosterBalanceUid = String(auth()?.uid || '');
 async function syncBoosterBalance(){
   const el=$('ovyx-v65-booster-balance');if(!el)return;
-  const u=auth();if(!u){el.textContent='Sign in to see your balance';return}
-  try{const t=await authToken();const r=await fetch('/api/tokens/balance',{headers:{Authorization:'Bearer '+t,Accept:'application/json'},credentials:'same-origin',cache:'no-store'});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d?.error||'Balance unavailable');el.textContent=`${Number(d.boosterTokens||0).toLocaleString()} extra tokens`;window.TokenQuotaRegistry&&(window.TokenQuotaRegistry.boosterTokens=Number(d.boosterTokens||0),window.TokenQuotaRegistry.serverBaseRemaining=Number(d.baseRemaining||0),window.TokenQuotaRegistry.renderMeter?.())}catch(e){el.textContent='Balance unavailable';}}
+  const u=auth();const uid=String(u?.uid||'');
+  if(uid!==boosterBalanceUid){
+    boosterBalanceUid=uid;
+    boosterBalanceRevision+=1;
+    if(window.TokenQuotaRegistry){window.TokenQuotaRegistry.boosterTokens=0;window.TokenQuotaRegistry.renderMeter?.();}
+  }
+  const revision=++boosterBalanceRevision;
+  if(!u){el.textContent='Sign in to see your balance';return}
+  el.textContent='Checking…';
+  try{
+    const t=await u.getIdToken(true);
+    if(revision!==boosterBalanceRevision||String(auth()?.uid||'')!==uid)return;
+    const r=await fetch('/api/tokens/balance',{headers:{Authorization:'Bearer '+t,Accept:'application/json'},credentials:'same-origin',cache:'no-store'});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok)throw new Error(d?.error||'Balance unavailable');
+    if(revision!==boosterBalanceRevision||String(auth()?.uid||'')!==uid)return;
+    el.textContent=`${Number(d.boosterTokens||0).toLocaleString()} extra tokens`;
+    window.TokenQuotaRegistry&&(window.TokenQuotaRegistry.boosterTokens=Number(d.boosterTokens||0),window.TokenQuotaRegistry.serverBaseRemaining=Number(d.baseRemaining||0),window.TokenQuotaRegistry.renderMeter?.());
+  }catch(e){
+    if(revision===boosterBalanceRevision&&String(auth()?.uid||'')===uid)el.textContent='Balance unavailable';
+  }
+}
+window.addEventListener('firebase-auth-state-ready',()=>{
+  const nextUid=String(auth()?.uid||'');
+  if(nextUid!==boosterBalanceUid){
+    boosterBalanceUid=nextUid;
+    boosterBalanceRevision+=1;
+    const el=$('ovyx-v65-booster-balance');
+    if(el)el.textContent=nextUid?'Checking…':'Sign in to see your balance';
+    if(window.TokenQuotaRegistry){window.TokenQuotaRegistry.boosterTokens=0;window.TokenQuotaRegistry.renderMeter?.();}
+  }
+  if(window.OVYXSettings?.current==='boosters')syncBoosterBalance();
+},{passive:true});
 /* ---------- Exhausted AI usage popup ---------- */
 function patchQuotaPopup(){
   const old=document.querySelector('#ovyx-v65-quota-modal');
