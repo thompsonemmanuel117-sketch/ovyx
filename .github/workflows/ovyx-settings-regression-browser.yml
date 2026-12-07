@@ -43,6 +43,7 @@ on:
       - 'scripts/ovyx-settings-core.browser.test.mjs'
       - 'scripts/ovyx-settings-account.browser.test.mjs'
       - 'scripts/ovyx-settings-security.browser.test.mjs'
+      - 'scripts/ovyx-settings-billing.browser.test.mjs'
       - 'scripts/ovyx-settings-ai.browser.test.mjs'
       - 'scripts/ovyx-settings-workspace.browser.test.mjs'
       - 'scripts/ovyx-settings-shortcuts.browser.test.mjs'
@@ -172,7 +173,8 @@ jobs:
             ovyx-settings-navigation.browser.test.mjs \
             ovyx-settings-core.browser.test.mjs \
             ovyx-settings-account.browser.test.mjs \
-            ovyx-settings-security.browser.test.mjs
+            ovyx-settings-security.browser.test.mjs \
+            ovyx-settings-billing.browser.test.mjs
           core_status=$?
           if [ "$core_status" -ne 0 ]; then
             echo "Settings core/theme round-trip shard failed."
