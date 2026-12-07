@@ -179,9 +179,11 @@
       if (timer) clearTimeout(timer);
     }
   }
-  async function api(path, options) {
+  async function api(path, options, userOverride) {
     options = options || {};
-    const user = currentUser();
+    // Account-scoped writes may finish after Firebase switches identities.
+    // Callers can pin the request to the user who initiated the action.
+    const user = userOverride || currentUser();
     if (!user) throw Object.assign(new Error('Sign in to change account settings.'), { code: 'AUTH_REQUIRED' });
     const token = await withSettingsTimeout(user.getIdToken(false), 'Account verification');
     const headers = Object.assign({
@@ -430,32 +432,49 @@
   async function saveProfile(button) {
     const panel = document.querySelector('[data-settings-panel="profile"]');
     const status = addStatus(panel, 'ovyx-profile-server-status', 'Saving your profile…');
+    const requestedUser = currentUser();
+    const requestedUid = String(requestedUser && requestedUser.uid || '');
     const name = $('set-profile-name') || $('set-profile-name-legacy');
     const workspace = $('set-workspace-name') || $('set-workspace-name-legacy');
     const displayName = String(name && name.value || '').trim();
     const workspaceName = String(workspace && workspace.value || 'Creative Workspace').trim();
+    if (!requestedUid) throw new Error('Sign in to save your profile.');
     if (!displayName) throw new Error('Display name cannot be empty.');
     if (displayName.length > 60 || workspaceName.length > 60) throw new Error('Names must be 60 characters or fewer.');
     const original = button && button.textContent;
     if (button) { button.disabled = true; button.textContent = 'Saving…'; }
     try {
-      const data = await api(PROFILE_ENDPOINT, jsonOptions('PUT', { profile: { displayName, workspaceName } }));
-      const saved = data.profile || { displayName, workspaceName };
-      syncLocalProfileCache(saved, data.updatedAt || new Date().toISOString(), currentUser());
+      // Pin the authenticated request to the account that initiated this save.
+      // A later auth transition must never redirect its token or local mirror.
+      const data = await api(PROFILE_ENDPOINT, jsonOptions('PUT', { profile: { displayName, workspaceName } }), requestedUser);
+      if (data?.authority !== 'SERVER' || data?.scope !== 'account' || !data.profile) {
+        throw new Error('The server did not confirm the saved account profile.');
+      }
+      const saved = data.profile;
+      syncLocalProfileCache(saved, data.updatedAt || new Date().toISOString(), requestedUser);
+      const activeUser = currentUser();
+      if (!activeUser || String(activeUser.uid || '') !== requestedUid) {
+        if (status) status.textContent = 'Profile was saved to the previous account. The active account was not changed.';
+        return data;
+      }
       document.querySelectorAll('#settings-display-name-text,#sidebar-user-display-name').forEach(el => { el.textContent = saved.displayName; });
       const heading = $('profile-name-heading');
       if (heading) heading.textContent = saved.displayName;
       const label = $('sidebar-workspace-label');
       if (label) label.textContent = saved.workspaceName;
-      const user = currentUser();
-      if (user && user.displayName !== saved.displayName && typeof user.updateProfile === 'function') {
-        try { await user.updateProfile({ displayName: saved.displayName }); }
+      if (requestedUser.displayName !== saved.displayName && typeof requestedUser.updateProfile === 'function') {
+        try { await requestedUser.updateProfile({ displayName: saved.displayName }); }
         catch (error) { console.warn('[OVYX Settings] Firebase displayName sync failed; server profile remains saved.', String(error && error.message || error).slice(0, 120)); }
       }
       if (status) status.textContent = 'Profile saved to your OVYX account. Last updated ' + new Date(data.updatedAt || Date.now()).toLocaleString();
       notify('Profile saved to your OVYX account.', 'success');
       return data;
     } catch (error) {
+      const activeUser = currentUser();
+      if (!activeUser || String(activeUser.uid || '') !== requestedUid) {
+        if (status) status.textContent = 'The previous account profile was not saved. The active account was not changed.';
+        return null;
+      }
       if (status) status.textContent = 'Your profile was not saved. Please try again.';
       throw error;
     } finally {
@@ -597,7 +616,10 @@
     if (button) { button.disabled = true; button.dataset.originalText = button.textContent; button.textContent = 'Saving…'; }
     try {
       const data = await api(NOTIFICATIONS_ENDPOINT, jsonOptions('PUT', { notifications: next }));
-      const savedNotifications = data.notifications || next;
+      if (data?.authority !== 'SERVER' || data?.scope !== 'account' || !data.notifications) {
+        throw new Error('The server did not confirm the saved account notification preferences.');
+      }
+      const savedNotifications = data.notifications;
       const activeUser = currentUser();
       if (!activeUser || String(activeUser.uid) !== requestedUid) {
         // The authenticated write belongs to the account active when Save was

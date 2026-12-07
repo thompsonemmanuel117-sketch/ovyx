@@ -5,6 +5,23 @@ import { installOwnerBrowserApiFixtures } from './ovyx-owner-browser-api-fixture
 const baseURL = String(process.env.OVYX_E2E_BASE_URL || '').trim();
 if (!baseURL) throw new Error('OVYX_E2E_BASE_URL must point to the local OVYX Pages app.');
 
+async function waitForRouteRestore(page) {
+  await page.waitForFunction(
+    () => document.readyState === 'complete'
+      && typeof window.__OVYX_BOOT_ROUTE === 'string'
+      && String(window.KernelState?.activeView || '').replace(/^view-/, '') === String(window.__OVYX_BOOT_ROUTE || '').replace(/^view-/, ''),
+    null,
+    { timeout: 45000 },
+  );
+  await page.waitForTimeout(120);
+  await page.waitForFunction(
+    () => typeof window.__OVYX_BOOT_ROUTE === 'string'
+      && String(window.KernelState?.activeView || '').replace(/^view-/, '') === String(window.__OVYX_BOOT_ROUTE || '').replace(/^view-/, ''),
+    null,
+    { timeout: 10000 },
+  );
+}
+
 const browser = await chromium.launch({ headless: true, args: ['--disable-dev-shm-usage'] });
 try {
   for (const target of [
@@ -37,18 +54,27 @@ try {
       { timeout: 60000 },
     );
 
+    await waitForRouteRestore(page);
     if (target.name === 'desktop') {
-      await page.evaluate(() => window.Router.go('projects'));
-      await page.waitForFunction(() => window.KernelState?.activeView === 'projects', null, { timeout: 60000, polling: 250 });
+      await page.evaluate(() => (window.OVYXRouteAuthority?.go || window.Router.go)('projects'));
+      await page.waitForFunction(
+        () => String(window.KernelState?.activeView || '').replace(/^view-/, '') === 'projects',
+        null,
+        { timeout: 60000, polling: 250 },
+      );
       await page.locator('#desktop-ai-assistant').click();
     } else {
       // The mobile account-drawer entry is exercised by the Assistant
       // navigation regression. Here, enter through the routed public shell
       // API so this test isolates full-page mobile layout and composer geometry.
-      await page.evaluate(() => window.Router.go('ai-assistant'));
+      await page.evaluate(() => (window.OVYXRouteAuthority?.go || window.Router.go)('ai-assistant'));
     }
 
-    await page.waitForFunction(() => window.KernelState?.activeView === 'ai-assistant', null, { timeout: 30000, polling: 250 });
+    await page.waitForFunction(
+      () => String(window.KernelState?.activeView || '').replace(/^view-/, '') === 'ai-assistant',
+      null,
+      { timeout: 30000, polling: 250 },
+    );
     await page.waitForFunction(() =>
       document.getElementById('kernel-brain-bot-panel')?.parentElement?.id === 'view-ai-assistant',
       null,
