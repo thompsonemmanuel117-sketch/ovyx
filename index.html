@@ -13435,7 +13435,7 @@ function patchDelete(){const b=$('profile-delete-action');if(!b||b.dataset.ovyxD
 function auth(){return window.firebase?.auth?.()}
 function setLive(){try{window.MasterProductionSwitch&&(window.MasterProductionSwitch.isLive=false,window.MasterProductionSwitch.renderUI?.());localStorage.setItem('ovyx_master_production_live','false')}catch(_){ }document.documentElement.dataset.ovyxRuntimeState='locked'}
 function install(){patchQuotaFetch();render();patchAI();patchDelete();sync()}
-document.addEventListener('firebase-auth-state-ready',e=>{patchDelete();if(e?.detail?.user)sync();else{quotaGeneration+=1;syncing=null;syncingUid='';serverQuota=null;window.OVYXServerQuota=null;render()}},{passive:true});
+window.addEventListener('firebase-auth-state-ready',e=>{patchDelete();if(e?.detail?.user)sync();else{quotaGeneration+=1;syncing=null;syncingUid='';serverQuota=null;window.OVYXServerQuota=null;render()}},{passive:true});
 document.addEventListener('ovyx:view-changed',()=>setTimeout(install,0),{passive:true});
 setInterval(()=>{patchAI();patchDelete()},1200);setInterval(sync,60000);setTimeout(install,300);
 window.OVYXQuota={sync,apply,showDailyRationModal:showBlock,get:()=>serverQuota};
