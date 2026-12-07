@@ -252,6 +252,40 @@ try {
       '[' + target.name + '] each request must include the Firebase ID token.');
     assert.deepEqual(pageErrors, [], '[' + target.name + '] Security interactions must not throw browser errors.');
 
+    // Profile Delete Account must reject an HTTP 200 that does not confirm server cleanup.
+    // This is a safe mocked response: Firebase user.delete must never run.
+    await page.unroute('**/api/account/delete');
+    await page.route('**/api/account/delete', async route => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json; charset=utf-8',
+        body: JSON.stringify({ ok: false, deleted: false, error: 'Server cleanup was not confirmed.' }),
+      });
+    });
+    await page.evaluate(() => {
+      window.__securityTestState.currentUser.getIdTokenResult = async () => ({
+        claims: { auth_time: Math.floor(Date.now() / 1000) - 20 },
+      });
+      window.__securityToasts.length = 0;
+      window.OVYXSettings.show('profile');
+    });
+    const profileDelete = page.locator('#profile-delete-action');
+    await profileDelete.waitFor({ state: 'visible' });
+    await page.waitForFunction(() => document.getElementById('profile-delete-action')?.dataset.ovyxDeleteV2 === '1', null, { timeout: 10000 });
+    await page.evaluate(() => { window.confirm = () => true; });
+    await profileDelete.click();
+    await page.waitForFunction(() => window.__securityToasts?.some(t => t.type === 'error'
+      && /server cleanup was not confirmed/i.test(t.message)), null, { timeout: 10000 });
+    const profileDeleteState = await page.evaluate(() => ({
+      deleteCalls: window.__securityTestState.currentUser?.deleteCalls || 0,
+      uid: window.__securityTestState.currentUser?.uid || null,
+      toasts: [...window.__securityToasts],
+    }));
+    assert.equal(profileDeleteState.deleteCalls, 0,
+      '[' + target.name + '] Profile Delete must not remove the Firebase user when the server returns HTTP 200 without deleted:true.');
+    assert.equal(profileDeleteState.uid, 'security-browser-test-user');
+    assert.ok(profileDeleteState.toasts.some(t => t.type === 'error' && /server cleanup was not confirmed/i.test(t.message)));
+
     await context.close();
   }
   console.log('OVYX Security browser tests passed on desktop and mobile: Log Out All Devices rejects unconfirmed 2xx responses, handles outages, signs out only after confirmed revocation, and Delete Account safely cancels and rejects stale recent authentication.');
