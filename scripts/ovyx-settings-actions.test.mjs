@@ -454,4 +454,9 @@ assert.ok(notificationSave.includes('const requestedUser = currentUser()')
   && notificationSave.includes('String(activeUser.uid) !== requestedUid')
   && notificationSave.includes('localStorage.setItem(storageKey, JSON.stringify(savedNotifications))'),
   'Notification writes must cache under the initiating account and avoid applying stale responses to a newly active account.');
+assert.ok(runtime.includes('let notificationDraftUid = \'\'')
+  && runtime.includes('notificationDraftUid = requestedUid')
+  && runtime.includes('Never reuse a draft created under another Firebase identity')
+  && runtime.includes('Switch the in-memory draft to this account before awaiting the server'),
+  'Notification drafts must switch to the active Firebase account before async hydration and must never save a previous account draft.');
 
