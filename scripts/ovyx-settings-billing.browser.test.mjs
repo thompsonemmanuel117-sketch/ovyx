@@ -5,6 +5,14 @@ import { installOwnerBrowserApiFixtures } from './ovyx-owner-browser-api-fixture
 const baseURL = String(process.env.OVYX_E2E_BASE_URL || '').trim();
 if (!baseURL) throw new Error('OVYX_E2E_BASE_URL must point to the local OVYX Pages app.');
 
+async function waitFor(predicate, label, timeoutMs = 15000) {
+  const started = Date.now();
+  while (!predicate()) {
+    if (Date.now() - started > timeoutMs) throw new Error('Timed out waiting for ' + label + '.');
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+}
+
 async function waitForRouteRestore(page) {
   await page.waitForFunction(
     () => document.readyState === 'complete'
@@ -108,11 +116,10 @@ try {
     // accounts so the older request cannot win the race.
     await page.evaluate(() => window.OVYXSettings.show('plan'));
     await page.waitForFunction(() => document.querySelector('[data-settings-panel="plan"] #ovyx-billing-live-root'), null, { timeout: 15000 });
-    await page.waitForFunction(() => window.__billingBrowserRequestsReady !== true, null, { timeout: 1000 }).catch(() => {});
     await page.waitForFunction(() => document.querySelector('#ovyx-billing-status')?.textContent.includes('Checking your authenticated billing records'), null, { timeout: 15000 });
     await page.waitForFunction(() => document.querySelector('#ovyx-billing-live-root') && document.querySelector('#ovyx-billing-refresh'), null, { timeout: 10000 });
     await page.waitForFunction(() => document.querySelector('#ovyx-billing-status')?.textContent.includes('Checking'), null, { timeout: 10000 });
-    await page.waitForFunction(() => requests.length >= 3, null, { timeout: 15000 });
+    await waitFor(() => requests.filter(item => item.account === 'A').length >= 3, '[' + target.name + '] Account A Billing requests');
     assert.equal(requests.filter(item => item.account === 'A' && item.path.startsWith('/api/payments/')).length, 2,
       '[' + target.name + '] Account A must start both subscription and payment-history requests.');
 
@@ -124,9 +131,9 @@ try {
       });
       window.dispatchEvent(new Event('firebase-auth-state-ready'));
     });
-    await page.waitForFunction(() => requests.filter(item => item.account === 'B'
+    await waitFor(() => requests.filter(item => item.account === 'B'
       && ['/api/payments/status', '/api/payments/history', '/api/tokens/balance'].includes(item.path)).length >= 3,
-      null, { timeout: 15000 });
+      '[' + target.name + '] Account B Billing requests');
     await page.waitForFunction(() => document.querySelector('#ovyx-billing-status')?.textContent.includes('Server data checked at'), null, { timeout: 15000 });
     let billing = await page.evaluate(() => ({
       tier: document.querySelector('.ovyx-tier-badge')?.textContent?.trim() || '',
@@ -178,7 +185,7 @@ try {
     usageAGate = new Promise(resolve => { releaseUsageA = resolve; });
     const beforeUsageRequests = requests.length;
     await page.evaluate(() => window.OVYXSettings.show('usage'));
-    await page.waitForFunction(() => requests.slice(0).filter(item => item.path === '/api/tokens/balance' && item.account === 'A').length >= 2, null, { timeout: 15000 });
+    await waitFor(() => requests.slice(beforeUsageRequests).some(item => item.path === '/api/tokens/balance' && item.account === 'A'), '[' + target.name + '] Account A Usage request');
     await page.evaluate(() => {
       window.__setOVYXBrowserAuthUser({
         uid: 'billing-account-b',
@@ -187,7 +194,7 @@ try {
       });
       window.dispatchEvent(new Event('firebase-auth-state-ready'));
     });
-    await page.waitForFunction(() => requests.filter(item => item.path === '/api/tokens/balance' && item.account === 'B').length >= 2, null, { timeout: 15000 });
+    await waitFor(() => requests.slice(beforeUsageRequests).some(item => item.path === '/api/tokens/balance' && item.account === 'B'), '[' + target.name + '] Account B Usage request');
     const usageMeter = page.locator('#set-token-meter');
     await page.waitForFunction(() => document.getElementById('set-token-meter')?.textContent.includes('200 used / 2,000'), null, { timeout: 15000 });
     if (releaseUsageA) releaseUsageA();
