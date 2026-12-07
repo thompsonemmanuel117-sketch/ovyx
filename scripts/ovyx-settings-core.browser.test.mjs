@@ -342,7 +342,12 @@ try {
     assert.ok(settingsCategories.includes('connections'), '[' + target.name + '] Personal Connections must remain available as a real Settings category.');
     for (const category of settingsCategories) {
       await page.evaluate(id => window.OVYXSettings.show(id), category);
-      await page.waitForTimeout(110);
+      await page.waitForFunction(expected => {
+        const root = document.getElementById('view-settings');
+        const panel = root?.querySelector('[data-settings-panel="connections"]');
+        const active = String(window.OVYXSettings?.current || '') === 'connections';
+        return !!panel && panel.hidden === !active && panel.classList.contains('is-v91-active') === active;
+      }, category, { timeout: 1500 }).catch(() => {});
       const panelState = await page.evaluate(() => {
         const root = document.getElementById('view-settings');
         const connection = root?.querySelector('[data-settings-panel="connections"]');

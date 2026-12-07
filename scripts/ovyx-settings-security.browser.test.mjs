@@ -252,6 +252,57 @@ try {
       '[' + target.name + '] each request must include the Firebase ID token.');
     assert.deepEqual(pageErrors, [], '[' + target.name + '] Security interactions must not throw browser errors.');
 
+    // Profile Delete Account must reject an HTTP 200 that does not confirm server cleanup.
+    // This is a safe mocked response: Firebase user.delete must never run.
+    await page.unroute('**/api/account/delete');
+    let profileDeleteRequests = 0;
+    await page.route('**/api/account/delete', async route => {
+      profileDeleteRequests += 1;
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json; charset=utf-8',
+        body: JSON.stringify({ ok: false, deleted: false, error: 'Server cleanup was not confirmed.' }),
+      });
+    });
+    await page.evaluate(() => {
+      // The successful Log Out All Devices case above intentionally clears the
+      // Firebase user. Give Profile deletion its own fresh, independently scoped
+      // mock account rather than mutating the signed-out null user.
+      window.__securityTestState.currentUser = {
+        uid: 'security-browser-test-user',
+        email: 'security-browser-test@example.test',
+        deleteCalls: 0,
+        async getIdToken() { return 'security-browser-test-token'; },
+        async getIdTokenResult() {
+          return { claims: { auth_time: Math.floor(Date.now() / 1000) - 20 } };
+        },
+        async delete() { this.deleteCalls += 1; },
+      };
+      window.__securityToasts.length = 0;
+    });
+    await page.evaluate(() => (window.OVYXRouteAuthority?.go || window.Router.go)('settings'));
+    await page.waitForFunction(() => String(window.KernelState?.activeView || '').replace(/^view-/, '') === 'settings', null, { timeout: 15000 });
+    await page.locator('#view-settings').waitFor({ state: 'visible' });
+    await page.evaluate(() => window.OVYXSettings.show('profile'));
+    const profileDelete = page.locator('#profile-delete-action');
+    await profileDelete.waitFor({ state: 'visible' });
+    await page.waitForFunction(() => document.getElementById('profile-delete-action')?.dataset.ovyxDeleteV2 === '1', null, { timeout: 10000 });
+    await page.evaluate(() => { window.confirm = () => true; });
+    await profileDelete.click();
+    await page.waitForFunction(() => window.__securityToasts?.some(t => t.type === 'error'
+      && /server cleanup was not confirmed/i.test(t.message)), null, { timeout: 10000 });
+    const profileDeleteState = await page.evaluate(() => ({
+      deleteCalls: window.__securityTestState.currentUser?.deleteCalls || 0,
+      uid: window.__securityTestState.currentUser?.uid || null,
+      toasts: [...window.__securityToasts],
+    }));
+    assert.equal(profileDeleteRequests, 1,
+      '[' + target.name + '] Profile Delete must make exactly one server cleanup request.');
+    assert.equal(profileDeleteState.deleteCalls, 0,
+      '[' + target.name + '] Profile Delete must not remove the Firebase user when the server returns HTTP 200 without deleted:true.');
+    assert.equal(profileDeleteState.uid, 'security-browser-test-user');
+    assert.ok(profileDeleteState.toasts.some(t => t.type === 'error' && /server cleanup was not confirmed/i.test(t.message)));
+
     await context.close();
   }
   console.log('OVYX Security browser tests passed on desktop and mobile: Log Out All Devices rejects unconfirmed 2xx responses, handles outages, signs out only after confirmed revocation, and Delete Account safely cancels and rejects stale recent authentication.');

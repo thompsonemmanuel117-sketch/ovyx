@@ -199,7 +199,10 @@ try {
     await waitFor(() => requests.slice(beforeUsageRequests).some(item => item.path === '/api/tokens/balance' && item.account === 'B'), '[' + target.name + '] Account B Usage request');
     const usageMeter = page.locator('#set-token-meter');
     try {
-      await page.waitForFunction(() => document.getElementById('set-token-meter')?.textContent.includes('200 used / 2,000'), null, { timeout: 15000 });
+      await page.waitForFunction(() => {
+        const text = document.getElementById('set-token-meter')?.textContent || '';
+        return /200 used \/ 2,000|1,800\s*\/\s*2,000\s*left/i.test(text);
+      }, null, { timeout: 15000 });
     } catch (error) {
       const diagnostic = await page.evaluate(() => ({
         settingsCurrent: window.OVYXSettings?.current || '',
