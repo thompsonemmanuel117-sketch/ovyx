@@ -127,7 +127,7 @@ try {
         email: 'billing-b@example.test',
         token: 'billing-token-b',
       });
-      window.dispatchEvent(new Event('firebase-auth-state-ready'));
+      window.dispatchEvent(new CustomEvent('firebase-auth-state-ready',{detail:{user:window.firebase?.auth?.()?.currentUser||null}}));
     });
     await waitFor(() => requests.filter(item => item.account === 'B'
       && ['/api/payments/status', '/api/payments/history', '/api/tokens/balance'].includes(item.path)).length >= 3,
@@ -159,7 +159,7 @@ try {
     // the previous user's plan or payment references visible.
     await page.evaluate(() => {
       window.__setOVYXBrowserAuthUser(null);
-      window.dispatchEvent(new Event('firebase-auth-state-ready'));
+      window.dispatchEvent(new CustomEvent('firebase-auth-state-ready',{detail:{user:window.firebase?.auth?.()?.currentUser||null}}));
     });
     await page.waitForFunction(() => document.querySelector('#ovyx-billing-status')?.textContent.includes('Sign in to load subscription status'), null, { timeout: 10000 });
     billing = await page.evaluate(() => {
@@ -180,7 +180,7 @@ try {
         email: 'billing-a@example.test',
         token: 'billing-token-a',
       });
-      window.dispatchEvent(new Event('firebase-auth-state-ready'));
+      window.dispatchEvent(new CustomEvent('firebase-auth-state-ready',{detail:{user:window.firebase?.auth?.()?.currentUser||null}}));
     });
     await page.waitForFunction(() => document.querySelector('#ovyx-billing-status')?.textContent.includes('Server data checked at'), null, { timeout: 15000 });
     holdUsageA = true;
@@ -194,7 +194,7 @@ try {
         email: 'billing-b@example.test',
         token: 'billing-token-b',
       });
-      window.dispatchEvent(new Event('firebase-auth-state-ready'));
+      window.dispatchEvent(new CustomEvent('firebase-auth-state-ready',{detail:{user:window.firebase?.auth?.()?.currentUser||null}}));
     });
     await waitFor(() => requests.slice(beforeUsageRequests).some(item => item.path === '/api/tokens/balance' && item.account === 'B'), '[' + target.name + '] Account B Usage request');
     const usageMeter = page.locator('#set-token-meter');
@@ -230,7 +230,7 @@ try {
 
     await page.evaluate(() => {
       window.__setOVYXBrowserAuthUser(null);
-      window.dispatchEvent(new Event('firebase-auth-state-ready'));
+      window.dispatchEvent(new CustomEvent('firebase-auth-state-ready',{detail:{user:window.firebase?.auth?.()?.currentUser||null}}));
     });
     await page.waitForFunction(() => document.getElementById('set-token-meter')?.textContent.includes('Sign in to load usage'), null, { timeout: 10000 });
     // The Token Boosters panel uses its own balance reader. Verify it also
@@ -268,7 +268,7 @@ try {
         email: 'billing-a@example.test',
         token: 'billing-token-a',
       });
-      window.dispatchEvent(new Event('firebase-auth-state-ready'));
+      window.dispatchEvent(new CustomEvent('firebase-auth-state-ready',{detail:{user:window.firebase?.auth?.()?.currentUser||null}}));
     });
     await page.evaluate(() => window.OVYXSettings.show('boosters'));
     const boosterBalance = page.locator('#ovyx-v65-booster-balance');
@@ -281,7 +281,7 @@ try {
         email: 'billing-b@example.test',
         token: 'billing-token-b',
       });
-      window.dispatchEvent(new Event('firebase-auth-state-ready'));
+      window.dispatchEvent(new CustomEvent('firebase-auth-state-ready',{detail:{user:window.firebase?.auth?.()?.currentUser||null}}));
     });
     await waitFor(() => requests.some(item => item.source === 'booster' && item.account === 'B'),
       '[' + target.name + '] Account B Booster balance request');
@@ -294,7 +294,7 @@ try {
 
     await page.evaluate(() => {
       window.__setOVYXBrowserAuthUser(null);
-      window.dispatchEvent(new Event('firebase-auth-state-ready'));
+      window.dispatchEvent(new CustomEvent('firebase-auth-state-ready',{detail:{user:window.firebase?.auth?.()?.currentUser||null}}));
     });
     await page.waitForFunction(() => document.getElementById('ovyx-v65-booster-balance')?.textContent.includes('Sign in to see your balance'), null, { timeout: 10000 });
     assert.deepEqual(pageErrors, [], '[' + target.name + '] Billing, Usage and Token Booster account switching must not throw browser errors.');
