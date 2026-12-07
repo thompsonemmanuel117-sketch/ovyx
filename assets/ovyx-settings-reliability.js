@@ -483,6 +483,7 @@
   }
   let notificationDraft = null;
   let notificationLoadRevision = 0;
+  let usageLoadRevision = 0;
   function isActuallyVisible(node) {
     if (!node || !node.isConnected || node.getClientRects().length === 0) return false;
     // Responsive Settings can keep duplicate desktop/mobile panels mounted.
@@ -647,13 +648,26 @@
   async function loadUsage() {
     const panel = document.querySelector('[data-settings-panel="usage"]');
     const meter = $('set-token-meter');
-    if (!panel || !meter || !currentUser()) {
-      if (meter && !currentUser()) meter.textContent = 'Sign in to load usage';
+    if (!panel || !meter) return;
+    const revision = ++usageLoadRevision;
+    const requestedUser = currentUser();
+    const requestedUid = String(requestedUser && requestedUser.uid || '');
+    if (!requestedUid) {
+      meter.textContent = 'Sign in to load usage';
+      meter.title = '';
+      const oldDetail = meter.closest('.ovyx-pref-group')?.querySelector('#ovyx-usage-server-detail');
+      if (oldDetail) oldDetail.remove();
       return;
     }
     meter.textContent = 'Loading your AI allowance…';
+    // Keep the last actionable failure title while a retry is in flight. Usage
+    // can be refreshed by both Settings navigation and auth restoration; a
+    // second request must not erase the first request's visible failure detail
+    // before its own response has been validated.
     try {
-      const data = await api(QUOTA_ENDPOINT);
+      const data = await api(QUOTA_ENDPOINT, null, requestedUser);
+      const activeUser = currentUser();
+      if (revision !== usageLoadRevision || !activeUser || String(activeUser.uid) !== requestedUid) return;
       const limit = Number(data.monthlyLimit || data.monthlyLimitTokens || data.monthly_limit || 0);
       const remaining = Number(data.current_monthly_tokens ?? data.baseRemaining ?? data.remainingTokens ?? 0);
       if (!Number.isFinite(limit) || limit <= 0 || !Number.isFinite(remaining)) throw new Error('Your usage details could not be verified.');
@@ -670,8 +684,24 @@
       }
       if (detail) detail.textContent = 'Plan: ' + String(data.plan || 'current').toUpperCase() + ' · Remaining: ' + Math.max(0, remaining).toLocaleString() + ' tokens · Daily prompts remaining: ' + Number(data.daily_prompts_allowance || 0).toLocaleString();
     } catch (error) {
+      const activeUser = currentUser();
+      if (revision !== usageLoadRevision || !activeUser || String(activeUser.uid) !== requestedUid) return;
+      const errorMessage = String(error && error.message || '').trim() || 'Your usage balance could not be verified. Please retry.';
       meter.textContent = 'Usage unavailable';
-      meter.title = error.message || '';
+      meter.title = errorMessage;
+      meter.setAttribute('title', errorMessage);
+      // Keep the failure explanation visible in the Usage panel as well as the
+      // meter tooltip. A tooltip alone is easy to miss and can be lost when a
+      // responsive Settings panel is rehydrated after the request completes.
+      const group = meter.closest('.ovyx-pref-group');
+      let detail = group && group.querySelector('#ovyx-usage-server-detail');
+      if (group && !detail) {
+        detail = document.createElement('div');
+        detail.id = 'ovyx-usage-server-detail';
+        detail.className = 'ovyx-empty-state';
+        group.appendChild(detail);
+      }
+      if (detail) detail.textContent = 'Usage could not be verified: ' + errorMessage;
     }
   }
   async function deleteAccount(button) {

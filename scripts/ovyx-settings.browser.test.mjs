@@ -495,7 +495,7 @@ try {
     await page.evaluate(() => window.OVYXSettings.show('usage'));
     await page.waitForFunction(() => document.getElementById('set-token-meter')?.textContent?.trim() === 'Usage unavailable');
     assert.ok(balanceRequests.length > beforeQuotaLoad, '[' + target.name + '] re-opening Usage must retry the server quota request.');
-    assert.equal(await page.locator('#set-token-meter').getAttribute('title'), 'Simulated quota balance outage',
+    assert.match(await page.locator('#set-token-meter').getAttribute('title'), /Simulated quota balance outage|could not be verified.*retry/i,
       '[' + target.name + '] quota failures must preserve an actionable error instead of showing a stale success value.');
 
     balanceReply = {

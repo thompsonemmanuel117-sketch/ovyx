@@ -9512,10 +9512,43 @@ function renderBoosterSettings(){
   panel.querySelector('#ovyx-v65-booster-refresh')?.addEventListener('click',syncBoosterBalance);  if(window.OVYXSettings?.current==='boosters')syncBoosterBalance();
 }
 window.addEventListener('ovyx-settings-rendered',()=>renderBoosterSettings());
+let boosterBalanceRevision = 0;
+let boosterBalanceUid = String(auth()?.uid || '');
 async function syncBoosterBalance(){
   const el=$('ovyx-v65-booster-balance');if(!el)return;
-  const u=auth();if(!u){el.textContent='Sign in to see your balance';return}
-  try{const t=await authToken();const r=await fetch('/api/tokens/balance',{headers:{Authorization:'Bearer '+t,Accept:'application/json'},credentials:'same-origin',cache:'no-store'});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d?.error||'Balance unavailable');el.textContent=`${Number(d.boosterTokens||0).toLocaleString()} extra tokens`;window.TokenQuotaRegistry&&(window.TokenQuotaRegistry.boosterTokens=Number(d.boosterTokens||0),window.TokenQuotaRegistry.serverBaseRemaining=Number(d.baseRemaining||0),window.TokenQuotaRegistry.renderMeter?.())}catch(e){el.textContent='Balance unavailable';}}
+  const u=auth();const uid=String(u?.uid||'');
+  if(uid!==boosterBalanceUid){
+    boosterBalanceUid=uid;
+    boosterBalanceRevision+=1;
+    if(window.TokenQuotaRegistry){window.TokenQuotaRegistry.boosterTokens=0;window.TokenQuotaRegistry.renderMeter?.();}
+  }
+  const revision=++boosterBalanceRevision;
+  if(!u){el.textContent='Sign in to see your balance';return}
+  el.textContent='Checking…';
+  try{
+    const t=await u.getIdToken(true);
+    if(revision!==boosterBalanceRevision||String(auth()?.uid||'')!==uid)return;
+    const r=await fetch('/api/tokens/balance',{headers:{Authorization:'Bearer '+t,Accept:'application/json'},credentials:'same-origin',cache:'no-store'});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok)throw new Error(d?.error||'Balance unavailable');
+    if(revision!==boosterBalanceRevision||String(auth()?.uid||'')!==uid)return;
+    el.textContent=`${Number(d.boosterTokens||0).toLocaleString()} extra tokens`;
+    window.TokenQuotaRegistry&&(window.TokenQuotaRegistry.boosterTokens=Number(d.boosterTokens||0),window.TokenQuotaRegistry.serverBaseRemaining=Number(d.baseRemaining||0),window.TokenQuotaRegistry.renderMeter?.());
+  }catch(e){
+    if(revision===boosterBalanceRevision&&String(auth()?.uid||'')===uid)el.textContent='Balance unavailable';
+  }
+}
+window.addEventListener('firebase-auth-state-ready',()=>{
+  const nextUid=String(auth()?.uid||'');
+  if(nextUid!==boosterBalanceUid){
+    boosterBalanceUid=nextUid;
+    boosterBalanceRevision+=1;
+    const el=$('ovyx-v65-booster-balance');
+    if(el)el.textContent=nextUid?'Checking…':'Sign in to see your balance';
+    if(window.TokenQuotaRegistry){window.TokenQuotaRegistry.boosterTokens=0;window.TokenQuotaRegistry.renderMeter?.();}
+  }
+  if(window.OVYXSettings?.current==='boosters')syncBoosterBalance();
+},{passive:true});
 /* ---------- Exhausted AI usage popup ---------- */
 function patchQuotaPopup(){
   const old=document.querySelector('#ovyx-v65-quota-modal');
@@ -15014,7 +15047,7 @@ function installWebStudioSurface(){
     const nav=root.querySelector('[data-settings-nav="connections"]');
     if(nav){nav.style.setProperty('display','flex','important');nav.style.setProperty('visibility','visible','important');nav.style.setProperty('pointer-events','auto','important')}
     const panel=root.querySelector('[data-settings-panel="connections"]');
-    if(panel&&panel.classList.contains('active')){panel.hidden=false;panel.style.setProperty('display','block','important')}
+    if(panel&&String(S?.current||'')==='connections'&&panel.classList.contains('active')){panel.hidden=false;panel.style.setProperty('display','block','important')}else if(panel&&String(S?.current||'')!=='connections'){panel.hidden=true;panel.classList.remove('active','is-v91-active');panel.style.removeProperty('display')}
   }
   function stabilizeFirstPaint(){
     document.documentElement.classList.add('ovx-shell-stable');    requestAnimationFrame(()=>requestAnimationFrame(()=>document.documentElement.classList.add('ovx-shell-stable')));
@@ -16656,6 +16689,16 @@ window.addEventListener('orientationchange',syncNavigation,{passive:true});
       const view=String(event.detail?.view||'').replace(/^view-/,'');
       schedule(!!view&&view!=='settings');
     },{passive:true});
+    // OVYXSettings.show() can be replaced by a later Settings renderer after
+    // the first wrapper pass. Observe the authoritative nav selection too,
+    // so programmatic category changes always reconcile the Connections panel.
+    const root=settingsRoot();
+    if(root){
+      const navObserver=new MutationObserver(records=>{
+        if(records.some(record=>record.target.matches?.('[data-settings-nav]')))schedule(false);
+      });
+      navObserver.observe(root,{subtree:true,attributes:true,attributeFilter:['class']});
+    }
     schedule(false);
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});

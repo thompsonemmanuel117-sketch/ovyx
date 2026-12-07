@@ -197,7 +197,7 @@ assert.ok(html.includes('window.OVYXAITrust?.syncModeSelector?.()'),
 for (const requirement of [
   "api(PROFILE_ENDPOINT, jsonOptions('PUT'",
   "api(NOTIFICATIONS_ENDPOINT, jsonOptions('PUT'",
-  "api(QUOTA_ENDPOINT)",
+  "api(QUOTA_ENDPOINT, null, requestedUser)",
   "fetch('/api/account/delete'",
   "X-OVYX-Account-Deletion': 'CONFIRM'",
   "closest('#profile-save-action, [data-save-profile]')",
@@ -308,9 +308,9 @@ assert.ok(runtime.includes("const workspace = $('set-workspace-name') || $('set-
 assert.ok(runtime.includes('installDestructiveConfirmationPreference();'), 'The project-delete confirmation setting must be wired to the real project deletion action.');
 assert.ok(middleware.includes('/assets/ovyx-settings-billing-live.js?v=20261019-1'), 'The server-backed Billing runtime must load through the application shell.');
 assert.ok(headers.includes('/assets/ovyx-settings-billing-live.js'), 'Billing runtime responses must not be cached.');
-assert.ok(billingRuntime.includes("getJson('/api/payments/status')"), 'Billing must use authenticated server subscription status.');
-assert.ok(billingRuntime.includes("getJson('/api/tokens/balance')"), 'Billing must use the authenticated server token balance.');
-assert.ok(billingRuntime.includes("getJson('/api/payments/history')"), 'Billing must display payment history fetched from the server.');
+assert.ok(billingRuntime.includes("getJson('/api/payments/status', requestedUser)"), 'Billing must use authenticated server subscription status.');
+assert.ok(billingRuntime.includes("getJson('/api/tokens/balance', requestedUser)"), 'Billing must use the authenticated server token balance.');
+assert.ok(billingRuntime.includes("getJson('/api/payments/history', requestedUser)"), 'Billing must display payment history fetched from the server.');
 assert.ok(billingRuntime.includes('data-ovyx-legacy-quota-compat'), 'The server-backed Billing panel must satisfy legacy meter selectors without exposing local quota data.');
 assert.ok(billingRuntime.includes("'<span id=\"ovyx-bill-used\">0</span><span class=\"ovyx-billing-limit\">Legacy quota compatibility only</span>'"), 'Legacy usage-refresh compatibility nodes must stay hidden and must not overwrite visible server-backed usage.');
 assert.ok(billingRuntime.includes('No local browser history was substituted') || billingRuntime.includes('No browser-only balance or payment history is being presented as verified.'), 'Billing must not present local browser data as verified payment history.');
@@ -391,6 +391,29 @@ assert.ok(html.includes('rollbackAgentChanges(baseGraph,appliedGraph,originalPro
   && html.includes("this.rollbackAgentChanges(rollbackGraph,appliedGraph,rollbackProject)")
   && !html.includes("const restoredProjects=JSON.parse(JSON.stringify(rollbackState?.projects||[]))"),
   'Failed Build/Fix runs must restore only agent-touched files rather than replacing the entire project list.');
+
+assert.ok(html.includes('let boosterBalanceRevision = 0')
+  && html.includes('const t=await u.getIdToken(true)')
+  && html.includes('revision!==boosterBalanceRevision')
+  && html.includes("window.addEventListener('firebase-auth-state-ready'"),
+  'Token Booster balance must pin its token to the initiating Firebase user and ignore stale account responses.');
+
+// Billing and Usage must never render an authenticated account's late response
+// after Firebase has switched to a different account.
+assert.ok(billingRuntime.includes('billingState.uid') && billingRuntime.includes('clearBillingState(requestedUid)')
+  && billingRuntime.includes('billingRequest.uid === requestedUid')
+  && billingRuntime.includes('generation !== billingGeneration')
+  && billingRuntime.includes("window.addEventListener('firebase-auth-state-ready'"),
+  'Billing must invalidate in-flight account data and refresh from the window auth event.');
+assert.ok(billingRuntime.includes("getJson('/api/payments/status', requestedUser)")
+  && billingRuntime.includes("getJson('/api/tokens/balance', requestedUser)")
+  && billingRuntime.includes("getJson('/api/payments/history', requestedUser)"),
+  'All Billing requests must use the Firebase account captured when refresh began.');
+assert.ok(runtime.includes('let usageLoadRevision = 0')
+  && runtime.includes('api(QUOTA_ENDPOINT, null, requestedUser)')
+  && runtime.includes('revision !== usageLoadRevision')
+  && runtime.includes("meter.textContent = 'Sign in to load usage'"),
+  'AI Usage must ignore late responses from a previous account and clear account-only values on sign-out.');
 
 console.log('OVYX Settings actions tests passed: server-backed profile and notifications, account and email-scoped cleanup, Brand Identity, live Universal Connection tests, session revocation, usage, workspace toggles, editor mode and AI routing.');
 
