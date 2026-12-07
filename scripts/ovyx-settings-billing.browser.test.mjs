@@ -91,8 +91,8 @@ try {
         body: JSON.stringify(body),
       });
     };
-    await page.route('**/api/payments/status', route => respond(route, '/api/payments/status', () => billingAGate));
-    await page.route('**/api/payments/history', route => respond(route, '/api/payments/history', () => billingAGate));
+    await page.route('**/api/payments/status', route => respond(route, '/api/payments/status', accountFrom(route.request()) === 'A' ? () => billingAGate : null));
+    await page.route('**/api/payments/history', route => respond(route, '/api/payments/history', accountFrom(route.request()) === 'A' ? () => billingAGate : null));
     await page.route('**/api/tokens/balance', route => {
       const account = accountFrom(route.request());
       if (account === 'A' && holdBillingA) return respond(route, '/api/tokens/balance', () => billingAGate);
