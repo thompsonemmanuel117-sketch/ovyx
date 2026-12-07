@@ -198,7 +198,20 @@ try {
     });
     await waitFor(() => requests.slice(beforeUsageRequests).some(item => item.path === '/api/tokens/balance' && item.account === 'B'), '[' + target.name + '] Account B Usage request');
     const usageMeter = page.locator('#set-token-meter');
-    await page.waitForFunction(() => document.getElementById('set-token-meter')?.textContent.includes('200 used / 2,000'), null, { timeout: 15000 });
+    try {
+      await page.waitForFunction(() => document.getElementById('set-token-meter')?.textContent.includes('200 used / 2,000'), null, { timeout: 15000 });
+    } catch (error) {
+      const diagnostic = await page.evaluate(() => ({
+        settingsCurrent: window.OVYXSettings?.current || '',
+        currentUid: window.firebase?.auth?.()?.currentUser?.uid || '',
+        meterText: document.getElementById('set-token-meter')?.textContent || '',
+        meterTitle: document.getElementById('set-token-meter')?.title || '',
+        usagePanelCount: document.querySelectorAll('[data-settings-panel="usage"]').length,
+        usagePanelVisible: !!document.querySelector('[data-settings-panel="usage"]')?.getClientRects().length,
+        usagePanelText: document.querySelector('[data-settings-panel="usage"]')?.innerText?.slice(0, 700) || '',
+      }));
+      throw new Error('Account B Usage did not render its verified quota: ' + JSON.stringify({ diagnostic, recentRequests: requests.slice(beforeUsageRequests) }) + '; ' + error.message);
+    }
     if (releaseUsageA) releaseUsageA();
     holdUsageA = false;
     await page.waitForTimeout(150);
