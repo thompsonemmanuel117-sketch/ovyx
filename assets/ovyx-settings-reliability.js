@@ -660,7 +660,10 @@
       return;
     }
     meter.textContent = 'Loading your AI allowance…';
-    meter.title = '';
+    // Keep the last actionable failure title while a retry is in flight. Usage
+    // can be refreshed by both Settings navigation and auth restoration; a
+    // second request must not erase the first request's visible failure detail
+    // before its own response has been validated.
     try {
       const data = await api(QUOTA_ENDPOINT, null, requestedUser);
       const activeUser = currentUser();
