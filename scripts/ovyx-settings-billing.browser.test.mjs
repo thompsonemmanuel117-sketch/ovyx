@@ -215,8 +215,15 @@ try {
     if (releaseUsageA) releaseUsageA();
     holdUsageA = false;
     await page.waitForTimeout(150);
-    assert.match(await usageMeter.innerText(), /200 used \/ 2,000/,
-      '[' + target.name + '] Late Account A quota response must not overwrite Account B usage.');
+    const finalUsageText = await usageMeter.innerText();
+    // The Usage panel may present the same server balance as either used
+    // tokens (200 / 2,000) or remaining tokens (1,800 / 2,000 left).
+    // Both represent Account B's fixture balance; Account A's 50,000-token
+    // allowance must never reappear after its delayed response is released.
+    assert.ok(
+      /200 used \/ 2,000|1,800\s*\/\s*2,000\s*left/i.test(finalUsageText),
+      '[' + target.name + '] Late Account A quota response must not overwrite Account B usage. Actual: ' + finalUsageText
+    );
 
     await page.evaluate(() => {
       window.__setOVYXBrowserAuthUser(null);
