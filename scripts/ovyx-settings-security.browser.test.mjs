@@ -255,7 +255,9 @@ try {
     // Profile Delete Account must reject an HTTP 200 that does not confirm server cleanup.
     // This is a safe mocked response: Firebase user.delete must never run.
     await page.unroute('**/api/account/delete');
+    let profileDeleteRequests = 0;
     await page.route('**/api/account/delete', async route => {
+      profileDeleteRequests += 1;
       await route.fulfill({
         status: 200,
         contentType: 'application/json; charset=utf-8',
@@ -294,6 +296,8 @@ try {
       uid: window.__securityTestState.currentUser?.uid || null,
       toasts: [...window.__securityToasts],
     }));
+    assert.equal(profileDeleteRequests, 1,
+      '[' + target.name + '] Profile Delete must make exactly one server cleanup request.');
     assert.equal(profileDeleteState.deleteCalls, 0,
       '[' + target.name + '] Profile Delete must not remove the Firebase user when the server returns HTTP 200 without deleted:true.');
     assert.equal(profileDeleteState.uid, 'security-browser-test-user');
