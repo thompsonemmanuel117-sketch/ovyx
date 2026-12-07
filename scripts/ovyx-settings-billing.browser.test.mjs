@@ -162,10 +162,13 @@ try {
       window.dispatchEvent(new Event('firebase-auth-state-ready'));
     });
     await page.waitForFunction(() => document.querySelector('#ovyx-billing-status')?.textContent.includes('Sign in to load subscription status'), null, { timeout: 10000 });
-    billing = await page.evaluate(() => ({
-      tier: document.querySelector('.ovyx-tier-badge')?.textContent?.trim() || '',
-      history: document.querySelector('.ovyx-billing-history')?.innerText || '',
-    }));
+    billing = await page.evaluate(() => {
+      const liveBilling = document.querySelector('[data-settings-panel="plan"] #ovyx-billing-live-root');
+      return {
+        tier: liveBilling?.querySelector('.ovyx-tier-badge')?.textContent?.trim() || '',
+        history: liveBilling?.querySelector('.ovyx-billing-history')?.innerText || '',
+      };
+    });
     assert.match(billing.tier, /UNVERIFIED PLAN/i);
     assert.doesNotMatch(billing.history, /payment-account-B|payment-account-A/);
 
