@@ -588,7 +588,7 @@
     renderNotificationState(panel, notificationDraft, requestedUid);
     const status = panel ? addStatus(panel, 'ovyx-notification-server-status', 'Loading notification preferences…') : null;
     try {
-      const data = await api(NOTIFICATIONS_ENDPOINT);
+      const data = await api(NOTIFICATIONS_ENDPOINT, null, requestedUser);
       const activeUser = currentUser();
       if (revision !== notificationLoadRevision || !activeUser || String(activeUser.uid) !== requestedUid) return;
       renderNotificationState(panel, data.notifications || NOTIFICATION_DEFAULTS, requestedUid);
@@ -632,7 +632,7 @@
     const next = reset ? Object.assign({}, NOTIFICATION_DEFAULTS) : Object.assign({}, notificationDraft || NOTIFICATION_DEFAULTS);
     if (button) { button.disabled = true; button.dataset.originalText = button.textContent; button.textContent = 'Saving…'; }
     try {
-      const data = await api(NOTIFICATIONS_ENDPOINT, jsonOptions('PUT', { notifications: next }));
+      const data = await api(NOTIFICATIONS_ENDPOINT, jsonOptions('PUT', { notifications: next }), requestedUser);
       if (data?.authority !== 'SERVER' || data?.scope !== 'account' || !data.notifications) {
         throw new Error('The server did not confirm the saved account notification preferences.');
       }
@@ -827,7 +827,14 @@
       if (!toggle) return;
       event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation();
       const key = toggle.dataset.notify;
-      if (!notificationDraft) notificationDraft = Object.assign({}, NOTIFICATION_DEFAULTS, safeJson(localStorage.getItem(notificationStorageKey())));
+      const activeUser = currentUser();
+      const activeUid = String(activeUser && activeUser.uid || '');
+      if (notificationDraftUid !== activeUid) {
+        notificationDraft = Object.assign({}, NOTIFICATION_DEFAULTS, safeJson(localStorage.getItem(notificationStorageKey(activeUser))));
+        notificationDraftUid = activeUid;
+        window.OVYXSettingsNotificationPreferences = Object.assign({}, notificationDraft);
+        renderNotificationState(notificationPanel(), notificationDraft, activeUid);
+      }
       if (!(key in notificationDraft)) return;
       notificationDraft[key] = !notificationDraft[key];
       toggle.setAttribute('aria-checked', String(!!notificationDraft[key]));
