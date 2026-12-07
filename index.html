@@ -16689,6 +16689,16 @@ window.addEventListener('orientationchange',syncNavigation,{passive:true});
       const view=String(event.detail?.view||'').replace(/^view-/,'');
       schedule(!!view&&view!=='settings');
     },{passive:true});
+    // OVYXSettings.show() can be replaced by a later Settings renderer after
+    // the first wrapper pass. Observe the authoritative nav selection too,
+    // so programmatic category changes always reconcile the Connections panel.
+    const root=settingsRoot();
+    if(root){
+      const navObserver=new MutationObserver(records=>{
+        if(records.some(record=>record.target.matches?.('[data-settings-nav]')))schedule(false);
+      });
+      navObserver.observe(root,{subtree:true,attributes:true,attributeFilter:['class']});
+    }
     schedule(false);
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});
