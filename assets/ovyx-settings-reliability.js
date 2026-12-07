@@ -482,6 +482,7 @@
     }
   }
   let notificationDraft = null;
+  let notificationDraftUid = '';
   let notificationLoadRevision = 0;
   let usageLoadRevision = 0;
   function isActuallyVisible(node) {
@@ -553,9 +554,10 @@
     user = user || currentUser();
     return user && user.uid ? 'ovyx.notifications.v1.user.' + String(user.uid) : 'ovyx.notifications.v1.guest';
   }
-  function renderNotificationState(panel, values) {
-    if (!panel) return;
+  function renderNotificationState(panel, values, uid) {
+    notificationDraftUid = String(uid == null ? (currentUser() && currentUser().uid || '') : uid);
     notificationDraft = Object.assign({}, NOTIFICATION_DEFAULTS, values || {});
+    if (!panel) return;
     panel.querySelectorAll('[data-notify]').forEach(button => {
       const key = button.dataset.notify;
       if (key in notificationDraft) button.setAttribute('aria-checked', String(!!notificationDraft[key]));
@@ -570,19 +572,26 @@
     if (!requestedUid) {
       notificationDraft = Object.assign({}, NOTIFICATION_DEFAULTS);
       window.OVYXSettingsNotificationPreferences = Object.assign({}, notificationDraft);
-      renderNotificationState(panel, notificationDraft);
+      renderNotificationState(panel, notificationDraft, '');
       if (panel) {
         const signedOutStatus = addStatus(panel, 'ovyx-notification-server-status', 'Sign in to load account notification preferences.');
         if (signedOutStatus) signedOutStatus.textContent = 'Sign in to load account notification preferences.';
       }
       return;
     }
+    // Switch the in-memory draft to this account before awaiting the server.
+    // Otherwise the previous user's switches remain actionable during the
+    // hydration window and an immediate Save can write them to the new account.
+    notificationDraft = Object.assign({}, NOTIFICATION_DEFAULTS, safeJson(localStorage.getItem(storageKey)));
+    notificationDraftUid = requestedUid;
+    window.OVYXSettingsNotificationPreferences = Object.assign({}, notificationDraft);
+    renderNotificationState(panel, notificationDraft, requestedUid);
     const status = panel ? addStatus(panel, 'ovyx-notification-server-status', 'Loading notification preferences…') : null;
     try {
-      const data = await api(NOTIFICATIONS_ENDPOINT);
+      const data = await api(NOTIFICATIONS_ENDPOINT, null, requestedUser);
       const activeUser = currentUser();
       if (revision !== notificationLoadRevision || !activeUser || String(activeUser.uid) !== requestedUid) return;
-      renderNotificationState(panel, data.notifications || NOTIFICATION_DEFAULTS);
+      renderNotificationState(panel, data.notifications || NOTIFICATION_DEFAULTS, requestedUid);
       window.OVYXSettingsNotificationPreferences = Object.assign({}, notificationDraft);
       try { localStorage.setItem(storageKey, JSON.stringify(notificationDraft)); } catch (_) {}
       if (status) status.textContent = 'Your notification preferences are ready. Email notifications are sent only when that delivery option is available.';
@@ -591,7 +600,7 @@
       if (revision !== notificationLoadRevision || !activeUser || String(activeUser.uid) !== requestedUid) return;
       notificationDraft = Object.assign({}, NOTIFICATION_DEFAULTS, safeJson(localStorage.getItem(storageKey)));
       window.OVYXSettingsNotificationPreferences = Object.assign({}, notificationDraft);
-      renderNotificationState(panel, notificationDraft);
+      renderNotificationState(panel, notificationDraft, requestedUid);
       if (status) status.textContent = 'We could not load your saved notification preferences. Showing the last version available on this device.';
     }
   }
@@ -613,10 +622,17 @@
     }
     if (button) button.dataset.ovyxNotificationActionHandled = reset ? 'reset' : 'save';
     const status = addStatus(panel, 'ovyx-notification-server-status', 'Saving notification preferences…');
+    // Never reuse a draft created under another Firebase identity, even if a
+    // category click races the auth-state hydration callback.
+    if (notificationDraftUid !== requestedUid) {
+      notificationDraft = Object.assign({}, NOTIFICATION_DEFAULTS, safeJson(localStorage.getItem(storageKey)));
+      notificationDraftUid = requestedUid;
+      renderNotificationState(panel, notificationDraft, requestedUid);
+    }
     const next = reset ? Object.assign({}, NOTIFICATION_DEFAULTS) : Object.assign({}, notificationDraft || NOTIFICATION_DEFAULTS);
     if (button) { button.disabled = true; button.dataset.originalText = button.textContent; button.textContent = 'Saving…'; }
     try {
-      const data = await api(NOTIFICATIONS_ENDPOINT, jsonOptions('PUT', { notifications: next }));
+      const data = await api(NOTIFICATIONS_ENDPOINT, jsonOptions('PUT', { notifications: next }), requestedUser);
       if (data?.authority !== 'SERVER' || data?.scope !== 'account' || !data.notifications) {
         throw new Error('The server did not confirm the saved account notification preferences.');
       }
@@ -630,7 +646,7 @@
         updateNotificationStatus(panel, 'Preferences were saved to the previous account. Reload Settings for the active account.', button, reset);
         return;
       }
-      renderNotificationState(panel, savedNotifications);
+      renderNotificationState(panel, savedNotifications, requestedUid);
       window.OVYXSettingsNotificationPreferences = Object.assign({}, notificationDraft);
       try { localStorage.setItem(storageKey, JSON.stringify(notificationDraft)); } catch (_) {}
       if (panel) panel.dataset.ovyxNotificationLastResult = 'saved';
@@ -811,7 +827,14 @@
       if (!toggle) return;
       event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation();
       const key = toggle.dataset.notify;
-      if (!notificationDraft) notificationDraft = Object.assign({}, NOTIFICATION_DEFAULTS, safeJson(localStorage.getItem(notificationStorageKey())));
+      const activeUser = currentUser();
+      const activeUid = String(activeUser && activeUser.uid || '');
+      if (notificationDraftUid !== activeUid) {
+        notificationDraft = Object.assign({}, NOTIFICATION_DEFAULTS, safeJson(localStorage.getItem(notificationStorageKey(activeUser))));
+        notificationDraftUid = activeUid;
+        window.OVYXSettingsNotificationPreferences = Object.assign({}, notificationDraft);
+        renderNotificationState(notificationPanel(), notificationDraft, activeUid);
+      }
       if (!(key in notificationDraft)) return;
       notificationDraft[key] = !notificationDraft[key];
       toggle.setAttribute('aria-checked', String(!!notificationDraft[key]));

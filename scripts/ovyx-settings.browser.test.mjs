@@ -429,6 +429,61 @@ try {
     assert.match(notificationCopy, /EMAIL \(PREFERENCES ONLY\)/i);
     assert.equal((notificationCopy.match(/this panel does not send email\./gi) || []).length, 2,
       '[' + target.name + '] both email preference switches must explain that they do not send email.');
+    
+    // Switching Firebase accounts while the new account's notification read is
+    // pending must immediately replace the previous account's in-memory draft.
+    let releaseAccountBRead;
+    const accountBReadGate = new Promise(resolve => { releaseAccountBRead = resolve; });
+    const notificationWrites = [];
+    await page.route('**/api/settings/preferences', async route => {
+      const request = route.request();
+      const token = (await request.allHeaders()).authorization || '';
+      const account = token === 'Bearer notification-account-a-token' ? 'A'
+        : token === 'Bearer notification-account-b-token' ? 'B' : 'unknown';
+      if (request.method() === 'GET' && account === 'B') await accountBReadGate;
+      if (request.method() === 'PUT') {
+        const body = request.postDataJSON();
+        notificationWrites.push({ account, body });
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ ok: true, authority: 'SERVER', scope: 'account', notifications: body.notifications }),
+        });
+        return;
+      }
+      const notifications = account === 'A'
+        ? { projectActivity: false }
+        : { projectActivity: true };
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ ok: true, authority: 'SERVER', scope: 'account', notifications }),
+      });
+    });
+    await page.evaluate(() => {
+      localStorage.setItem('ovyx.notifications.v1.user.notification-account-a', JSON.stringify({ projectActivity: false }));
+      localStorage.setItem('ovyx.notifications.v1.user.notification-account-b', JSON.stringify({ projectActivity: true }));
+      window.__setOVYXBrowserAuthUser({ uid: 'notification-account-a', token: 'notification-account-a-token' });
+      window.dispatchEvent(new Event('firebase-auth-state-ready'));
+    });
+    await page.waitForFunction(() => document.querySelector('[data-settings-panel="notifications"] [data-notify="projectActivity"]')?.getAttribute('aria-checked') === 'false',
+      null, { timeout: 15000 });
+    await page.evaluate(() => {
+      window.__setOVYXBrowserAuthUser({ uid: 'notification-account-b', token: 'notification-account-b-token' });
+      window.dispatchEvent(new Event('firebase-auth-state-ready'));
+    });
+    await page.waitForFunction(() => document.querySelector('[data-settings-panel="notifications"] [data-notify="projectActivity"]')?.getAttribute('aria-checked') === 'true',
+      null, { timeout: 5000 });
+    await notifications.locator('#notify-save').click();
+    await page.waitForFunction(() => window.__notificationWriteCount === 1 || document.querySelector('[data-settings-panel="notifications"]')?.dataset.ovyxNotificationLastResult === 'saved',
+      null, { timeout: 15000 });
+    assert.equal(notificationWrites.length, 1, '[' + target.name + '] saving during Account B hydration must issue one account-scoped write.');
+    assert.equal(notificationWrites[0].account, 'B', '[' + target.name + '] notification writes must use the active Firebase account.');
+    assert.equal(notificationWrites[0].body.notifications.projectActivity, true,
+      '[' + target.name + '] Account B must never receive Account A notification draft values.');
+    releaseAccountBRead();
+    await page.waitForTimeout(100);
+
 
     // When the optional server-connection card is mounted, verify its labels. The source contract is also guarded in npm test.
     const hasConnectionCard = await page.evaluate(() => !!window.OVYXConnections && !!document.getElementById('ovyx-cloudflare-status'));
