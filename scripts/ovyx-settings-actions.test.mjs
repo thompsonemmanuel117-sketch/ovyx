@@ -392,6 +392,23 @@ assert.ok(html.includes('rollbackAgentChanges(baseGraph,appliedGraph,originalPro
   && !html.includes("const restoredProjects=JSON.parse(JSON.stringify(rollbackState?.projects||[]))"),
   'Failed Build/Fix runs must restore only agent-touched files rather than replacing the entire project list.');
 
+// Billing and Usage must never render an authenticated account's late response
+// after Firebase has switched to a different account.
+assert.ok(billingRuntime.includes('billingState.uid') && billingRuntime.includes('clearBillingState(requestedUid)')
+  && billingRuntime.includes('billingRequest.uid === requestedUid')
+  && billingRuntime.includes('generation !== billingGeneration')
+  && billingRuntime.includes("window.addEventListener('firebase-auth-state-ready'"),
+  'Billing must invalidate in-flight account data and refresh from the window auth event.');
+assert.ok(billingRuntime.includes("getJson('/api/payments/status', requestedUser)")
+  && billingRuntime.includes("getJson('/api/tokens/balance', requestedUser)")
+  && billingRuntime.includes("getJson('/api/payments/history', requestedUser)"),
+  'All Billing requests must use the Firebase account captured when refresh began.');
+assert.ok(runtime.includes('let usageLoadRevision = 0')
+  && runtime.includes('api(QUOTA_ENDPOINT, null, requestedUser)')
+  && runtime.includes('revision !== usageLoadRevision')
+  && runtime.includes("meter.textContent = 'Sign in to load usage'"),
+  'AI Usage must ignore late responses from a previous account and clear account-only values on sign-out.');
+
 console.log('OVYX Settings actions tests passed: server-backed profile and notifications, account and email-scoped cleanup, Brand Identity, live Universal Connection tests, session revocation, usage, workspace toggles, editor mode and AI routing.');
 
 assert.match(runtime, /const SETTINGS_REQUEST_TIMEOUT_MS = 15000/, 'Settings network operations must have a bounded timeout.');
