@@ -263,9 +263,19 @@ try {
       });
     });
     await page.evaluate(() => {
-      window.__securityTestState.currentUser.getIdTokenResult = async () => ({
-        claims: { auth_time: Math.floor(Date.now() / 1000) - 20 },
-      });
+      // The successful Log Out All Devices case above intentionally clears the
+      // Firebase user. Give Profile deletion its own fresh, independently scoped
+      // mock account rather than mutating the signed-out null user.
+      window.__securityTestState.currentUser = {
+        uid: 'security-browser-test-user',
+        email: 'security-browser-test@example.test',
+        deleteCalls: 0,
+        async getIdToken() { return 'security-browser-test-token'; },
+        async getIdTokenResult() {
+          return { claims: { auth_time: Math.floor(Date.now() / 1000) - 20 } };
+        },
+        async delete() { this.deleteCalls += 1; },
+      };
       window.__securityToasts.length = 0;
       window.OVYXSettings.show('profile');
     });
