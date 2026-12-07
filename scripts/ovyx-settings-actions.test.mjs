@@ -392,6 +392,12 @@ assert.ok(html.includes('rollbackAgentChanges(baseGraph,appliedGraph,originalPro
   && !html.includes("const restoredProjects=JSON.parse(JSON.stringify(rollbackState?.projects||[]))"),
   'Failed Build/Fix runs must restore only agent-touched files rather than replacing the entire project list.');
 
+assert.ok(html.includes('let boosterBalanceRevision = 0')
+  && html.includes('const t=await u.getIdToken(true)')
+  && html.includes('revision!==boosterBalanceRevision')
+  && html.includes("window.addEventListener('firebase-auth-state-ready'"),
+  'Token Booster balance must pin its token to the initiating Firebase user and ignore stale account responses.');
+
 // Billing and Usage must never render an authenticated account's late response
 // after Firebase has switched to a different account.
 assert.ok(billingRuntime.includes('billingState.uid') && billingRuntime.includes('clearBillingState(requestedUid)')
