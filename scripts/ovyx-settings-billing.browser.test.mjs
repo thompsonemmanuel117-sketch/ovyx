@@ -134,12 +134,12 @@ try {
       '[' + target.name + '] Account B Billing requests');
     await page.waitForFunction(() => document.querySelector('#ovyx-billing-status')?.textContent.includes('Server data checked at'), null, { timeout: 15000 });
     let billing = await page.evaluate(() => ({
-      tier: document.querySelector('.ovyx-tier-badge')?.textContent?.trim() || '',
-      history: document.querySelector('.ovyx-billing-history')?.innerText || '',
+      tier: document.querySelector('[data-settings-panel="plan"] #ovyx-billing-live-root .ovyx-tier-badge')?.textContent?.trim() || '',
+      history: document.querySelector('[data-settings-panel="plan"] #ovyx-billing-live-root .ovyx-billing-history')?.innerText || '',
       usage: document.querySelector('#ovyx-billing-server-used')?.textContent?.trim() || '',
       status: document.querySelector('#ovyx-billing-status')?.textContent || '',
     }));
-    assert.match(billing.tier, /PRO PLAN/i, '[' + target.name + '] Billing must load Account B plan.');
+    assert.match(billing.tier, /PRO PLAN/i, '[' + target.name + '] Billing must load Account B plan. Actual billing state: ' + JSON.stringify({ billing, state: await page.evaluate(() => window.OVYXBilling.state()) }));
     assert.match(billing.history, /payment-account-B/, '[' + target.name + '] Billing must show Account B payment history.');
     assert.equal(billing.usage, '200', '[' + target.name + '] Billing must show Account B token usage.');
     assert.doesNotMatch(billing.history, /payment-account-A/, '[' + target.name + '] Account A payment history must not appear in Account B.');
@@ -148,8 +148,8 @@ try {
     holdBillingA = false;
     await page.waitForTimeout(150);
     billing = await page.evaluate(() => ({
-      tier: document.querySelector('.ovyx-tier-badge')?.textContent?.trim() || '',
-      history: document.querySelector('.ovyx-billing-history')?.innerText || '',
+      tier: document.querySelector('[data-settings-panel="plan"] #ovyx-billing-live-root .ovyx-tier-badge')?.textContent?.trim() || '',
+      history: document.querySelector('[data-settings-panel="plan"] #ovyx-billing-live-root .ovyx-billing-history')?.innerText || '',
     }));
     assert.match(billing.tier, /PRO PLAN/i, '[' + target.name + '] Late Account A subscription response must not overwrite Account B.');
     assert.match(billing.history, /payment-account-B/, '[' + target.name + '] Late Account A history must not overwrite Account B.');
