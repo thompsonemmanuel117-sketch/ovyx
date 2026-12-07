@@ -117,8 +117,6 @@ try {
     await page.evaluate(() => window.OVYXSettings.show('plan'));
     await page.waitForFunction(() => document.querySelector('[data-settings-panel="plan"] #ovyx-billing-live-root'), null, { timeout: 15000 });
     await page.waitForFunction(() => document.querySelector('#ovyx-billing-status')?.textContent.includes('Checking your authenticated billing records'), null, { timeout: 15000 });
-    await page.waitForFunction(() => document.querySelector('#ovyx-billing-live-root') && document.querySelector('#ovyx-billing-refresh'), null, { timeout: 10000 });
-    await page.waitForFunction(() => document.querySelector('#ovyx-billing-status')?.textContent.includes('Checking'), null, { timeout: 10000 });
     await waitFor(() => requests.filter(item => item.account === 'A').length >= 3, '[' + target.name + '] Account A Billing requests');
     assert.equal(requests.filter(item => item.account === 'A' && item.path.startsWith('/api/payments/')).length, 2,
       '[' + target.name + '] Account A must start both subscription and payment-history requests.');
@@ -143,6 +141,7 @@ try {
     }));
     assert.match(billing.tier, /PRO PLAN/i, '[' + target.name + '] Billing must load Account B plan.');
     assert.match(billing.history, /payment-account-B/, '[' + target.name + '] Billing must show Account B payment history.');
+    assert.equal(billing.usage, '200', '[' + target.name + '] Billing must show Account B token usage.');
     assert.doesNotMatch(billing.history, /payment-account-A/, '[' + target.name + '] Account A payment history must not appear in Account B.');
 
     releaseBillingA();
