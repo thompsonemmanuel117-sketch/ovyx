@@ -684,7 +684,7 @@
       const activeUser = currentUser();
       if (revision !== usageLoadRevision || !activeUser || String(activeUser.uid) !== requestedUid) return;
       meter.textContent = 'Usage unavailable';
-      meter.title = error.message || '';
+      meter.title = String(error && error.message || '').trim() || 'Your usage balance could not be verified. Please retry.';
     }
   }
   async function deleteAccount(button) {
