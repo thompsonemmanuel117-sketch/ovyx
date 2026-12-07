@@ -15047,7 +15047,7 @@ function installWebStudioSurface(){
     const nav=root.querySelector('[data-settings-nav="connections"]');
     if(nav){nav.style.setProperty('display','flex','important');nav.style.setProperty('visibility','visible','important');nav.style.setProperty('pointer-events','auto','important')}
     const panel=root.querySelector('[data-settings-panel="connections"]');
-    if(panel&&panel.classList.contains('active')){panel.hidden=false;panel.style.setProperty('display','block','important')}
+    if(panel&&String(S?.current||'')==='connections'&&panel.classList.contains('active')){panel.hidden=false;panel.style.setProperty('display','block','important')}else if(panel&&String(S?.current||'')!=='connections'){panel.hidden=true;panel.classList.remove('active','is-v91-active');panel.style.removeProperty('display')}
   }
   function stabilizeFirstPaint(){
     document.documentElement.classList.add('ovx-shell-stable');    requestAnimationFrame(()=>requestAnimationFrame(()=>document.documentElement.classList.add('ovx-shell-stable')));
