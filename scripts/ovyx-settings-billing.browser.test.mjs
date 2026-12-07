@@ -1,0 +1,210 @@
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { installOwnerBrowserApiFixtures } from './ovyx-owner-browser-api-fixtures.mjs';
+
+const baseURL = String(process.env.OVYX_E2E_BASE_URL || '').trim();
+if (!baseURL) throw new Error('OVYX_E2E_BASE_URL must point to the local OVYX Pages app.');
+
+async function waitForRouteRestore(page) {
+  await page.waitForFunction(
+    () => document.readyState === 'complete'
+      && typeof window.__OVYX_BOOT_ROUTE === 'string'
+      && window.KernelState?.activeView === window.__OVYX_BOOT_ROUTE,
+    null,
+    { timeout: 45000 },
+  );
+}
+
+const browser = await chromium.launch({ headless: true });
+try {
+  for (const target of [
+    { name: 'desktop', viewport: { width: 1280, height: 900 } },
+    { name: 'mobile', viewport: { width: 390, height: 844 } },
+  ]) {
+    const context = await browser.newContext({ viewport: target.viewport });
+    const page = await context.newPage();
+    page.setDefaultTimeout(20000);
+    const pageErrors = [];
+    const requests = [];
+    page.on('pageerror', error => {
+      if (/billing|usage|Settings|quota/i.test(error.message)) pageErrors.push(error.message);
+    });
+    await page.addInitScript(() => {
+      let session = {};
+      try { session = JSON.parse(localStorage.getItem('ovyx.runtime.session.v4') || '{}'); } catch (_) {}
+      localStorage.setItem('ovyx.runtime.route.v18', 'settings');
+      localStorage.setItem('ovyx.settings.last-view.v1', 'settings');
+      localStorage.setItem('ovyx.runtime.session.v4', JSON.stringify({ ...session, route: 'settings' }));
+    });
+    await installOwnerBrowserApiFixtures(page, {
+      initialUser: {
+        uid: 'billing-account-a',
+        email: 'billing-a@example.test',
+        token: 'billing-token-a',
+      },
+    });
+
+    let holdBillingA = true;
+    let releaseBillingA;
+    const billingAGate = new Promise(resolve => { releaseBillingA = resolve; });
+    let holdUsageA = false;
+    let releaseUsageA;
+    let usageAGate = Promise.resolve();
+    const accountFrom = request => {
+      const authorization = request.headers()['authorization'] || '';
+      return authorization === 'Bearer billing-token-a' ? 'A'
+        : authorization === 'Bearer billing-token-b' ? 'B' : 'unknown';
+    };
+    const respond = async (route, path, hold) => {
+      const request = route.request();
+      const account = accountFrom(request);
+      requests.push({ path, account, method: request.method() });
+      if (hold) await hold();
+      let body;
+      if (path === '/api/payments/status') {
+        body = { ok: true, subscription: { planTier: account === 'A' ? 'free' : 'pro', status: 'active' }, serverAuthoritative: true };
+      } else if (path === '/api/payments/history') {
+        body = { ok: true, payments: [{ reference: 'payment-account-' + account, plan: account === 'A' ? 'free' : 'pro', amount: account === 'A' ? 0 : 20, currency: 'USD', status: 'success', createdAt: '2026-12-01T12:00:00.000Z' }], checkedAt: new Date().toISOString() };
+      } else {
+        body = {
+          ok: true,
+          plan: account === 'A' ? 'free' : 'pro',
+          monthlyLimit: account === 'A' ? 50000 : 2000,
+          current_monthly_tokens: account === 'A' ? 0 : 1800,
+          daily_prompts_allowance: account === 'A' ? 0 : 12,
+          boosterTokens: account === 'A' ? 0 : 300,
+          checkedAt: new Date().toISOString(),
+        };
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json; charset=utf-8',
+        headers: { 'cache-control': 'no-store' },
+        body: JSON.stringify(body),
+      });
+    };
+    await page.route('**/api/payments/status', route => respond(route, '/api/payments/status', () => billingAGate));
+    await page.route('**/api/payments/history', route => respond(route, '/api/payments/history', () => billingAGate));
+    await page.route('**/api/tokens/balance', route => {
+      const account = accountFrom(route.request());
+      if (account === 'A' && holdBillingA) return respond(route, '/api/tokens/balance', () => billingAGate);
+      if (account === 'A' && holdUsageA) return respond(route, '/api/tokens/balance', () => usageAGate);
+      return respond(route, '/api/tokens/balance');
+    });
+
+    const response = await page.goto(baseURL, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    assert.ok(response && response.status() < 400, '[' + target.name + '] OVYX app failed to load.');
+    await page.waitForFunction(
+      () => typeof window.Router?.go === 'function'
+        && typeof window.OVYXSettings?.show === 'function'
+        && typeof window.OVYXBilling?.refresh === 'function',
+      null,
+      { timeout: 45000 },
+    );
+    await waitForRouteRestore(page);
+    await page.locator('#view-settings').waitFor({ state: 'visible', timeout: 15000 });
+
+    // Account A starts a Billing refresh. Hold all three responses while switching
+    // accounts so the older request cannot win the race.
+    await page.evaluate(() => window.OVYXSettings.show('plan'));
+    await page.waitForFunction(() => document.querySelector('[data-settings-panel="plan"] #ovyx-billing-live-root'), null, { timeout: 15000 });
+    await page.waitForFunction(() => window.__billingBrowserRequestsReady !== true, null, { timeout: 1000 }).catch(() => {});
+    await page.waitForFunction(() => document.querySelector('#ovyx-billing-status')?.textContent.includes('Checking your authenticated billing records'), null, { timeout: 15000 });
+    await page.waitForFunction(() => document.querySelector('#ovyx-billing-live-root') && document.querySelector('#ovyx-billing-refresh'), null, { timeout: 10000 });
+    await page.waitForFunction(() => document.querySelector('#ovyx-billing-status')?.textContent.includes('Checking'), null, { timeout: 10000 });
+    await page.waitForFunction(() => requests.length >= 3, null, { timeout: 15000 });
+    assert.equal(requests.filter(item => item.account === 'A' && item.path.startsWith('/api/payments/')).length, 2,
+      '[' + target.name + '] Account A must start both subscription and payment-history requests.');
+
+    await page.evaluate(() => {
+      window.__setOVYXBrowserAuthUser({
+        uid: 'billing-account-b',
+        email: 'billing-b@example.test',
+        token: 'billing-token-b',
+      });
+      window.dispatchEvent(new Event('firebase-auth-state-ready'));
+    });
+    await page.waitForFunction(() => requests.filter(item => item.account === 'B'
+      && ['/api/payments/status', '/api/payments/history', '/api/tokens/balance'].includes(item.path)).length >= 3,
+      null, { timeout: 15000 });
+    await page.waitForFunction(() => document.querySelector('#ovyx-billing-status')?.textContent.includes('Server data checked at'), null, { timeout: 15000 });
+    let billing = await page.evaluate(() => ({
+      tier: document.querySelector('.ovyx-tier-badge')?.textContent?.trim() || '',
+      history: document.querySelector('.ovyx-billing-history')?.innerText || '',
+      usage: document.querySelector('#ovyx-billing-server-used')?.textContent?.trim() || '',
+      status: document.querySelector('#ovyx-billing-status')?.textContent || '',
+    }));
+    assert.match(billing.tier, /PRO PLAN/i, '[' + target.name + '] Billing must load Account B plan.');
+    assert.match(billing.history, /payment-account-B/, '[' + target.name + '] Billing must show Account B payment history.');
+    assert.doesNotMatch(billing.history, /payment-account-A/, '[' + target.name + '] Account A payment history must not appear in Account B.');
+
+    releaseBillingA();
+    holdBillingA = false;
+    await page.waitForTimeout(150);
+    billing = await page.evaluate(() => ({
+      tier: document.querySelector('.ovyx-tier-badge')?.textContent?.trim() || '',
+      history: document.querySelector('.ovyx-billing-history')?.innerText || '',
+    }));
+    assert.match(billing.tier, /PRO PLAN/i, '[' + target.name + '] Late Account A subscription response must not overwrite Account B.');
+    assert.match(billing.history, /payment-account-B/, '[' + target.name + '] Late Account A history must not overwrite Account B.');
+    assert.doesNotMatch(billing.history, /payment-account-A/);
+
+    // Sign-out must clear the account-only billing values rather than leave
+    // the previous user's plan or payment references visible.
+    await page.evaluate(() => {
+      window.__setOVYXBrowserAuthUser(null);
+      window.dispatchEvent(new Event('firebase-auth-state-ready'));
+    });
+    await page.waitForFunction(() => document.querySelector('#ovyx-billing-status')?.textContent.includes('Sign in to load subscription status'), null, { timeout: 10000 });
+    billing = await page.evaluate(() => ({
+      tier: document.querySelector('.ovyx-tier-badge')?.textContent?.trim() || '',
+      history: document.querySelector('.ovyx-billing-history')?.innerText || '',
+    }));
+    assert.match(billing.tier, /UNVERIFIED PLAN/i);
+    assert.doesNotMatch(billing.history, /payment-account-B|payment-account-A/);
+
+    // AI Usage has its own late-response guard. Hold Account A's quota request,
+    // switch to B, then release A and confirm the visible balance remains B's.
+    await page.evaluate(() => {
+      window.__setOVYXBrowserAuthUser({
+        uid: 'billing-account-a',
+        email: 'billing-a@example.test',
+        token: 'billing-token-a',
+      });
+      window.dispatchEvent(new Event('firebase-auth-state-ready'));
+    });
+    await page.waitForFunction(() => document.querySelector('#ovyx-billing-status')?.textContent.includes('Server data checked at'), null, { timeout: 15000 });
+    holdUsageA = true;
+    usageAGate = new Promise(resolve => { releaseUsageA = resolve; });
+    const beforeUsageRequests = requests.length;
+    await page.evaluate(() => window.OVYXSettings.show('usage'));
+    await page.waitForFunction(() => requests.slice(0).filter(item => item.path === '/api/tokens/balance' && item.account === 'A').length >= 2, null, { timeout: 15000 });
+    await page.evaluate(() => {
+      window.__setOVYXBrowserAuthUser({
+        uid: 'billing-account-b',
+        email: 'billing-b@example.test',
+        token: 'billing-token-b',
+      });
+      window.dispatchEvent(new Event('firebase-auth-state-ready'));
+    });
+    await page.waitForFunction(() => requests.filter(item => item.path === '/api/tokens/balance' && item.account === 'B').length >= 2, null, { timeout: 15000 });
+    const usageMeter = page.locator('#set-token-meter');
+    await page.waitForFunction(() => document.getElementById('set-token-meter')?.textContent.includes('200 used / 2,000'), null, { timeout: 15000 });
+    if (releaseUsageA) releaseUsageA();
+    holdUsageA = false;
+    await page.waitForTimeout(150);
+    assert.match(await usageMeter.innerText(), /200 used \/ 2,000/,
+      '[' + target.name + '] Late Account A quota response must not overwrite Account B usage.');
+
+    await page.evaluate(() => {
+      window.__setOVYXBrowserAuthUser(null);
+      window.dispatchEvent(new Event('firebase-auth-state-ready'));
+    });
+    await page.waitForFunction(() => document.getElementById('set-token-meter')?.textContent.includes('Sign in to load usage'), null, { timeout: 10000 });
+    assert.deepEqual(pageErrors, [], '[' + target.name + '] Billing and Usage account switching must not throw browser errors.');
+    await context.close();
+  }
+  console.log('OVYX Billing and Usage account-isolation browser tests passed on desktop and mobile: late responses cannot cross Firebase accounts, auth changes refresh on the correct event target, and sign-out clears private billing/usage values.');
+} finally {
+  await browser.close();
+}
