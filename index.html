@@ -2032,10 +2032,14 @@
           const u=window.firebase?.auth?.().currentUser;
           if(!u) throw new Error('Sign in before upgrading.');
           const token=await u.getIdToken(true);
-          const r=await fetch('/api/payments/create',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},credentials:'same-origin',body:JSON.stringify({productType:'subscription',productId:this.selectedTier})});
+          const currency=String(OvyxCurrencyEngine?.currency||'NGN').toUpperCase();
+          const provider=currency==='NGN'?'paystack':'stripe';
+          const idempotencyKey='ovyx-subscription-'+crypto.randomUUID();
+          const r=await fetch('/api/payments/create',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'Idempotency-Key':idempotencyKey},credentials:'same-origin',body:JSON.stringify({productType:'subscription',productId:this.selectedTier,currency,provider})});
           const data=await r.json().catch(()=>({}));
-          if(!r.ok||!data.authorizationUrl) throw new Error('Secure checkout is temporarily unavailable. Please try again later.');
-          window.location.assign(data.authorizationUrl);
+          const checkoutUrl=data.checkoutUrl||data.authorizationUrl;
+          if(!r.ok||!checkoutUrl) throw new Error(data.error||'Secure checkout is temporarily unavailable. Please try again later.');
+          window.location.assign(checkoutUrl);
         }catch(e){
           showToast?.(e.message||'Secure payment is unavailable.','error');
           if(btn){btn.disabled=false;btn.innerHTML='<i class="fa-solid fa-lock text-[10px]"></i> <span>Confirm & Subscribe</span>';}
