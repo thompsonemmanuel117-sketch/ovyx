@@ -175,9 +175,13 @@ assert.ok(qualityRuntime.includes('studio.__ovyxRawRenderPreviewV1 ||'), 'Web St
 assert.ok(qualityRuntime.includes("typeof shouldPause === 'function' && shouldPause()"), 'Web Studio quality must honor the Settings pause gate while preserving the quality gate.');
 assert.ok(qualityRuntime.includes('studio.renderPreview.__ovyxRawRenderPreviewV1'), 'Quality must not capture another live-preview wrapper as its base renderer.');
 
-for (const section of ['general','profile','appearance','workspace','notifications','editor','shortcuts','ai','privacy','security','plan','usage','boosters']) {
+for (const section of ['general','profile','appearance','workspace','notifications','editor','shortcuts','ai','privacy','security','plan','usage']) {
   assert.ok(html.includes("['" + section + "'"), 'Settings navigation must retain the ' + section + ' section.');
 }
+assert.ok(html.includes('id="view-token-boosters"') && html.includes('data-nav="token-boosters"'),
+  'Token Boosters must remain available as a dedicated project navigation page, not a Settings category.');
+assert.doesNotMatch(html, /data-settings-nav="boosters"|data-settings-panel="boosters"/,
+  'Token Boosters must not remain in Settings navigation or panels.');
 assert.match(html, /id="set-editor-mode"/, 'Default editor mode select must have the same ID the handler reads.');
 for (const id of ['set-ai-context-limit','set-ai-budget']) {
   assert.ok(html.includes('id="' + id + '"'), 'Advanced context/budget preference must have a stable id: ' + id);
