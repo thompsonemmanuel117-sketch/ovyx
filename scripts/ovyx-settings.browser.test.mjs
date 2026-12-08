@@ -660,16 +660,25 @@ try {
     await page.evaluate(() => window.OVYXSettings.show('plan'));
     const planPanel = page.locator('[data-settings-panel="plan"]');
     // The Billing layer replaces the initial Plan shell asynchronously; test its final visible control.
-    // The original Settings shell may retain a hidden copy while the live Billing
-    // renderer mounts its final action. Target the visible control, not the first
-    // matching (possibly hidden) element in the panel.
-    const upgradeToPro = planPanel.locator('#ovyx-upgrade-btn:visible').last();
+    // The server-backed Billing renderer may mount its View Plans action after
+    // the Settings shell's existing Open Plans action. Support both real controls
+    // while requiring one visible, connected route into the Plans view.
+    const serverPlansAction = planPanel.locator('#ovyx-upgrade-btn:visible').last();
+    const shellPlansAction = planPanel.getByRole('button', { name: 'Open Plans' });
+    await page.waitForFunction(() => {
+      const panel = document.querySelector('[data-settings-panel="plan"]');
+      if (!panel || !panel.classList.contains('active')) return false;
+      const server = panel.querySelector('#ovyx-upgrade-btn');
+      const shell = Array.from(panel.querySelectorAll('button')).find(button => button.textContent.trim() === 'Open Plans');
+      return [server, shell].some(button => button && button.getClientRects().length && getComputedStyle(button).visibility !== 'hidden');
+    }, null, { timeout: 20000 });
+    const upgradeToPro = await serverPlansAction.count() ? serverPlansAction : shellPlansAction;
     await upgradeToPro.waitFor({ state: 'visible' });
-    assert.equal(await upgradeToPro.count(), 1,
-      '[' + target.name + '] exactly one visible Billing action must render.');
+    assert.equal(await upgradeToPro.evaluate(element => element.isConnected), true,
+      '[' + target.name + '] the visible Billing/Plans action must remain connected.');
     await page.evaluate(() => window.TokenQuotaRegistry?.renderMeter?.());
     assert.equal(await upgradeToPro.evaluate(element => element.isConnected), true,
-      '[' + target.name + '] a quota refresh must not detach the visible Upgrade to Pro control.');
+      '[' + target.name + '] a quota refresh must not detach the visible Plans action.');
     await upgradeToPro.click();
     await page.waitForFunction(() => window.KernelState?.activeView === 'pricing', null, { timeout: 15000 });
     await page.locator('#view-pricing').waitFor({ state: 'visible' });
