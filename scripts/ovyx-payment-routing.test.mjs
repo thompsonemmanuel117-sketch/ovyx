@@ -5,6 +5,7 @@ const read = path => fs.readFileSync(new URL(path, import.meta.url), 'utf8');
 const create = read('../functions/api/payments/create.js');
 const paystack = read('../functions/api/_lib/payments/paystack.js');
 const stripe = read('../functions/api/_lib/payments/stripe.js');
+const refund = read('../functions/api/payments/refund.js');
 const index = read('../index.html');
 const mobileNav = read('../assets/ovyx-mobile-drawer-navigation.js');
 
@@ -24,11 +25,16 @@ assert.match(paystack, /currency:'NGN'/,
   'Paystack initialization must charge NGN.');
 assert.match(stripe, /normalizedCurrency!=='usd'/,
   'Stripe Checkout must charge USD.');
+assert.match(refund, /createPaystackRefund/, 'The refund workflow must support Paystack payments.');
+assert.match(refund, /createStripeRefund/, 'The refund workflow must support Stripe payments.');
+assert.match(refund, /paymentProvider==='stripe'/, 'Stripe refunds must be tied to the original Stripe PaymentIntent.');
 
 assert.match(index, /id="view-token-boosters"/,
   'Token Boosters must have its own routed page.');
 assert.match(index, /data-nav="token-boosters"/,
   'Desktop project navigation must expose Token Boosters.');
+assert.match(index, /Paystack · Nigerian NGN/, 'Nigerian subscription checkout must identify Paystack.');
+assert.match(index, /Stripe · Card/, 'International subscription checkout must identify Stripe.');
 assert.match(index, /data-mobile-nav="token-boosters"/,
   'Mobile project navigation must expose Token Boosters.');
 assert.doesNotMatch(index, /data-settings-nav="boosters"|data-settings-panel="boosters"/,
