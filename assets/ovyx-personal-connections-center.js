@@ -21,14 +21,14 @@ const brands=[
 ['google drive','googledrive','drive.google.com','#4285F4','#14243A'],['google sheets','googlesheets','sheets.google.com','#34A853','#14291D'],['google calendar','googlecalendar','calendar.google.com','#4285F4','#14243A'],['github','github','github.com','#FFFFFF','#171717'],['figma','figma','figma.com','#F24E1E','#321B15']
 ];
 const brand=brands.find(([needle])=>normalized.includes(needle));
-let host='';try{host=new URL(endpoint).hostname.replace(/^www\\./,'')}catch(_){}
+let host='';try{host=new URL(endpoint).hostname.replace(/^www\./,'')}catch(_){}
 const domain=brand?.[2]||host,slug=brand?.[1],color=(brand?.[3]||'#D1D5DB').replace('#','');
 const background=brand?.[4]||(brand?'#17191d':'#17191d');
 const fallbackUrl=domain?'https://www.google.com/s2/favicons?domain='+encodeURIComponent(domain)+'&sz=128':'';
 const source=slug?'https://cdn.simpleicons.org/'+encodeURIComponent(slug)+'/'+color:fallbackUrl;
 const fallback='<span class="pc-brand-fallback" aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 7V4m8 3V4M6 10h12v8a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2zM9 14h6M12 10v4"/><path d="M4 10h16"/></svg></span>';
 const image=source?'<img src="'+source+'" data-fallback-url="'+fallbackUrl+'" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onload="this.nextElementSibling.hidden=true" onerror="if(this.dataset.fallback){this.remove()}else if(this.dataset.fallbackUrl){this.dataset.fallback=1;this.src=this.dataset.fallbackUrl}else{this.remove()}">':'';
-const style='width:'+size+'px;height:'+size+'px;--pc-brand-color:'+(brand?.[3]||'#D1D5DB')+';--pc-brand-bg:'+background+';--pc-brand-border:'+(brand?.[3]||'#ffffff20')+'55';
+const style='width:'+size+'px;height:'+size+'px;--pc-brand-color:'+(brand?.[3]||'#D1D5DB')+';--pc-brand-bg:'+background+';--pc-brand-border:'+(brand?.[3]||'#ffffff20')+(brand?'55':'');
 return '<span class="pc-brand" style="'+style+'" aria-label="'+esc(name)+' logo">'+image+fallback+'</span>'
 }
 function connectionNotice(x,title,detail){const prior=$('.pc-success-notice');prior?.remove();const n=document.createElement('div');n.className='pc-success-notice';n.setAttribute('role','status');n.innerHTML='<span class="pc-notice-icon">'+brandIcon(x,38)+'</span><span class="pc-notice-copy"><b>'+esc(title)+'</b><small>'+esc(detail)+'</small></span><span class="pc-notice-check">✓</span>';document.body.appendChild(n);requestAnimationFrame(()=>n.classList.add('visible'));setTimeout(()=>{n.classList.remove('visible');setTimeout(()=>n.remove(),250)},5200)}
