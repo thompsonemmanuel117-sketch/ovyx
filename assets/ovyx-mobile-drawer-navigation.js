@@ -9,7 +9,8 @@
     appstudio: 'appstudio',
     templates: 'templates',
     projects: 'projects',
-    'token-boosters': 'token-boosters'
+    'token-boosters': 'token-boosters',
+    'personal-connections': 'personal-connections'
   });
 
   function closeDrawer() {
