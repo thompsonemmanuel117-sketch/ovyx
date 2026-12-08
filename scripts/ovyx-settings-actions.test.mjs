@@ -146,10 +146,10 @@ assert.ok(html.includes('This check confirms only that the service responds. It 
 assert.ok(html.includes("'Not verified'") && html.includes("state==='connected'") && html.includes("connected?'Ready'"), 'Publishing readiness must require an explicit successful status, not just a status object.');
 assert.ok(html.includes("EMAIL (PREFERENCES ONLY)") && html.includes('this panel does not send email.'), 'Notification email switches must be visibly described as saved preferences only.');
 assert.ok(!html.includes('future booster products'), 'Token Boosters must not be labelled as future products while checkout controls exist.');
-assert.ok(html.includes('Checkout requires sign-in and an available payment provider.'), 'Token Booster checkout requirements must be visible before purchase.');
-assert.ok(html.includes('Availability is checked when you continue; errors stop the purchase.'), 'Token Booster provider availability must not be implied before the server responds.');
-assert.match(html, /if\(panel\.dataset\.v65Rendered==='1'\)\{\s*if\(window\.OVYXSettings\?\.current==='boosters'\)syncBoosterBalance\(\);\s*return;\s*\}/, 'Opening an already-rendered Token Boosters panel must re-fetch the authenticated balance.');
-assert.match(html, /addEventListener\('click',syncBoosterBalance\);\s*if\(window\.OVYXSettings\?\.current==='boosters'\)syncBoosterBalance\(\);/, 'Booster Refresh must stay wired while panel re-entry also refreshes its balance.');
+assert.ok(html.includes('Sign in to purchase. Checkout is available when a payment provider is configured; tokens are credited only after server verification.'), 'Token Booster checkout requirements must be visible before purchase.');
+assert.ok(html.includes('Available payment methods depend on your activated Paystack merchant account.') && html.includes('Stripe when your merchant account is enabled.'), 'Token Booster provider availability must not be implied before merchant setup is confirmed.');
+assert.match(html, /if\(panel\.dataset\.v65Rendered==='1'\)\{if\(window\.KernelState\?\.activeView==='token-boosters'\)syncBoosterBalance\(\);return;\}/, 'Opening an already-rendered Token Boosters page must re-fetch the authenticated balance.');
+assert.match(html, /addEventListener\('click',syncBoosterBalance\);\s*if\(window\.KernelState\?\.activeView==='token-boosters'\)syncBoosterBalance\(\);/, 'Booster Refresh must stay wired while page re-entry also refreshes its balance.');
 assert.ok(html.includes("function refreshBillingMeter(){"), 'Billing quota updates must be implemented as an in-place meter refresh.');
 assert.ok(html.includes("if(window.OVYXSettings?.current==='plan')refreshBillingMeter();"), 'Refreshing usage while the Billing panel is open must not rebuild the entire panel and detach controls.');
 assert.ok(html.includes("${u?'● Signed in':'○ Not signed in'}"), 'Security must not label a merely signed-in user as fully protected.');
