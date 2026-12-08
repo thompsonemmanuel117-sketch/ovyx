@@ -10,7 +10,7 @@
     workspace: 'workspace', 'manage-website': 'workspace',
     projects: 'projects', project: 'projects',
     templates: 'templates', template: 'templates',
-    settings: 'settings', 'account-settings': 'settings', connections: 'settings',
+    settings: 'settings', 'account-settings': 'settings', connections: 'personal-connections', 'personal-connections': 'personal-connections', 'token-boosters': 'token-boosters',
     plans: 'pricing', plan: 'pricing', pricing: 'pricing', billing: 'pricing',
     help: 'support', faq: 'support', support: 'support',
     assistant: 'ai-assistant', ai: 'ai-assistant', 'ai-assistant': 'ai-assistant',
