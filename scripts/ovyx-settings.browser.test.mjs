@@ -624,7 +624,7 @@ try {
     assert.ok(balanceRequests.length > beforeBalanceRefresh, '[' + target.name + '] Refresh balance must recover after a service error.');
 
     // Open the checkout UI but never use a real payment provider: the API is mocked to fail.
-    await boosters.locator('[data-boost-pack="starter"]').click();
+    await boosters.locator('[data-ovyx-v86-booster-buybar] button').click();
     const boosterModal = page.locator('#ovyx-v65-booster-modal');
     await boosterModal.waitFor({ state: 'visible' });
     assert.match(await boosterModal.innerText(), /credited only after the payment provider confirms and the OVYX server verifies/i);
