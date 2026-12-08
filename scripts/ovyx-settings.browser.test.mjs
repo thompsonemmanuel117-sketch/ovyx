@@ -657,6 +657,11 @@ try {
     await boosterModal.locator('[data-close]').click();
 
     console.log('[' + target.name + '] Settings stage: Billing and Security');
+    // The booster flow is a standalone project-navigation route. Return to Settings
+    // before opening its Billing panel; calling Settings.show alone cannot reveal a
+    // panel whose parent view is still hidden behind the Token Boosters route.
+    await page.evaluate(() => window.Router.go('settings'));
+    await page.locator('#view-settings').waitFor({ state: 'visible' });
     await page.evaluate(() => window.OVYXSettings.show('plan'));
     const planPanel = page.locator('[data-settings-panel="plan"]');
     // The Billing layer replaces the initial Plan shell asynchronously; test its final visible control.
