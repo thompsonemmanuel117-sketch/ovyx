@@ -164,6 +164,7 @@
   }
 
   function syncActiveNavigation(view) {
+    if (typeof document.querySelectorAll !== 'function') return;
     const activeView = String(view || window.KernelState?.activeView || '').replace(/^view-/, '').trim().toLowerCase();
     document.querySelectorAll('#app-sidebar [data-nav]').forEach(item => {
       const active = String(item.getAttribute('data-nav') || '').trim().toLowerCase() === activeView;
