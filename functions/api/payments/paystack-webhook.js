@@ -30,11 +30,11 @@ async function fulfill(env,record,user,product,provider){
       planTierState:'active',
       subscriptionStatus:'active',
       paymentStatus:'paid',
-      paymentProvider:'paystack',
+      paymentProvider:text(record.provider||'paystack',40),
       paymentReference:record.orderNo,
       paymentOrderNo:record.orderNo,
       paymentTransactionId:String(provider.id||''),
-      paymentCurrency:String(record.currency||'NGN').toUpperCase(),
+      paymentCurrency:text(record.currency||'NGN',8).toUpperCase(),
       paymentAmount:record.amount,
       paidAt:now,
       expiresAt,
@@ -60,7 +60,7 @@ async function fulfill(env,record,user,product,provider){
           lastTokenBoosterTokens:product.tokens,
           lastPaymentReference:record.orderNo,
           lastPaymentAmount:record.amount,
-          lastPaymentCurrency:String(record.currency||'NGN').toUpperCase(),
+          lastPaymentCurrency:text(record.currency||'NGN',8).toUpperCase(),
           updatedAt:now
         },currentDoc?.updateTime);
         return;
@@ -162,4 +162,4 @@ async function onRequest(context){
     throw error;
   }
 }
-module.exports={onRequest};
+module.exports={onRequest,fulfill};
