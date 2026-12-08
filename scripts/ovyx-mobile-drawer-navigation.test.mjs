@@ -8,7 +8,7 @@ const source = await readFile(new URL('../index.html', import.meta.url), 'utf8')
 
 assert.doesNotThrow(() => new vm.Script(asset), 'Mobile drawer navigation runtime must parse.');
 assert.match(middleware, /ovyx-mobile-drawer-navigation\.js\?v=20261208-1/, 'Pages must load the mobile tap-navigation authority.');
-for (const route of ['home', 'webstudio', 'appstudio', 'templates', 'projects', 'token-boosters']) {
+for (const route of ['home', 'webstudio', 'appstudio', 'templates', 'projects', 'token-boosters', 'personal-connections']) {
   const routeEntry = route.includes('-') ? "'" + route + "': '" + route + "'" : route + ": '" + route + "'";
   assert.ok(asset.includes(routeEntry), 'The mobile drawer must route ' + route + ' through Router.go.');
 }
@@ -17,6 +17,7 @@ assert.match(asset, /stopImmediatePropagation/, 'The delegated action must not r
 assert.match(source, /data-mobile-nav="workspace"/, 'Manage Website keeps its existing mobile entry.');
 assert.match(source, /data-mobile-nav="sharing"/, 'Project Sharing keeps its existing mobile entry.');
 assert.match(source, /data-mobile-nav="token-boosters"/, 'Token Boosters must be available as a dedicated mobile navigation page.');
+assert.match(source, /data-mobile-nav="personal-connections"/, 'Personal Connections must appear directly after Token Boosters in the mobile drawer.');
 
 let listener = null;
 let route = '';
