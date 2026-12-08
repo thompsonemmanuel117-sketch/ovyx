@@ -129,6 +129,12 @@
 /assets/ovyx-connect-ai-fallback.js
   Cache-Control: no-store, no-cache, must-revalidate
 
+/assets/ovyx-personal-connections-center.js
+  Cache-Control: no-store, no-cache, must-revalidate
+
+/assets/ovyx-mobile-drawer-navigation.js
+  Cache-Control: no-store, no-cache, must-revalidate
+
 /assets/ovyx-personal-connections-catalogue.js
   Cache-Control: no-store, no-cache, must-revalidate
 
