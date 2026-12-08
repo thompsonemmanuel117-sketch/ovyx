@@ -3,7 +3,7 @@
 const { timingSafeEqual } = require('node:crypto');
 const { hmacSha512, verifyPayment } = require('../_lib/payments/paystack.js');
 const { claimIdempotencyKey, completeIdempotencyKey } = require('../_lib/payments/idempotency.js');
-const { internationalProduct } = require('../_lib/payments/catalog.js');
+const { ngnProduct, internationalProduct } = require('../_lib/payments/catalog.js');
 
 function text(v,max=500){return String(v??'').trim().slice(0,max);}
 function json(body,status=200){return new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
@@ -30,11 +30,11 @@ async function fulfill(env,record,user,product,provider){
       planTierState:'active',
       subscriptionStatus:'active',
       paymentStatus:'paid',
-      paymentProvider:'paystack',
+      paymentProvider:text(record.provider||'paystack',40),
       paymentReference:record.orderNo,
       paymentOrderNo:record.orderNo,
       paymentTransactionId:String(provider.id||''),
-      paymentCurrency:'USD',
+      paymentCurrency:text(record.currency||'NGN',8).toUpperCase(),
       paymentAmount:record.amount,
       paidAt:now,
       expiresAt,
@@ -60,7 +60,7 @@ async function fulfill(env,record,user,product,provider){
           lastTokenBoosterTokens:product.tokens,
           lastPaymentReference:record.orderNo,
           lastPaymentAmount:record.amount,
-          lastPaymentCurrency:'USD',
+          lastPaymentCurrency:text(record.currency||'NGN',8).toUpperCase(),
           updatedAt:now
         },currentDoc?.updateTime);
         return;
@@ -69,7 +69,7 @@ async function fulfill(env,record,user,product,provider){
         throw e;
       }
     }
-    throw Object.assign(new Error('Unable to credit the international token booster safely.'),{status:503,code:'TOKEN_CREDIT_CONFLICT'});
+    throw Object.assign(new Error('Unable to credit the token booster safely.'),{status:503,code:'TOKEN_CREDIT_CONFLICT'});
   }
 }
 async function onRequest(context){
@@ -96,17 +96,21 @@ async function onRequest(context){
   let verified;
   try{verified=await verifyPayment(context.env,reference)}catch{return json({ok:false,error:'Paystack server verification failed.'},503);}
   const transaction=verified?.data||{};
-  if(text(transaction.status).toLowerCase()!=='success'||text(transaction.reference)!==reference||text(transaction.currency).toUpperCase()!=='USD'||Number(transaction.amount)!==Number(data.amount))return json({ok:false,error:'Paystack verification did not match the webhook transaction.'},409);
+  if(text(transaction.status).toLowerCase()!=='success'||text(transaction.reference)!==reference||!['NGN','USD'].includes(text(transaction.currency).toUpperCase())||Number(transaction.amount)!==Number(data.amount))return json({ok:false,error:'Paystack verification did not match the webhook transaction.'},409);
 
   const fb=await firebase();
   const paymentDoc=await fb.getFirestoreDocument(context.env,'payment_orders',reference);
   if(!paymentDoc)return json({ok:false,error:'OVYX payment order not found.'},404);
   const record=await fb.firestoreDocumentToJs(paymentDoc);
-  if(text(record.provider)!=='paystack'||text(record.paymentMethod)!=='international'||text(record.currency).toUpperCase()!=='USD')return json({ok:false,error:'Payment provider or method mismatch.'},409);
+  const orderCurrency=text(record.currency,8).toUpperCase();
+  const orderMethod=text(record.paymentMethod).toLowerCase();
+  if(text(record.provider)!=='paystack'||!['NGN','USD'].includes(orderCurrency)||orderCurrency!==text(transaction.currency).toUpperCase()||!['paystack','international'].includes(orderMethod))return json({ok:false,error:'Payment provider, method or currency mismatch.'},409);
 
-  const metadata=transaction.metadata?.ovyx||transaction.metadata?.ovyx_metadata||null;
-  if(metadata&&text(metadata.reference)!==reference)return json({ok:false,error:'Paystack metadata reference mismatch.'},409);
+  let rawMetadata=transaction.metadata;
+  if(typeof rawMetadata==='string'){try{rawMetadata=JSON.parse(rawMetadata)}catch{rawMetadata=null}}
+  const metadata=rawMetadata?.ovyx||rawMetadata?.ovyx_metadata||null;
   const verifiedEmail=text(record.email,320).toLowerCase();
+  if(metadata&&(text(metadata.reference)!==reference||text(metadata.uid,160)!==text(record.uid,160)||text(metadata.email,320).toLowerCase()!==verifiedEmail))return json({ok:false,error:'Paystack account or reference metadata mismatch.'},409);
   if(!verifiedEmail)return json({ok:false,error:'Payment order has no verified account email.'},409);
 
   if(record.fulfillmentStatus==='fulfilled')return json({ok:true,alreadyFulfilled:true},200);
@@ -117,13 +121,13 @@ async function onRequest(context){
   if(claim?.inProgress===true)return json({ok:true,alreadyProcessing:true},200);
 
   const userQuery=await (await import('../_lib/firebase-query.js')).findUserByExactEmail(context.env,verifiedEmail);
-  if(text(userQuery?.data?.email).toLowerCase()!==verifiedEmail)return json({ok:false,error:'Verified account email mismatch.'},409);
+  if(text(userQuery?.data?.email).toLowerCase()!==verifiedEmail||text(userQuery?.uid,160)!==text(record.uid,160))return json({ok:false,error:'Verified account email or UID mismatch.'},409);
 
   const expectedAmount=Number(record.amount);
   const expectedMinor=Number(record.minorUnitAmount)||Math.round(expectedAmount*100);
   const expectedCurrency=text(record.currency,8).toUpperCase();
   if(!Number.isFinite(expectedAmount)||expectedAmount<=0||!Number.isSafeInteger(expectedMinor)||expectedMinor<=0||
-    Number(data.amount)!==expectedMinor||expectedCurrency!=='USD'||text(data.currency,8).toUpperCase()!==expectedCurrency){
+    Number(data.amount)!==expectedMinor||!['NGN','USD'].includes(expectedCurrency)||text(data.currency,8).toUpperCase()!==expectedCurrency){
     return json({ok:false,error:'Paystack amount or currency does not match the stored OVYX order snapshot.'},409);
   }
   let product;
@@ -131,7 +135,7 @@ async function onRequest(context){
     product={kind:'subscription',id:record.productId,tier:record.plan||record.productId,name:`OVYX ${String(record.plan||record.productId).toUpperCase()} Plan`,amount:expectedAmount,minorUnitAmount:expectedMinor,currency:expectedCurrency};
   }else{
     try{
-      const catalogProduct=internationalProduct(record.productType,record.productId);
+      const catalogProduct=expectedCurrency==='NGN'?ngnProduct(record.productType,record.productId):internationalProduct(record.productType,record.productId);
       product={...catalogProduct,amount:expectedAmount,minorUnitAmount:expectedMinor,currency:expectedCurrency};
       if(Number.isFinite(Number(record.tokens))&&Number(record.tokens)>0)product.tokens=Number(record.tokens);
     }catch(_){
@@ -160,4 +164,4 @@ async function onRequest(context){
     throw error;
   }
 }
-module.exports={onRequest};
+module.exports={onRequest,fulfill};

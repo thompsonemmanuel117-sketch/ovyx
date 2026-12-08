@@ -270,20 +270,28 @@ try {
       });
       window.dispatchEvent(new CustomEvent('firebase-auth-state-ready',{detail:{user:window.firebase?.auth?.()?.currentUser||null}}));
     });
-    await page.evaluate(() => window.OVYXSettings.show('boosters'));
-    const boosterPanel = page.locator('#view-settings [data-settings-panel="boosters"]');
-    await boosterPanel.waitFor({ state: 'visible' });
-    assert.equal(await boosterPanel.locator('.ovyx-v65-template-grid').count(), 0,
-      '[' + target.name + '] large Starter, Builder and Studio purchase cards must be removed from Settings.');
-    const compactBuyBar = boosterPanel.locator('[data-ovyx-v86-booster-buybar]');
+    await page.evaluate(() => window.Router.go('token-boosters'));
+    const boosterPage = page.locator('#view-token-boosters');
+    await boosterPage.waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#view-settings [data-settings-panel="boosters"]').count(), 0,
+      '[' + target.name + '] Token Boosters must no longer exist inside Settings.');
+    assert.equal(await page.locator('#view-settings [data-settings-nav="boosters"]').count(), 0,
+      '[' + target.name + '] Token Boosters must no longer appear in Settings navigation.');
+    const compactBuyBar = boosterPage.locator('[data-ovyx-v86-booster-buybar]');
     await compactBuyBar.waitFor({ state: 'visible' });
     assert.equal(await compactBuyBar.locator('button').innerText(), 'Buy Token Booster',
-      '[' + target.name + '] the compact Buy Token Booster action must remain.');
+      '[' + target.name + '] the dedicated Token Boosters page must retain its compact purchase action.');
     await compactBuyBar.locator('button').click();
     const boosterModal = page.locator('#ovyx-v65-booster-modal');
     await boosterModal.waitFor({ state: 'visible' });
     assert.equal(await boosterModal.locator('[data-pack]').count(), 3,
       '[' + target.name + '] Starter, Builder and Studio options must remain available in the secure checkout modal.');
+    await boosterModal.locator('[data-currency]').selectOption('NGN');
+    assert.equal(await boosterModal.locator('[data-provider]').inputValue(), 'paystack',
+      '[' + target.name + '] Nigerian checkout must route to Paystack.');
+    await boosterModal.locator('[data-currency]').selectOption('USD');
+    assert.equal(await boosterModal.locator('[data-provider]').inputValue(), 'stripe',
+      '[' + target.name + '] international checkout must route to Stripe.');
     await boosterModal.locator('[data-close]').click();
     await boosterModal.waitFor({ state: 'hidden' });
     const boosterBalance = page.locator('#ovyx-v65-booster-balance');

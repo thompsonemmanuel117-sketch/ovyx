@@ -565,12 +565,12 @@ try {
     assert.match(await page.locator('#ovyx-usage-server-detail').innerText(), /Remaining: 65 tokens/i);
 
     console.log('[' + target.name + '] Settings stage: Token Booster');
-    await page.evaluate(() => window.OVYXSettings.show('boosters'));
-    const boosters = page.locator('[data-settings-panel="boosters"]');
-    await page.waitForFunction(() => !!document.querySelector('[data-settings-panel="boosters"] #ovyx-v65-booster-balance')
-      && !!document.querySelector('[data-settings-panel="boosters"] [data-ovyx-v86-booster-buybar]'));
+    await page.evaluate(() => window.Router.go('token-boosters'));
+    const boosters = page.locator('#view-token-boosters #ovyx-token-boosters-root');
+    await page.waitForFunction(() => !!document.querySelector('#view-token-boosters #ovyx-v65-booster-balance')
+      && !!document.querySelector('#view-token-boosters [data-ovyx-v86-booster-buybar]'));
     const boosterCopy = await boosters.innerText();
-    assert.match(boosterCopy, /Checkout requires sign-in and an available payment provider/i);
+    assert.match(boosterCopy, /Sign in to purchase.*payment provider is configured/i);
     assert.match(boosterCopy, /credited only after server verification/i);
     assert.equal(await boosters.locator('[data-boost-pack]').count(), 0,
       '[' + target.name + '] large Starter, Builder and Studio cards must not appear in Settings.');
@@ -630,10 +630,10 @@ try {
     assert.match(await boosterModal.innerText(), /credited only after the payment provider confirms and the OVYX server verifies/i);
     await boosterModal.locator('[data-pack="builder"]').click();
     await boosterModal.locator('[data-currency]').selectOption('USD');
-    await page.waitForFunction(() => document.querySelector('#ovyx-v65-booster-modal [data-provider]')?.value === 'paystack');
-    assert.equal(await boosterModal.locator('[data-provider]').inputValue(), 'paystack');
-    await page.waitForFunction(() => document.querySelector('#ovyx-v65-booster-modal [data-provider-note]')?.textContent?.includes('International USD checkout attempts the configured Paystack provider'));
-    assert.match(await boosterModal.locator('[data-provider-note]').innerText(), /Availability is checked when you continue; errors stop the purchase/i);
+    await page.waitForFunction(() => document.querySelector('#ovyx-v65-booster-modal [data-provider]')?.value === 'stripe');
+    assert.equal(await boosterModal.locator('[data-provider]').inputValue(), 'stripe');
+    await page.waitForFunction(() => document.querySelector('#ovyx-v65-booster-modal [data-provider-note]')?.textContent?.includes('International USD checkout uses Stripe'));
+    assert.match(await boosterModal.locator('[data-provider-note]').innerText(), /merchant account is enabled/i);
 
     await page.evaluate(() => {
       const fakeUser = { uid: 'settings-booster-e2e', email: 'settings-booster@example.test', emailVerified: true, getIdToken: async () => 'test-only-browser-token' };
@@ -648,7 +648,7 @@ try {
     await boosterModal.locator('[data-pay]').click();
     await page.waitForFunction(() => document.querySelector('#ovyx-v65-booster-modal [data-status]')?.textContent?.includes('MOCKED_PROVIDER_UNAVAILABLE'));
     assert.deepEqual(paymentCreatePayload, {
-      productType: 'token_booster', productId: 'builder', currency: 'USD', provider: 'paystack',
+      productType: 'token_booster', productId: 'builder', currency: 'USD', provider: 'stripe',
     }, '[' + target.name + '] checkout must send the selected pack and server-controlled provider choice.');
     assert.equal(await boosterModal.locator('[data-pay]').isEnabled(), true,
       '[' + target.name + '] failed checkout initialization must re-enable the button for retry.');
@@ -657,14 +657,33 @@ try {
     await boosterModal.locator('[data-close]').click();
 
     console.log('[' + target.name + '] Settings stage: Billing and Security');
+    // The booster flow is a standalone project-navigation route. Return to Settings
+    // before opening its Billing panel; calling Settings.show alone cannot reveal a
+    // panel whose parent view is still hidden behind the Token Boosters route.
+    await page.evaluate(() => window.Router.go('settings'));
+    await page.locator('#view-settings').waitFor({ state: 'visible' });
     await page.evaluate(() => window.OVYXSettings.show('plan'));
     const planPanel = page.locator('[data-settings-panel="plan"]');
     // The Billing layer replaces the initial Plan shell asynchronously; test its final visible control.
-    const upgradeToPro = await planPanel.locator('#ovyx-upgrade-btn').elementHandle();
-    assert.ok(upgradeToPro, '[' + target.name + '] the final Billing action must render.');
+    // The server-backed Billing renderer may mount its View Plans action after
+    // the Settings shell's existing Open Plans action. Support both real controls
+    // while requiring one visible, connected route into the Plans view.
+    const serverPlansAction = planPanel.locator('#ovyx-upgrade-btn:visible').last();
+    const shellPlansAction = planPanel.getByRole('button', { name: 'Open Plans' });
+    await page.waitForFunction(() => {
+      const panel = document.querySelector('[data-settings-panel="plan"]');
+      if (!panel || !panel.classList.contains('active')) return false;
+      const server = panel.querySelector('#ovyx-upgrade-btn');
+      const shell = Array.from(panel.querySelectorAll('button')).find(button => button.textContent.trim() === 'Open Plans');
+      return [server, shell].some(button => button && button.getClientRects().length && getComputedStyle(button).visibility !== 'hidden');
+    }, null, { timeout: 20000 });
+    const upgradeToPro = await serverPlansAction.count() ? serverPlansAction : shellPlansAction;
+    await upgradeToPro.waitFor({ state: 'visible' });
+    assert.equal(await upgradeToPro.evaluate(element => element.isConnected), true,
+      '[' + target.name + '] the visible Billing/Plans action must remain connected.');
     await page.evaluate(() => window.TokenQuotaRegistry?.renderMeter?.());
     assert.equal(await upgradeToPro.evaluate(element => element.isConnected), true,
-      '[' + target.name + '] a quota refresh must not detach the visible Upgrade to Pro control.');
+      '[' + target.name + '] a quota refresh must not detach the visible Plans action.');
     await upgradeToPro.click();
     await page.waitForFunction(() => window.KernelState?.activeView === 'pricing', null, { timeout: 15000 });
     await page.locator('#view-pricing').waitFor({ state: 'visible' });

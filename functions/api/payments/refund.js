@@ -22,6 +22,10 @@ const {
   getServerPrice
 } = require('../_lib/payments/pricing.js');
 
+const { ngnProduct, internationalProduct } = require('../_lib/payments/catalog.js');
+const { createRefund: createPaystackRefund } = require('../_lib/payments/paystack.js');
+const { createRefund: createStripeRefund } = require('../_lib/payments/stripe.js');
+
 const {
   confirmRefund
 } = require('../_lib/payments/lifecycle.js');
@@ -381,20 +385,10 @@ async function handlePost(
     );
   }
 
-  if (
-    payment.provider !==
-    'opay'
-  ) {
-    await releaseIdempotencyKey(
-      env,
-      `refund:${idempotencyKey}`
-    );
-
-    return errorResponse(
-      409,
-      'PAYMENT_PROVIDER_MISMATCH',
-      'The payment does not belong to OPay.'
-    );
+  const paymentProvider=cleanString(payment.provider,32).toLowerCase();
+  if (!['opay','paystack','stripe'].includes(paymentProvider)) {
+    await releaseIdempotencyKey(env,`refund:${idempotencyKey}`);
+    return errorResponse(409,'PAYMENT_PROVIDER_MISMATCH','The payment provider is not supported for refunds.');
   }
 
   if (
@@ -456,25 +450,19 @@ async function handlePost(
   }
 
   let authoritativePrice;
-
   try {
-    authoritativePrice =
-      await getServerPrice(
-        env,
-        payment.plan,
-        payment.currency
-      );
+    if(payment.productType==='subscription'){
+      authoritativePrice=await getServerPrice(env,payment.plan,payment.currency);
+    }else if(payment.productType==='token_booster'){
+      authoritativePrice=String(payment.currency||'').toUpperCase()==='NGN'
+        ?ngnProduct('token_booster',payment.productId)
+        :internationalProduct('token_booster',payment.productId);
+    }else{
+      throw new Error('Unsupported refundable OVYX product.');
+    }
   } catch {
-    await releaseIdempotencyKey(
-      env,
-      `refund:${idempotencyKey}`
-    );
-
-    return errorResponse(
-      503,
-      'PRICING_CONFIGURATION_UNAVAILABLE',
-      'The authoritative payment pricing could not be loaded.'
-    );
+    await releaseIdempotencyKey(env,`refund:${idempotencyKey}`);
+    return errorResponse(503,'PRICING_CONFIGURATION_UNAVAILABLE','The authoritative payment product and currency could not be validated.');
   }
 
   const originalAmount =
@@ -564,95 +552,37 @@ async function handlePost(
    * If it does not exist, the operation fails closed.
    */
   let refundOperation;
-
-  try {
-    const opay =
-      require('../_lib/payments/opay.js');
-
-    refundOperation =
-      opay.refundOrder ||
-      opay.createRefund ||
-      opay.requestRefund ||
-      null;
-  } catch {
-    refundOperation =
-      null;
+  if(paymentProvider==='paystack'){
+    refundOperation=(runtimeEnv,payload)=>createPaystackRefund(runtimeEnv,{
+      transaction:payment.providerTransactionId||payment.providerOrderNo||reference,
+      amount:payload.amount,currency:payload.currency,reason:payload.reason,
+      reference:(`ovyxrefund-${String(idempotencyKey).replace(/[^A-Za-z0-9_-]/g,'').slice(0,48)}`).slice(0,64)
+    });
+  }else if(paymentProvider==='stripe'){
+    refundOperation=(runtimeEnv,payload)=>createStripeRefund(runtimeEnv,{
+      paymentIntent:payment.providerTransactionId,
+      amount:payload.amount,currency:payload.currency,reason:payload.reason,
+      reference, idempotencyKey:`ovyx-refund-${String(idempotencyKey).slice(0,180)}`
+    });
+  }else{
+    try{
+      const opay=require('../_lib/payments/opay.js');
+      refundOperation=opay.refundOrder||opay.createRefund||opay.requestRefund||null;
+    }catch{refundOperation=null;}
   }
 
-  if (
-    typeof refundOperation !==
-    'function'
-  ) {
-    await releaseIdempotencyKey(
-      env,
-      `refund:${idempotencyKey}`
-    );
-
-    await audit(
-      env,
-      {
-        user:
-          identity.user.uid,
-
-        action:
-          'refundRejectedProviderCapabilityUnavailable',
-
-        resource:
-          `payment_orders/${reference}`,
-
-        timestamp:
-          new Date().toISOString(),
-
-        requestId:
-          id,
-
-        ipAddress:
-          request.headers.get(
-            'CF-Connecting-IP'
-          ) || '',
-
-        result:
-          'failure',
-
-        providerEventId:
-          payment.providerOrderNo ||
-          reference
-      }
-    );
-
-    return errorResponse(
-      501,
-      'OPAY_REFUND_API_NOT_CONFIGURED',
-      'The OPay refund operation is not configured. No refund was issued.'
-    );
+  if(typeof refundOperation!=='function'){
+    await releaseIdempotencyKey(env,`refund:${idempotencyKey}`);
+    await audit(env,{user:identity.user.uid,action:'refundRejectedProviderCapabilityUnavailable',resource:`payment_orders/${reference}`,timestamp:new Date().toISOString(),requestId:id,ipAddress:request.headers.get('CF-Connecting-IP')||'',result:'failure',providerEventId:payment.providerOrderNo||reference});
+    return errorResponse(501,'PAYMENT_REFUND_API_NOT_CONFIGURED','The selected payment provider does not have a configured refund operation. No refund was issued.');
   }
 
   let providerResult;
-
   try {
-    providerResult =
-      await refundOperation(
-        env,
-        {
-          outOrderNo:
-            reference,
-
-          orderNo:
-            payment.providerOrderNo ||
-            undefined,
-
-          amount:
-            refundAmount,
-
-          currency:
-            payment.currency,
-
-          reason,
-
-          requestId:
-            id
-        }
-      );
+    providerResult=await refundOperation(env,{
+      outOrderNo:reference,orderNo:payment.providerOrderNo||undefined,
+      amount:refundAmount,currency:payment.currency,reason,requestId:id
+    });
   } catch {
     await releaseIdempotencyKey(
       env,
@@ -693,8 +623,8 @@ async function handlePost(
 
     return errorResponse(
       502,
-      'OPAY_REFUND_FAILED',
-      'OPay did not confirm the refund request.'
+      'PAYMENT_REFUND_FAILED',
+      'The payment provider did not accept the refund request.'
     );
   }
 
@@ -707,6 +637,8 @@ async function handlePost(
 
   const providerReference =
     cleanString(
+      providerResult?.refundReference ||
+      providerResult?.id ||
       providerResult?.refundId ||
       providerResult?.data?.refundId ||
       providerResult?.refundOrderNo ||
@@ -768,8 +700,8 @@ async function handlePost(
 
     return errorResponse(
       502,
-      'OPAY_REFUND_NOT_CONFIRMED',
-      'OPay did not confirm the refund.'
+      'PAYMENT_REFUND_NOT_CONFIRMED',
+      'The payment provider did not confirm the refund request.'
     );
   }
 
@@ -841,7 +773,7 @@ async function handlePost(
       payment.currency,
 
     provider:
-      'opay',
+      paymentProvider,
 
     providerReference:
       providerReference ||

@@ -4,8 +4,8 @@ const { verifyFirebaseIdToken } = require('../_lib/auth.js');
 const { errorResponse, jsonResponse } = require('../_lib/http.js');
 const { getServerPrice } = require('../_lib/payments/pricing.js');
 const { ngnProduct, internationalProduct } = require('../_lib/payments/catalog.js');
-const { createCashierPayment } = require('../_lib/payments/opay-cashier.js');
 const { initializePayment: initializePaystackPayment } = require('../_lib/payments/paystack.js');
+const { createCheckoutSession: createStripeCheckoutSession } = require('../_lib/payments/stripe.js');
 const { claimIdempotencyKey, completeIdempotencyKey, releaseIdempotencyKey } = require('../_lib/payments/idempotency.js');
 const { firestoreSet } = require('../_lib/firestore.js');
 const { writeAuditLog } = require('../_lib/logger.js');
@@ -52,12 +52,15 @@ async function handlePost(request,env){
   const kind=clean(body.productType||'subscription',32).toLowerCase();
   const productId=clean(body.productId||body.plan||body.tier,64).toLowerCase();
   const requestedProvider=clean(body.provider||body.paymentMethod||'',32).toLowerCase();
-  const currency=clean(body.currency||((requestedProvider==='paystack'||requestedProvider==='international')?'USD':'NGN'),8).toUpperCase();
-  const provider=requestedProvider==='international'?'paystack':requestedProvider||((currency==='USD')?'paystack':'opay');
+  const currency=clean(body.currency||((requestedProvider==='stripe'||requestedProvider==='international')?'USD':'NGN'),8).toUpperCase();
+  const provider=requestedProvider==='international'?'stripe':requestedProvider||((currency==='USD')?'stripe':'paystack');
 
-  if(!['opay','paystack'].includes(provider))return errorResponse(400,'INVALID_PAYMENT_PROVIDER','Choose OPay for Nigeria or Paystack for International checkout.');
-  if(provider==='opay'&&currency!=='NGN')return errorResponse(400,'OPAY_CURRENCY_REQUIRED','OPay checkout requires NGN.');
-  if(provider==='paystack'&&currency!=='USD')return errorResponse(400,'PAYSTACK_CURRENCY_REQUIRED','International Paystack checkout requires USD.');
+  if(!['paystack','stripe'].includes(provider)){
+    const retired=provider==='opay';
+    return errorResponse(400,retired?'PAYMENT_PROVIDER_RETIRED':'INVALID_PAYMENT_PROVIDER',retired?'OPay is no longer available for new OVYX payments. Choose Paystack for NGN or Stripe for USD.':'Choose Paystack for Nigerian NGN checkout or Stripe for international USD checkout.');
+  }
+  if(provider==='paystack'&&currency!=='NGN')return errorResponse(400,'PAYSTACK_CURRENCY_REQUIRED','Paystack checkout is configured for Nigerian NGN payments.');
+  if(provider==='stripe'&&currency!=='USD')return errorResponse(400,'STRIPE_CURRENCY_REQUIRED','Stripe checkout is configured for international USD payments.');
 
   const customerPhone=phone(body.phone);
   if(customerPhone===null)return errorResponse(400,'INVALID_PHONE','The supplied phone number is invalid.');
@@ -68,7 +71,7 @@ async function handlePost(request,env){
       const price=await getServerPrice(env,productId,currency);
       product={...price,kind:'subscription',id:productId,tier:productId,name:`OVYX ${productId.toUpperCase()} Plan`};
     }else{
-      product=provider==='opay'?ngnProduct(kind,productId):internationalProduct(kind,productId);
+      product=provider==='paystack'?ngnProduct(kind,productId):internationalProduct(kind,productId);
     }
   }catch(e){
     return errorResponse(e.status||400,e.code||'INVALID_PAYMENT_PRODUCT',e.message||'Invalid payment product.');
@@ -99,14 +102,14 @@ async function handlePost(request,env){
     amount:Number(product.amount),
     minorUnitAmount:Number(product.minorUnitAmount),
     provider,
-    paymentMethod:provider==='opay'?'opay':'international',
+    paymentMethod:provider,
     status:'pending',
     fulfillmentStatus:'unfulfilled',
     orderNo:reference,
     idempotencyKey:key,
     requestId:id,
     customerName,
-    phone:provider==='opay'?(customerPhone||null):null,
+    phone:provider==='paystack'?(customerPhone||null):null,
     createdAt:now.toISOString(),
     expiresAt:expiresAt.toISOString(),
     providerOrderNo:null,
@@ -117,30 +120,28 @@ async function handlePost(request,env){
     await firestoreSet(env,['payment_orders',reference],record);
     const origin=new URL(request.url).origin;
     let checkout;
-    if(provider==='opay'){
-      checkout=await createCashierPayment(env,{
-        reference,amount:product.amount,
-        returnUrl:`${origin}/?payment=complete&reference=${encodeURIComponent(reference)}`,
-        callbackUrl:`${origin}/api/payments/opay-webhook`,
-        cancelUrl:`${origin}/?payment=cancelled&reference=${encodeURIComponent(reference)}`,
-        email:activeEmail,uid:identity.user.uid,customerName,phone:customerPhone,
-        productName:product.name,
-        description:product.kind==='subscription'?`OVYX ${product.tier.toUpperCase()} subscription`:`${product.name} · ${Number(product.tokens).toLocaleString()} AI tokens`
-      });
-    }else{
+    const description=product.kind==='subscription'?`OVYX ${product.tier.toUpperCase()} subscription`:`${product.name} · ${Number(product.tokens).toLocaleString()} AI tokens`;
+    if(provider==='paystack'){
       checkout=await initializePaystackPayment(env,{
-        reference,amount:product.amount,currency:'USD',email:activeEmail,uid:identity.user.uid,customerName,
-        productName:product.name,
-        description:product.kind==='subscription'?`OVYX ${product.tier.toUpperCase()} subscription`:`${product.name} · ${Number(product.tokens).toLocaleString()} AI tokens`,
+        reference,amount:product.amount,currency:'NGN',email:activeEmail,uid:identity.user.uid,customerName,
+        productName:product.name,description,
         callbackUrl:`${origin}/?payment=complete&reference=${encodeURIComponent(reference)}`,
         returnUrl:`${origin}/?payment=complete&reference=${encodeURIComponent(reference)}`
       });
+    }else{
+      checkout=await createStripeCheckoutSession(env,{
+        reference,amount:product.amount,currency:'USD',email:activeEmail,uid:identity.user.uid,
+        productName:product.name,description,productType:product.kind,productId:product.id,tokens:product.tokens,
+        successUrl:`${origin}/?payment=complete&reference=${encodeURIComponent(reference)}`,
+        cancelUrl:`${origin}/?payment=cancelled&reference=${encodeURIComponent(reference)}`,
+        idempotencyKey:`ovyx-${reference}`
+      });
     }
 
-    const updated={...record,providerOrderNo:checkout.orderNo||checkout.reference||null,providerTransactionId:null,cashierUrl:checkout.cashierUrl||null,authorizationUrl:checkout.authorizationUrl||null,status:'pending',updatedAt:new Date().toISOString()};
+    const updated={...record,providerOrderNo:checkout.id||checkout.orderNo||checkout.reference||null,providerTransactionId:null,checkoutUrl:checkout.url||checkout.authorizationUrl||null,cashierUrl:null,authorizationUrl:checkout.authorizationUrl||null,status:'pending',updatedAt:new Date().toISOString()};
     await firestoreSet(env,['payment_orders',reference],updated);
 
-    const checkoutUrl=checkout.cashierUrl||checkout.authorizationUrl||'';
+    const checkoutUrl=checkout.url||checkout.authorizationUrl||'';
     const responseBody={
       ok:true,
       provider,
@@ -148,7 +149,7 @@ async function handlePost(request,env){
       reference,
       orderNo:reference,
       providerOrderNo:updated.providerOrderNo,
-      cashierUrl:checkout.cashierUrl||null,
+      cashierUrl:null,
       authorizationUrl:checkout.authorizationUrl||null,
       checkoutUrl,
       productType:product.kind,
