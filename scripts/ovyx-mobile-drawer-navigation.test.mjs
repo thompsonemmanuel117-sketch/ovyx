@@ -5,9 +5,11 @@ import vm from 'node:vm';
 const asset = await readFile(new URL('../assets/ovyx-mobile-drawer-navigation.js', import.meta.url), 'utf8');
 const middleware = await readFile(new URL('../functions/_middleware.js', import.meta.url), 'utf8');
 const source = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+const headers = await readFile(new URL('../_headers', import.meta.url), 'utf8');
 
 assert.doesNotThrow(() => new vm.Script(asset), 'Mobile drawer navigation runtime must parse.');
-assert.match(middleware, /ovyx-mobile-drawer-navigation\.js\?v=20261208-1/, 'Pages must load the mobile tap-navigation authority.');
+assert.match(middleware, /ovyx-mobile-drawer-navigation\.js\?v=20261208-2/, 'Pages must load the current mobile tap-navigation authority.');
+assert.match(headers, /\/assets\/ovyx-mobile-drawer-navigation\.js[\s\S]*?Cache-Control: no-store/, 'The mobile route authority must not be served stale.');
 for (const route of ['home', 'webstudio', 'appstudio', 'templates', 'projects', 'token-boosters', 'personal-connections']) {
   const routeEntry = route.includes('-') ? "'" + route + "': '" + route + "'" : route + ": '" + route + "'";
   assert.ok(asset.includes(routeEntry), 'The mobile drawer must route ' + route + ' through Router.go.');
