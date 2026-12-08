@@ -35,6 +35,8 @@ assert.match(index, /data-nav="token-boosters"/,
   'Desktop project navigation must expose Token Boosters.');
 assert.match(index, /Paystack · Nigerian NGN/, 'Nigerian subscription checkout must identify Paystack.');
 assert.match(index, /Stripe · Card/, 'International subscription checkout must identify Stripe.');
+assert.match(index, /provider:paymentMethod==='opay'\?'paystack':'stripe'/, 'Subscription checkout must submit the correct provider to the server.');
+assert.match(index, /provider=currency==='NGN'\?'paystack':'stripe'/, 'The hosted checkout route must map NGN to Paystack and USD to Stripe.');
 assert.match(index, /data-mobile-nav="token-boosters"/,
   'Mobile project navigation must expose Token Boosters.');
 assert.doesNotMatch(index, /data-settings-nav="boosters"|data-settings-panel="boosters"/,
