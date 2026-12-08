@@ -43,6 +43,8 @@ assert.match(catalogue, /#view-personal-connections/, 'The catalogue must mount 
 assert.match(catalogue, /data-fallback-url/, 'Brand marks must have a provider favicon fallback when the SVG host fails.');
 assert.match(catalogue, /setAttribute\('aria-label', 'Service catalogue'\)/);
 assert.match(center, /Your connections\. One secure home\./, 'The existing Personal Connections centre must remain intact.');
+assert.match(center, /cdn\.simpleicons\.org\//, 'Saved connection cards must render real provider SVG marks.');
+assert.match(center, /data-fallback-url/, 'Saved connection brand marks must fall back to provider favicons.');
 assert.match(center, /function grant\(/, 'Existing project permission management must remain intact.');
 assert.match(center, /async function test\(/, 'Existing connection verification must remain intact.');
 assert.match(center, /function containsConnectionsPage\(node\)/, 'Late dedicated page insertion must be detected from the inserted subtree.');
