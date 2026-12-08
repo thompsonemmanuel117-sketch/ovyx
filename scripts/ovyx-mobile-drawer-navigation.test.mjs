@@ -48,7 +48,7 @@ listener({
 assert.equal(route, 'projects', 'A mobile Projects tap must navigate through the canonical Router.');
 assert.equal(prevented, true, 'The delegated route action must own the tap.');
 assert.equal(stopped, true, 'The old inline handler must not duplicate navigation.');
-assert.equal(closed, 1, 'The mobile drawer must close after routing to the selected page.');
+assert.equal(closed, 0, 'The canonical Router owns normal route drawer closure.');
 
 route = '';
 const desktopWindow = { ...windowMock, innerWidth: 1280 };
