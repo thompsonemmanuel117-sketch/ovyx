@@ -4568,7 +4568,7 @@ function renderBilling(){
  <div class="ovyx-pref-group"><div class="ovyx-pref-label">SUBSCRIPTION</div><div class="ovyx-pref-row"><div class="ovyx-pref-copy"><b>${esc11(t.tier.charAt(0).toUpperCase()+t.tier.slice(1))}</b><small>Upgrade or manage the current OVYX subscription.</small></div><button class="ovyx-settings-btn primary" id="ovyx-upgrade-btn">Upgrade to Pro</button></div></div>
  <div class="ovyx-pref-group"><div class="ovyx-pref-label">BILLING HISTORY</div>${history.length?`<div class="ovyx-billing-history">${history.map(x=>`<div class="ovyx-billing-history-row"><div><b>${esc11(x.label||'OVYX purchase')}</b><small>${esc11(x.date||'Verified transaction')}</small></div><span class="ovyx-billing-amount">${esc11(x.amount||'—')}</span></div>`).join('')}</div>`:`<div class="ovyx-empty-state">No billing history yet. Verified transactions will appear here after a successful server-side checkout.</div>`}</div>`;
  p.querySelector('#ovyx-upgrade-btn')?.addEventListener('click',()=>Router.go('pricing'));
- p.querySelector('#ovyx-token-boost-btn')?.addEventListener('click',()=>{Router.go('pricing');setTimeout(()=>toast('Token Boosters are available from Plans.','info'),80)});
+ p.querySelector('#ovyx-token-boost-btn')?.addEventListener('click',()=>Router.go('token-boosters'));
 }
 function refreshBillingMeter(){
   const p=document.querySelector('[data-settings-panel="plan"]');if(!p)return;
@@ -9510,7 +9510,7 @@ function removeDuplicateBoosterBillingRow(){
     if(label&&/(need more\?|need more|add token booster|buy token booster)/i.test(label.textContent||''))group.remove();
   });
 }
-/* ---------- Dedicated Token Boosters settings panel ---------- */
+/* ---------- Dedicated Token Boosters project page ---------- */
 const PACKS={
  starter:{id:'starter',name:'Starter',tokens:100000,ngn:3500,usd:2.99},
  builder:{id:'builder',name:'Builder',tokens:500000,ngn:12000,usd:9.99},
