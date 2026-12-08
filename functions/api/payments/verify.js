@@ -5,6 +5,7 @@ const { errorResponse, jsonResponse } = require('../_lib/http.js');
 const { firestoreGet, firestoreSet } = require('../_lib/firestore.js');
 const { queryCashierPayment } = require('../_lib/payments/opay-cashier.js');
 const { verifyPayment } = require('../_lib/payments/paystack.js');
+const { retrieveCheckoutSession } = require('../_lib/payments/stripe.js');
 const { assertServerAmount, assertCurrency } = require('../_lib/payments/pricing.js');
 const { ngnProduct, internationalProduct } = require('../_lib/payments/catalog.js');
 
@@ -13,7 +14,7 @@ function requestId(request){return request.headers.get('CF-Ray')||request.header
 function amountForProvider(provider){
   const data=provider?.amount;
   if(data&&typeof data==='object')return data.total;
-  return data;
+  return provider?.amount_total??data;
 }
 function providerCurrency(provider){
   return text(provider?.currency||provider?.amount?.currency||'',8).toUpperCase();
@@ -53,6 +54,17 @@ async function onRequestGet(context){
       assertServerAmount(expectedAmount,Number(verifiedData.amount)/100);
       assertCurrency(expectedCurrency,text(verifiedData.currency).toUpperCase());
       if(text(verifiedData.reference)!==reference)throw Object.assign(new Error('Paystack reference mismatch.'),{status:409,code:'PAYSTACK_REFERENCE_MISMATCH'});
+    }else if(provider==='stripe'){
+      verifiedData=await retrieveCheckoutSession(context.env,payment.providerOrderNo);
+      status=text(verifiedData.payment_status).toLowerCase()||'unpaid';
+      assertServerAmount(expectedAmount,Number(verifiedData.amount_total)/100);
+      assertCurrency(expectedCurrency,text(verifiedData.currency).toUpperCase());
+      if(text(verifiedData.client_reference_id)!==reference||text(verifiedData.metadata?.ovyx_reference)!==reference){
+        throw Object.assign(new Error('Stripe Checkout Session reference mismatch.'),{status:409,code:'STRIPE_REFERENCE_MISMATCH'});
+      }
+      if(text(verifiedData.metadata?.ovyx_uid)!==String(identity.user.uid||'')){
+        throw Object.assign(new Error('Stripe Checkout Session account mismatch.'),{status:409,code:'STRIPE_ACCOUNT_MISMATCH'});
+      }
     }else{
       return errorResponse(409,'PAYMENT_PROVIDER_UNSUPPORTED','This payment provider is not supported.',id);
     }
@@ -60,7 +72,7 @@ async function onRequestGet(context){
     return errorResponse(error.status||502,error.code||'PAYMENT_VERIFY_FAILED',error.message||'Payment verification failed.',id);
   }
 
-  const normalized=status==='success'?'success':status==='failed'||status==='fail'||status==='canceled'||status==='cancel'?'failed':'pending';
+  const normalized=status==='success'||status==='paid'?'success':status==='failed'||status==='fail'||status==='canceled'||status==='cancel'||status==='expired'?'failed':'pending';
   const now=new Date().toISOString();
   await firestoreSet(context.env,['payment_orders',reference],{
     lastQueriedStatus:status,
@@ -74,7 +86,7 @@ async function onRequestGet(context){
   return jsonResponse({
     ok:true,
     provider,
-    paymentMethod:String(payment.paymentMethod|| (provider==='paystack'?'international':'opay')),
+    paymentMethod:String(payment.paymentMethod||provider),
     reference,
     status:normalized,
     providerStatus:status,
