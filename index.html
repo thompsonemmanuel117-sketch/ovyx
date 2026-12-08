@@ -9645,11 +9645,10 @@ async function beginSubscriptionCheckout(){
   const currency=String(cfg.currency||'NGN').toUpperCase();
   const provider=currency==='NGN'?'paystack':'stripe';
   if((currency==='NGN'&&provider!=='paystack')||(currency==='USD'&&provider!=='stripe'))throw new Error('Checkout is temporarily unavailable. Please try again later.');
-  const email=auth()?.email||'';if(!email)throw new Error('Sign in before starting a secure checkout.');
-  const phone=clean(modal.querySelector('[data-opay-phone]')?.value||modal.querySelector('#opay-phone')?.value||'');
-  const fullName=clean(modal.querySelector('[data-full-name]')?.value||modal.querySelector('#stripe-cardholder')?.value||auth()?.displayName||'OVYX Customer');
+  const user=auth()?.currentUser;if(!user?.email)throw new Error('Sign in before starting a secure checkout.');
+  const fullName=clean(modal.querySelector('[data-full-name]')?.value||user.displayName||'OVYX Customer');
   /* Payment details are collected only on the payment provider's hosted checkout. */
-  const t=await authToken();const idempotencyKey='ovyx-subscription-'+crypto.randomUUID();const r=await fetch('/api/payments/create',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json',Authorization:'Bearer '+t,'Idempotency-Key':idempotencyKey},credentials:'same-origin',body:JSON.stringify({productType:'subscription',productId:tier,plan:tier,currency,provider,userFullName:fullName})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d?.error||d?.message||'Payment initialization failed.');
+  const t=await user.getIdToken(true);const idempotencyKey='ovyx-subscription-'+crypto.randomUUID();const r=await fetch('/api/payments/create',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json',Authorization:'Bearer '+t,'Idempotency-Key':idempotencyKey},credentials:'same-origin',body:JSON.stringify({productType:'subscription',productId:tier,plan:tier,currency,provider,userFullName:fullName})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d?.error||d?.message||'Payment initialization failed.');
   const url=d.checkoutUrl||d.authorizationUrl;if(!url)throw new Error('Secure checkout could not be opened. Please try again.');window.location.assign(url);
 }
 function patchPaymentModal(){
