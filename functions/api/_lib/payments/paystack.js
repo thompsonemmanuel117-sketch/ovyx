@@ -41,7 +41,7 @@ async function hmacSha512(raw,secret){
   return Array.from(new Uint8Array(signature),b=>b.toString(16).padStart(2,'0')).join('');
 }
 async function initializePayment(env,{reference,amount,currency,email,uid,customerName,productName,description,callbackUrl,returnUrl}){
-  if(String(currency).toUpperCase()!=='USD')throw Object.assign(new Error('International Paystack checkout currently requires USD.'),{status:400,code:'PAYSTACK_CURRENCY_REQUIRED'});
+  if(String(currency).toUpperCase()!=='NGN')throw Object.assign(new Error('Paystack checkout is configured for Nigerian NGN payments.'),{status:400,code:'PAYSTACK_CURRENCY_REQUIRED'});
   const total=Math.round(Number(amount)*100);
   if(!Number.isSafeInteger(total)||total<=0)throw Object.assign(new Error('Invalid Paystack amount.'),{status:400,code:'INVALID_AMOUNT'});
   const metadata=JSON.stringify({
@@ -50,9 +50,8 @@ async function initializePayment(env,{reference,amount,currency,email,uid,custom
   const result=await request(env,'/transaction/initialize',{
     email:String(email).toLowerCase(),
     amount:String(total),
-    currency:'USD',
+    currency:'NGN',
     reference:String(reference),
-    channels:['card'],
     callback_url:String(returnUrl||callbackUrl||''),
     metadata
   });
@@ -64,7 +63,7 @@ async function initializePayment(env,{reference,amount,currency,email,uid,custom
     accessCode:String(data.access_code||''),
     amount:Number(amount),
     minorUnitAmount:total,
-    currency:'USD',
+    currency:'NGN',
     status:'pending'
   };
 }
