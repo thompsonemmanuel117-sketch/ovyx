@@ -2,7 +2,7 @@
 
 const BASE_URL='https://api.stripe.com/v1';
 
-function text(value){return String(value??'').trim();}
+function text(value,max=1000){return String(value??'').trim().slice(0,max);}
 function required(value,name){
   const result=text(value);
   if(!result||/^(?:pending|todo|tbd|fake|dummy|placeholder|changeme|change_me|replace_me|your[_ -].*|<.*>)$/i.test(result)){
