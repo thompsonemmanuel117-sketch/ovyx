@@ -45,6 +45,8 @@ try {
       '[' + target.name + '] Mobile drawer must contain exactly one Personal Connections item.');
     const desktopNav = page.locator('#app-sidebar [data-nav="personal-connections"]');
     assert.match(await desktopNav.innerText(), /Personal Connections/);
+    assert.equal(await desktopNav.evaluate(el => el.classList.contains('text-white')), true,
+      '[' + target.name + '] The active project page must be highlighted in the desktop sidebar.');
     const mobileNav = page.locator('#mobile-drawer [data-mobile-nav="personal-connections"]');
     assert.match(await mobileNav.innerText(), /Personal Connections/);
 
