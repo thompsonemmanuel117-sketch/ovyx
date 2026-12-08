@@ -9508,7 +9508,7 @@ function renderBoosterSettings(){
   const panel=document.getElementById('ovyx-token-boosters-root');if(!panel)return;
   if(panel.dataset.v65Rendered==='1'){if(window.KernelState?.activeView==='token-boosters')syncBoosterBalance();return;}
   panel.dataset.v65Rendered='1';
-  panel.innerHTML=`<div class="ovyx-panel-head"><div class="ovyx-panel-kicker">OVYX / TOKEN BOOSTERS</div><h2>Token Boosters</h2><p>Manage your extra AI balance and add capacity when you need it. Credits are added only after verified payment.</p></div>
+  panel.innerHTML=`<div class="ovyx-panel-head"><div class="ovyx-panel-kicker">OVYX / TOKEN BOOSTERS</div><h2>Token Boosters</h2><p>Sign in to purchase. Checkout is available when a payment provider is configured; tokens are credited only after server verification.</p></div>
   <div class="ovyx-pref-group"><div class="ovyx-pref-label">YOUR EXTRA BALANCE</div><div class="ovyx-pref-row"><div class="ovyx-pref-copy"><b id="ovyx-v65-booster-balance">Checking…</b><small>Extra AI tokens are added only after the payment provider confirms the transaction.</small></div><button class="ovyx-settings-btn" type="button" id="ovyx-v65-booster-refresh">Refresh balance</button></div></div>
 `;
   panel.querySelectorAll('[data-boost-pack]').forEach(b=>b.addEventListener('click',()=>window.OVYXTokenBooster?.open?.(b.dataset.boostPack||'starter')));
