@@ -9929,15 +9929,16 @@ window.addEventListener('click',e=>{if(e.target.closest?.('#checkout-elements-mo
       var pg=window.OVYXPaymentGateway;if(!pg||typeof pg.normalize!=='function')return;
       var original=pg.normalize.bind(pg);if(pg.__v654ProviderPatch)return;
       pg.normalize=function(input){
-        var x=typeof input==='object'&&input?input:{};var provider=text(x.provider||((String(x.paymentMethod||'').toLowerCase()==='opay')?'opay':'paystack')).toLowerCase();
-        if(provider==='opay' || provider==='paystack'){
-          var currency=String(x.currency||window.OvyxCurrencyEngine?.currency||'NGN').toUpperCase();var amount=Number(x.amount);
+        var x=typeof input==='object'&&input?input:{};var currency=String(x.currency||window.OvyxCurrencyEngine?.currency||'NGN').toUpperCase();var provider=text(x.provider||(currency==='NGN'?'paystack':'stripe')).toLowerCase();
+        if(provider==='paystack'||provider==='stripe'){
+          var amount=Number(x.amount);
           if(!Number.isFinite(amount)||amount<=0)throw new Error('A valid positive payment amount is required.');
-          return Object.assign({},x,{provider,currency,amount,providerLabel:provider==='opay'?'OPay':'Paystack'});
+          if((currency==='NGN'&&provider!=='paystack')||(currency==='USD'&&provider!=='stripe'))throw new Error('The payment provider does not match the selected currency.');
+          return Object.assign({},x,{provider,currency,amount,providerLabel:provider==='stripe'?'Stripe':'Paystack'});
         }
         return original(input);
       };
-      pg.providers=Object.assign({},pg.providers||{}, {opay:{name:'OPay',currency:['NGN']},paystack:Object.assign({},pg.providers?.paystack||{name:'Paystack'}, {currency:['USD','NGN']})});
+      pg.providers=Object.assign({},pg.providers||{}, {paystack:{name:'Paystack',currency:['NGN']},stripe:{name:'Stripe',currency:['USD']}});
       pg.__v654ProviderPatch=true;
     });
   }
