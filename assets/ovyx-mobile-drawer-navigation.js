@@ -28,6 +28,7 @@
       event.preventDefault();
       event.stopImmediatePropagation();
       window.Router.go(route);
+      closeDrawer();
       return;
     }
 
