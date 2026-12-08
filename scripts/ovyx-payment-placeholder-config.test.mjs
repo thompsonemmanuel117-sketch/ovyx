@@ -22,6 +22,7 @@ function loadCommonJs(path, fetchImpl) {
     Error,
     Promise,
     encodeURIComponent,
+    URLSearchParams,
   }, { filename: path });
   return module.exports;
 }
@@ -55,17 +56,44 @@ assert.equal(opayCalls, 1, 'Legacy OPay aliases must remain usable.');
 assert.equal(opayRequest.options.headers.MerchantId, 'merchant-fixture');
 
 let paystackCalls = 0;
-const paystack = loadCommonJs('../functions/api/_lib/payments/paystack.js', async () => {
+let paystackRequest = null;
+const paystack = loadCommonJs('../functions/api/_lib/payments/paystack.js', async (url, options) => {
   paystackCalls += 1;
+  paystackRequest = { url, options };
   return { ok: true, status: 200, json: async () => ({ status: true, data: { authorization_url: 'https://checkout.example.invalid/paystack', reference: 'ref-3' } }) };
 });
 await assert.rejects(
-  () => paystack.initializePayment({ PAYSTACK_SECRET_KEY: 'CHANGE_ME' }, { reference: 'ref-3', amount: 2.99, currency: 'USD', email: 'customer@example.invalid', uid: 'uid-3' }),
+  () => paystack.initializePayment({ PAYSTACK_SECRET_KEY: 'CHANGE_ME' }, { reference: 'ref-3', amount: 3500, currency: 'NGN', email: 'customer@example.invalid', uid: 'uid-3' }),
   error => error.code === 'PAYSTACK_NOT_CONFIGURED',
   'Paystack placeholder credentials must fail before any provider request.',
 );
 assert.equal(paystackCalls, 0);
-await paystack.initializePayment({ PAYSTACK_SECRET_KEY: 'sk_test_valid-fixture' }, { reference: 'ref-4', amount: 2.99, currency: 'USD', email: 'customer@example.invalid', uid: 'uid-4' });
+const paystackCheckout = await paystack.initializePayment({ PAYSTACK_SECRET_KEY: 'sk_test_valid-fixture' }, { reference: 'ref-4', amount: 3500, currency: 'NGN', email: 'customer@example.invalid', uid: 'uid-4' });
 assert.equal(paystackCalls, 1, 'A syntactically valid test-mode key must not be mistaken for a placeholder.');
+assert.equal(paystackCheckout.currency, 'NGN');
+assert.equal(JSON.parse(paystackRequest.options.body).currency, 'NGN', 'Nigerian Paystack checkout must be initialized in NGN.');
+assert.equal('channels' in JSON.parse(paystackRequest.options.body), false, 'Paystack must use the merchant-enabled local payment methods instead of forcing cards only.');
 
-console.log('OVYX payment configuration tests passed: placeholders fail closed, OPay aliases work, and valid test-mode Paystack keys remain accepted.');
+let stripeCalls = 0;
+let stripeRequest = null;
+const stripe = loadCommonJs('../functions/api/_lib/payments/stripe.js', async (url, options) => {
+  stripeCalls += 1;
+  stripeRequest = { url, options };
+  return { ok: true, status: 200, json: async () => ({ id: 'cs_test_ovyx', url: 'https://checkout.stripe.com/c/pay/cs_test_ovyx' }) };
+});
+await assert.rejects(
+  () => stripe.createCheckoutSession({ STRIPE_SECRET_KEY: 'PENDING', STRIPE_WEBHOOK_SECRET: 'whsec_fixture' }, { reference: 'ref-5', amount: 2.99, currency: 'USD', email: 'customer@example.invalid', uid: 'uid-5', productType: 'token_booster', productId: 'starter' }),
+  error => error.code === 'STRIPE_NOT_CONFIGURED',
+  'Stripe placeholder credentials must fail before any provider request.',
+);
+assert.equal(stripeCalls, 0);
+const stripeCheckout = await stripe.createCheckoutSession({ STRIPE_SECRET_KEY: 'sk_test_valid-fixture', STRIPE_WEBHOOK_SECRET: 'whsec_test_fixture' }, { reference: 'ref-6', amount: 2.99, currency: 'USD', email: 'customer@example.invalid', uid: 'uid-6', productName: 'Starter Booster', productType: 'token_booster', productId: 'starter', tokens: 100000, successUrl: 'https://ovyx.example.invalid/success', cancelUrl: 'https://ovyx.example.invalid/cancel' });
+assert.equal(stripeCalls, 1);
+assert.equal(stripeCheckout.id, 'cs_test_ovyx');
+assert.equal(stripeCheckout.currency, 'USD');
+const stripeParams = new URLSearchParams(stripeRequest.options.body);
+assert.equal(stripeParams.get('line_items[0][price_data][unit_amount]'), '299');
+assert.equal(stripeParams.get('metadata[ovyx_reference]'), 'ref-6');
+assert.equal(stripeParams.get('payment_intent_data[metadata][ovyx_uid]'), 'uid-6');
+
+console.log('OVYX payment configuration tests passed: placeholders fail closed, legacy OPay adapter remains available for old orders, Paystack initializes NGN and Stripe creates secure USD Checkout Sessions.');
