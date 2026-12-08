@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createHmac } from 'node:crypto';
-import { createRequire } from 'node:module';
-const require = createRequire(import.meta.url);
+import vm from 'node:vm';
+import { webcrypto } from 'node:crypto';
 
 const opay = fs.readFileSync(new URL('../functions/api/payments/opay-webhook.js', import.meta.url), 'utf8');
 const paystack = fs.readFileSync(new URL('../functions/api/payments/paystack-webhook.js', import.meta.url), 'utf8');
 const stripeWebhook = fs.readFileSync(new URL('../functions/api/payments/stripe-webhook.js', import.meta.url), 'utf8');
-const stripe = require('../functions/api/_lib/payments/stripe.js');
+const stripeSource = fs.readFileSync(new URL('../functions/api/_lib/payments/stripe.js', import.meta.url), 'utf8');
+const stripeModule = { exports: {} };
+vm.runInNewContext(stripeSource, { module: stripeModule, exports: stripeModule.exports, crypto: webcrypto, TextEncoder, Uint8Array, Date, String, Number, Math, Array, Object }, { filename: 'stripe.js' });
+const stripe = stripeModule.exports;
 
 assert.match(opay, /timingSafeEqual\(supplied,expected\)/, 'OPay HMAC signatures must be compared in constant time.');
 assert.match(opay, /!\/\^\[a-f0-9\]\{128\}\$\/\.test\(actual\)/, 'OPay signatures must be validated as fixed-length SHA3-512 hex.');
