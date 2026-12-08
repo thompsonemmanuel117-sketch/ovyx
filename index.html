@@ -9606,14 +9606,14 @@ function schedulePublicTemplates(){setTimeout(()=>window.OVYXV655?.fetchPublishe
 function setPaymentModeUI(modal,method,currency){
   if(!modal)return;
   const ngn=currency==='NGN';
-  modal.setAttribute('data-payment-method',ngn?'opay':'international');
+  modal.setAttribute('data-payment-method',ngn?'paystack':'international');
   const op=modal.querySelector('#payment-method-opay'), intl=modal.querySelector('#payment-method-international');
   if(op){op.disabled=false;op.classList.toggle('ovyx-v65-payment-disabled',!ngn);op.setAttribute('aria-disabled',String(!ngn));}
   if(intl){intl.disabled=false;intl.classList.toggle('ovyx-v65-payment-disabled',ngn);intl.setAttribute('aria-disabled',String(ngn));}
   const opPanel=modal.querySelector('#payment-panel-opay'), intPanel=modal.querySelector('#payment-panel-international');
   if(opPanel)opPanel.classList.toggle('hidden',!ngn);if(intPanel)intPanel.classList.toggle('hidden',ngn);
-  const legacyNote=modal.querySelector('.ovyx-payment-provider-note');if(legacyNote)legacyNote.textContent=ngn?'Secure OPAY checkout · NGN. OVYX activates your plan only after payment confirmation.':'Secure international card checkout · USD. OVYX activates your plan only after payment confirmation.';const note=modal.querySelector('.ovyx-v65-pay-note')||document.createElement('div');
-  note.className='ovyx-v65-pay-note';note.textContent=ngn?'Nigeria: secure OPAY Cashier for Nigerian card or available transfer/payment methods.':'International: secure Paystack hosted card checkout. OVYX does not collect full card numbers in the app.';
+  const legacyNote=modal.querySelector('.ovyx-payment-provider-note');if(legacyNote)legacyNote.textContent=ngn?'Secure Paystack checkout · NGN. OVYX activates your plan only after server verification.':'Secure Stripe checkout · USD. OVYX activates your plan only after server verification.';const note=modal.querySelector('.ovyx-v65-pay-note')||document.createElement('div');
+  note.className='ovyx-v65-pay-note';note.textContent=ngn?'Nigeria: secure Paystack hosted checkout for enabled local payment methods.':'International: secure Stripe hosted checkout. OVYX does not collect full card numbers in the app.';
   if(!note.parentElement)modal.querySelector('#btn-confirm-subscription')?.before(note);
   const fakeCard=modal.querySelector('#stripe-card-num')?.closest('.stripe-input-box')?.parentElement;if(fakeCard)fakeCard.remove();
 }
@@ -9643,13 +9643,13 @@ async function beginSubscriptionCheckout(){
   let cfg={};try{cfg=JSON.parse(modal.getAttribute('data-payment-config')||'{}')}catch(e){console.warn('[OVYX runtime]',e)}
   const tier=String(cfg.productId||window.CheckoutElements?.selectedTier||'pro').toLowerCase();
   const currency=String(cfg.currency||'NGN').toUpperCase();
-  const provider=currency==='NGN'?'opay':'paystack';
-  if((currency==='NGN'&&provider!=='opay')||(currency==='USD'&&provider!=='paystack'))throw new Error('Checkout is temporarily unavailable. Please try again later.');
+  const provider=currency==='NGN'?'paystack':'stripe';
+  if((currency==='NGN'&&provider!=='paystack')||(currency==='USD'&&provider!=='stripe'))throw new Error('Checkout is temporarily unavailable. Please try again later.');
   const email=auth()?.email||'';if(!email)throw new Error('Sign in before starting a secure checkout.');
   const phone=clean(modal.querySelector('[data-opay-phone]')?.value||modal.querySelector('#opay-phone')?.value||'');
   const fullName=clean(modal.querySelector('[data-full-name]')?.value||modal.querySelector('#stripe-cardholder')?.value||auth()?.displayName||'OVYX Customer');
-  if(currency==='NGN'&&!/^\+?[0-9]{7,15}$/.test(phone))throw new Error('Enter a valid Nigerian phone number for OPAY checkout.');
-  const t=await authToken();const r=await fetch('/api/payments/create',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json',Authorization:'Bearer '+t},credentials:'same-origin',body:JSON.stringify({productType:'subscription',productId:tier,plan:tier,currency,provider,phone,userFullName:fullName})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d?.error||d?.message||'Payment initialization failed.');
+  /* Payment details are collected only on the payment provider's hosted checkout. */
+  const t=await authToken();const idempotencyKey='ovyx-subscription-'+crypto.randomUUID();const r=await fetch('/api/payments/create',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json',Authorization:'Bearer '+t,'Idempotency-Key':idempotencyKey},credentials:'same-origin',body:JSON.stringify({productType:'subscription',productId:tier,plan:tier,currency,provider,userFullName:fullName})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d?.error||d?.message||'Payment initialization failed.');
   const url=d.checkoutUrl||d.authorizationUrl;if(!url)throw new Error('Secure checkout could not be opened. Please try again.');window.location.assign(url);
 }
 function patchPaymentModal(){
@@ -15696,10 +15696,10 @@ function installWebStudioSurface(){
     const modal=document.getElementById('checkout-elements-modal');if(!modal)return;
     const method=String(modal.dataset.paymentMethod||'opay').toLowerCase();
     const op=modal.querySelector('#payment-method-opay'),intl=modal.querySelector('#payment-method-international');
-    if(op){op.querySelector('span:first-child')?.replaceChildren(document.createTextNode('NIGERIA'));op.querySelector('span:last-child')?.replaceChildren(document.createTextNode('OPay · Card / Transfer'));}
-    if(intl){intl.querySelector('span:first-child')?.replaceChildren(document.createTextNode('INTERNATIONAL'));intl.querySelector('span:last-child')?.replaceChildren(document.createTextNode('Paystack · Card'));}
-    const opDesc=modal.querySelector('#payment-panel-opay p');if(opDesc)opDesc.textContent='Nigerian checkout opens the configured OPay cashier. OVYX activates the plan only after server verification.';
-    const intlDesc=modal.querySelector('#payment-panel-international .rounded-xl.bg-black p');if(intlDesc)intlDesc.textContent='International card checkout opens through the configured Paystack flow. OVYX activates the plan only after server verification.';
+    if(op){op.querySelector('span:first-child')?.replaceChildren(document.createTextNode('NIGERIA'));op.querySelector('span:last-child')?.replaceChildren(document.createTextNode('Paystack · Card / Bank'));}
+    if(intl){intl.querySelector('span:first-child')?.replaceChildren(document.createTextNode('INTERNATIONAL'));intl.querySelector('span:last-child')?.replaceChildren(document.createTextNode('Stripe · Card'));}
+    const opDesc=modal.querySelector('#payment-panel-opay p');if(opDesc)opDesc.textContent='Nigerian checkout opens secure Paystack hosted checkout. OVYX activates the plan only after server verification.';
+    const intlDesc=modal.querySelector('#payment-panel-international .rounded-xl.bg-black p');if(intlDesc)intlDesc.textContent='International card checkout opens through secure Stripe hosted checkout. OVYX activates the plan only after server verification.';
     const phone=modal.querySelector('label[for="opay-phone"]');if(phone)phone.firstChild.textContent='Phone number';
     const cardName=modal.querySelector('label[for="stripe-cardholder"]');if(cardName)cardName.firstChild.textContent='Account name';
   }
@@ -15727,15 +15727,15 @@ function installWebStudioSurface(){
       const price=window.OvyxCurrencyEngine?.getPrice?.(tier);
       const phone=String(modal?.querySelector('#opay-phone')?.value||'').trim();
       const name=String(modal?.querySelector('#stripe-cardholder')?.value||user.displayName||'OVYX Customer').trim();
-      const payload={productType:'subscription',productId:tier,plan:tier,provider:paymentMethod==='opay'?'opay':'paystack',paymentMethod,currency,amount:Number(price?.amount||0),phone,userFullName:name};
-      if(paymentMethod==='opay'&&!/^\+?[0-9]{7,15}$/.test(phone))throw new Error('Enter a valid Nigerian phone number for OPay checkout.');
+      const payload={productType:'subscription',productId:tier,plan:tier,provider:paymentMethod==='opay'?'paystack':'stripe',paymentMethod,currency,amount:Number(price?.amount||0),userFullName:name};
+      /* Provider-hosted checkout collects payment details securely. */
       try{
         if(btn){btn.disabled=true;btn.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i><span>Opening secure checkout…</span>';}
         const token=await user.getIdToken(true);
-        const r=await fetch('/api/payments/create',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','Accept':'application/json','Authorization':'Bearer '+token},body:JSON.stringify(payload)});
+        const idempotencyKey='ovyx-subscription-'+crypto.randomUUID();const r=await fetch('/api/payments/create',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','Accept':'application/json','Authorization':'Bearer '+token,'Idempotency-Key':idempotencyKey},body:JSON.stringify(payload)});
         const data=await r.json().catch(()=>({}));
         if(!r.ok)throw new Error(data?.error||data?.message||'Payment initialization failed.');
-        const checkoutUrl=String(data.authorizationUrl||data.checkoutUrl||data.url||'').trim();
+        const checkoutUrl=String(data.checkoutUrl||data.authorizationUrl||'').trim();
         if(!checkoutUrl)throw new Error('The payment server did not return a secure checkout URL.');
         window.location.assign(checkoutUrl);
       }finally{
