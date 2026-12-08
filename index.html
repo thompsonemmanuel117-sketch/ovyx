@@ -6726,25 +6726,41 @@ window.OVYXV58={syncDock,route:safeRoute,useTemplate,previewTemplate,featureLock
   }
   /* ---- Universal payment gateway + payment method selector ---- */
   const PaymentGateway={
-    providers:{paystack:{name:'Paystack',currency:['NGN','USD'],script:'https://js.paystack.co/v2/inline.js'}},config:null,
-    async loadScript(src){
-      if(window.PaystackPop)return;
-      await new Promise((resolve,reject)=>{const existing=document.querySelector('script[data-ovyx-paystack]');if(existing){existing.addEventListener('load',resolve,{once:true});existing.addEventListener('error',()=>reject(new Error('Paystack checkout library failed to load.')),{once:true});return}const el=document.createElement('script');el.src=src;el.async=true;el.dataset.ovyxPaystack='1';el.onload=resolve;el.onerror=()=>reject(new Error('Paystack checkout library failed to load.'));document.head.appendChild(el)});
-    },
+    providers:{paystack:{name:'Paystack',currency:['NGN']},stripe:{name:'Stripe',currency:['USD']}},config:null,
     normalize(input){
-      const x=typeof input==='object'&&input?input:{provider:'paystack'};const provider=String(x.provider||'paystack').toLowerCase();const currency=String(x.currency||window.OvyxCurrencyEngine?.currency||'NGN').toUpperCase();const amount=Number(x.amount);
-      if(!['paystack'].includes(provider))throw new Error('Payments are not available with this option yet.');if(!['NGN','USD'].includes(currency))throw new Error(`Currency "${currency}" is not enabled for Paystack in this integration.`);if(!Number.isFinite(amount)||amount<=0)throw new Error('A valid positive payment amount is required.');
-      return {...x,provider,currency,amount,providerLabel:'Paystack'};
+      const x=typeof input==='object'&&input?input:{};
+      const currency=String(x.currency||window.OvyxCurrencyEngine?.currency||'NGN').toUpperCase();
+      const provider=String(x.provider||(currency==='NGN'?'paystack':'stripe')).toLowerCase();
+      const amount=Number(x.amount);
+      if(!['NGN','USD'].includes(currency)||!['paystack','stripe'].includes(provider))throw new Error('Choose a supported payment route.');
+      if((currency==='NGN'&&provider!=='paystack')||(currency==='USD'&&provider!=='stripe'))throw new Error('The selected payment provider does not match the checkout currency.');
+      if(!Number.isFinite(amount)||amount<=0)throw new Error('A valid positive payment amount is required.');
+      return {...x,provider,currency,amount,providerLabel:provider==='paystack'?'Paystack':'Stripe'};
     },
     async pay(userEmail,userFullName,amount,currency,config={}){
-      const cfg=this.normalize({...config,amount,currency});if(!userEmail||!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(userEmail))throw new Error('A valid authenticated email is required.');const u=auth()?.currentUser;if(!u)throw new Error('Sign in before starting payment.');const token=await u.getIdToken(true);
-      const create=await fetch('/api/payments/create',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify({provider:cfg.provider,paymentMethod:cfg.paymentMethod||'international',productType:cfg.productType||'subscription',productId:cfg.productId||'pro',plan:cfg.plan||cfg.productId||'pro',amount:cfg.amount,currency:cfg.currency,userEmail,userFullName,phone:cfg.phone||''})});
-      const data=await create.json().catch(()=>({}));if(!create.ok)throw new Error(data.error||'Secure payment initialization failed.');
-      if(cfg.paymentMethod==='opay'){const checkoutUrl=String(data.url||data.checkoutUrl||'').trim();if(!checkoutUrl)throw new Error('Checkout is temporarily unavailable. Please try again later.');window.location.assign(checkoutUrl);return await new Promise(()=>{});}
-      if(!data.accessCode||!data.reference)throw new Error('Secure checkout could not be started. Please try again.');await this.loadScript(this.providers.paystack.script);const popup=new window.PaystackPop();
-      return new Promise((resolve,reject)=>{popup.resumeTransaction(data.accessCode);const success=payload=>{const reference=String(payload?.reference||payload?.trxref||'').trim();if(!reference){reject(new Error('Checkout could not be verified. Please try again.'));return}this.verify(reference,cfg,token).then(resolve).catch(reject)};if(popup.onSuccess)popup.onSuccess=success;if(typeof popup.newTransaction==='function'&&typeof popup.resumeTransaction!=='function')popup.newTransaction({key:data.publicKey,email:userEmail,amount:data.amount,currency:cfg.currency,onSuccess:success,onCancel:()=>reject(new Error('Payment cancelled.')),onError:e=>reject(new Error(e?.message||'Payment provider error.'))});let tries=0;const poll=setInterval(async()=>{if(++tries>180){clearInterval(poll);reject(new Error('Payment verification is still pending. You may retry safely.'));return}try{const r=await fetch('/api/payments/verify?reference='+encodeURIComponent(data.reference),{headers:{Authorization:'Bearer '+token},credentials:'same-origin'});const d=await r.json().catch(()=>({}));if(d.status==='success'&&d.fulfilled){clearInterval(poll);resolve(d)}else if(d.status==='failed'){clearInterval(poll);reject(new Error(d.error||'Payment verification failed.'))}}catch(e){console.warn('[OVYX runtime]',e)}},2000)});
+      const cfg=this.normalize({...config,amount,currency});
+      if(!userEmail||!/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(userEmail))throw new Error('A valid authenticated email is required.');
+      const user=auth()?.currentUser;if(!user)throw new Error('Sign in before starting payment.');
+      const token=await user.getIdToken(true);
+      const idempotencyKey='ovyx-checkout-'+crypto.randomUUID();
+      const response=await fetch('/api/payments/create',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'Idempotency-Key':idempotencyKey},body:JSON.stringify({
+        provider:cfg.provider,productType:cfg.productType||'subscription',productId:cfg.productId||cfg.plan||'pro',
+        plan:cfg.plan||cfg.productId||'pro',amount:cfg.amount,currency:cfg.currency,
+        userEmail,userFullName
+      })});
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(data.error||'Secure payment initialization failed.');
+      const checkoutUrl=String(data.checkoutUrl||data.authorizationUrl||'').trim();
+      if(!checkoutUrl)throw new Error('The payment server did not return a secure hosted checkout URL.');
+      window.location.assign(checkoutUrl);
+      return await new Promise(()=>{});
     },
-    async verify(reference,cfg,token){const r=await fetch('/api/payments/verify',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify({reference,provider:cfg.provider,paymentMethod:cfg.paymentMethod||'international',productId:cfg.productId||cfg.plan||'pro'})});const d=await r.json().catch(()=>({}));if(!r.ok||d.status!=='success')throw new Error(d.error||'Payment could not be verified.');return d}
+    async verify(reference,cfg,token){
+      const response=await fetch('/api/payments/verify?reference='+encodeURIComponent(reference),{headers:{'Authorization':'Bearer '+token},credentials:'same-origin',cache:'no-store'});
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok||data.status!=='success'||data.fulfilled!==true)throw new Error(data.error||'Payment has not been fully verified yet.');
+      return data;
+    }
   };
   window.OVYXPaymentGateway=PaymentGateway;
   const CE=window.CheckoutElements;
