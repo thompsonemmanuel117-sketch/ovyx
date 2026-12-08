@@ -568,13 +568,23 @@ try {
     await page.evaluate(() => window.OVYXSettings.show('boosters'));
     const boosters = page.locator('[data-settings-panel="boosters"]');
     await page.waitForFunction(() => !!document.querySelector('[data-settings-panel="boosters"] #ovyx-v65-booster-balance')
-      && document.querySelectorAll('[data-settings-panel="boosters"] [data-boost-pack]').length === 3);
+      && !!document.querySelector('[data-settings-panel="boosters"] [data-ovyx-v86-booster-buybar]'));
     const boosterCopy = await boosters.innerText();
     assert.match(boosterCopy, /Checkout requires sign-in and an available payment provider/i);
     assert.match(boosterCopy, /credited only after server verification/i);
-    assert.equal(await boosters.locator('[data-boost-pack]').count(), 3,
-      '[' + target.name + '] Starter, Builder and Studio purchase actions must all be rendered.');
+    assert.equal(await boosters.locator('[data-boost-pack]').count(), 0,
+      '[' + target.name + '] large Starter, Builder and Studio cards must not appear in Settings.');
+    const compactBoosterAction = boosters.locator('[data-ovyx-v86-booster-buybar] button');
+    assert.equal(await compactBoosterAction.innerText(), 'Buy Token Booster',
+      '[' + target.name + '] the compact Token Booster purchase action must remain.');
     assert.doesNotMatch(boosterCopy, /future booster products/i);
+    await compactBoosterAction.click();
+    const boosterCheckout = page.locator('#ovyx-v65-booster-modal');
+    await boosterCheckout.waitFor({ state: 'visible' });
+    assert.equal(await boosterCheckout.locator('[data-pack]').count(), 3,
+      '[' + target.name + '] all three Token Booster packs must remain available in secure checkout.');
+    await boosterCheckout.locator('[data-close]').click();
+    await boosterCheckout.waitFor({ state: 'hidden' });
     const balanceLabel = page.locator('#ovyx-v65-booster-balance');
     await page.waitForFunction(() => document.getElementById('ovyx-v65-booster-balance')?.textContent?.trim() === '18 extra tokens',
       null, { timeout: 15000 });
@@ -614,7 +624,7 @@ try {
     assert.ok(balanceRequests.length > beforeBalanceRefresh, '[' + target.name + '] Refresh balance must recover after a service error.');
 
     // Open the checkout UI but never use a real payment provider: the API is mocked to fail.
-    await boosters.locator('[data-boost-pack="starter"]').click();
+    await boosters.locator('[data-ovyx-v86-booster-buybar] button').click();
     const boosterModal = page.locator('#ovyx-v65-booster-modal');
     await boosterModal.waitFor({ state: 'visible' });
     assert.match(await boosterModal.innerText(), /credited only after the payment provider confirms and the OVYX server verifies/i);

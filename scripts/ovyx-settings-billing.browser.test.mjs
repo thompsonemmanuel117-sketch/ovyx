@@ -271,6 +271,21 @@ try {
       window.dispatchEvent(new CustomEvent('firebase-auth-state-ready',{detail:{user:window.firebase?.auth?.()?.currentUser||null}}));
     });
     await page.evaluate(() => window.OVYXSettings.show('boosters'));
+    const boosterPanel = page.locator('#view-settings [data-settings-panel="boosters"]');
+    await boosterPanel.waitFor({ state: 'visible' });
+    assert.equal(await boosterPanel.locator('.ovyx-v65-template-grid').count(), 0,
+      '[' + target.name + '] large Starter, Builder and Studio purchase cards must be removed from Settings.');
+    const compactBuyBar = boosterPanel.locator('[data-ovyx-v86-booster-buybar]');
+    await compactBuyBar.waitFor({ state: 'visible' });
+    assert.equal(await compactBuyBar.locator('button').innerText(), 'Buy Token Booster',
+      '[' + target.name + '] the compact Buy Token Booster action must remain.');
+    await compactBuyBar.locator('button').click();
+    const boosterModal = page.locator('#ovyx-v65-booster-modal');
+    await boosterModal.waitFor({ state: 'visible' });
+    assert.equal(await boosterModal.locator('[data-pack]').count(), 3,
+      '[' + target.name + '] Starter, Builder and Studio options must remain available in the secure checkout modal.');
+    await boosterModal.locator('[data-close]').click();
+    await boosterModal.waitFor({ state: 'hidden' });
     const boosterBalance = page.locator('#ovyx-v65-booster-balance');
     await boosterBalance.waitFor({ state: 'visible' });
     await waitFor(() => requests.some(item => item.source === 'booster' && item.account === 'A'),
