@@ -76,12 +76,15 @@ async function onRequestGet(context){
   // A provider-confirmed payment is not displayed as fulfilled until the signed webhook has credited the account.
   const customerStatus=normalized==='success'&&payment.fulfillmentStatus!=='fulfilled'?'pending':normalized;
   const now=new Date().toISOString();
+  const providerTransactionId=provider==='stripe'
+    ?text(verifiedData.payment_intent||payment.providerTransactionId||'',160)
+    :text(verifiedData.transactionId||verifiedData.payNo||verifiedData.id||payment.providerTransactionId||'',160);
   await firestoreSet(context.env,['payment_orders',reference],{
     lastQueriedStatus:status,
     lastReconciledAt:now,
     lastProviderAmount:Number(amountForProvider(verifiedData)||0),
     lastProviderCurrency:providerCurrency(verifiedData)||String(payment.currency||'').toUpperCase(),
-    providerTransactionId:text(verifiedData.transactionId||verifiedData.payNo||verifiedData.id||payment.providerTransactionId||'',160),
+    providerTransactionId,
     updatedAt:now
   });
 
