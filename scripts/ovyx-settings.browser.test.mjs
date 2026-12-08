@@ -648,7 +648,7 @@ try {
     await boosterModal.locator('[data-pay]').click();
     await page.waitForFunction(() => document.querySelector('#ovyx-v65-booster-modal [data-status]')?.textContent?.includes('MOCKED_PROVIDER_UNAVAILABLE'));
     assert.deepEqual(paymentCreatePayload, {
-      productType: 'token_booster', productId: 'builder', currency: 'USD', provider: 'paystack',
+      productType: 'token_booster', productId: 'builder', currency: 'USD', provider: 'stripe',
     }, '[' + target.name + '] checkout must send the selected pack and server-controlled provider choice.');
     assert.equal(await boosterModal.locator('[data-pay]').isEnabled(), true,
       '[' + target.name + '] failed checkout initialization must re-enable the button for retry.');
