@@ -119,7 +119,7 @@ async function onRequest(context){
   if(claim?.inProgress===true)return json({ok:true,alreadyProcessing:true},200);
 
   const userQuery=await (await import('../_lib/firebase-query.js')).findUserByExactEmail(context.env,verifiedEmail);
-  if(text(userQuery?.data?.email).toLowerCase()!==verifiedEmail)return json({ok:false,error:'Verified account email mismatch.'},409);
+  if(text(userQuery?.data?.email).toLowerCase()!==verifiedEmail||text(userQuery?.uid,160)!==text(record.uid,160))return json({ok:false,error:'Verified account email or UID mismatch.'},409);
 
   const expectedAmount=Number(record.amount);
   const expectedMinor=Number(record.minorUnitAmount)||Math.round(expectedAmount*100);
