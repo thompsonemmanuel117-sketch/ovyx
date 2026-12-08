@@ -660,8 +660,13 @@ try {
     await page.evaluate(() => window.OVYXSettings.show('plan'));
     const planPanel = page.locator('[data-settings-panel="plan"]');
     // The Billing layer replaces the initial Plan shell asynchronously; test its final visible control.
-    const upgradeToPro = await planPanel.locator('#ovyx-upgrade-btn').elementHandle();
-    assert.ok(upgradeToPro, '[' + target.name + '] the final Billing action must render.');
+    // The original Settings shell may retain a hidden copy while the live Billing
+    // renderer mounts its final action. Target the visible control, not the first
+    // matching (possibly hidden) element in the panel.
+    const upgradeToPro = planPanel.locator('#ovyx-upgrade-btn:visible').last();
+    await upgradeToPro.waitFor({ state: 'visible' });
+    assert.equal(await upgradeToPro.count(), 1,
+      '[' + target.name + '] exactly one visible Billing action must render.');
     await page.evaluate(() => window.TokenQuotaRegistry?.renderMeter?.());
     assert.equal(await upgradeToPro.evaluate(element => element.isConnected), true,
       '[' + target.name + '] a quota refresh must not detach the visible Upgrade to Pro control.');
