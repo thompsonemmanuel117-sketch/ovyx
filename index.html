@@ -5828,7 +5828,7 @@ function shell(){const a=document.getElementById('app-container'),r=root();if(a&
 function syncNavigation(v){
  document.querySelectorAll('aside nav button[data-nav]').forEach(b=>{const on=b.dataset.nav===v;b.classList.toggle('text-white',on);b.classList.toggle('bg-white/[0.08]',on)});
  document.querySelectorAll('#mobile-drawer [data-mobile-nav]').forEach(b=>b.classList.toggle('active',b.dataset.mobileNav===v));
- document.getElementById('mobile-current-view')?.replaceChildren(document.createTextNode(({home:'Home',projects:'Projects',webstudio:'Web Studio',appstudio:'App Studio',workspace:'Code',templates:'Templates',settings:'Settings',pricing:'Plans',faq:'Help',inbox:'Inbox'}[v]||'Workspace')));
+ document.getElementById('mobile-current-view')?.replaceChildren(document.createTextNode(({home:'Home',projects:'Projects',webstudio:'Web Studio',appstudio:'App Studio',workspace:'Code',templates:'Templates',settings:'Settings',pricing:'Plans',faq:'Help',inbox:'Inbox','token-boosters':'Token Boosters'}[v]||'Workspace')));
  document.querySelectorAll('#ovyx-v52-bottom-bar [data-v52-bottom]').forEach(b=>b.classList.toggle('is-active',{home:'home',webstudio:'webstudio',workspace:'workspace'}[v]===b.dataset.v52Bottom));
 }
 function mount(view,opts){
