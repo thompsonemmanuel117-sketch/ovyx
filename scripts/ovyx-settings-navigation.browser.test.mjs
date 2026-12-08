@@ -56,17 +56,19 @@ try {
     await root.waitFor({ state: 'visible' });
     const navItems = root.locator('.ovyx-settings-sidebar [data-settings-nav]');
     const count = await navItems.count();
-    assert.equal(count, 14, '[' + target.name + '] all 14 Settings categories must be present exactly once.');
+    assert.equal(count, 13, '[' + target.name + '] all 13 Settings categories must be present exactly once.');
     const categoryIds = await navItems.evaluateAll(items => items.map(item => item.dataset.settingsNav));
-    assert.equal(new Set(categoryIds).size, 14, '[' + target.name + '] Settings navigation must not contain duplicate categories.');
+    assert.equal(new Set(categoryIds).size, 13, '[' + target.name + '] Settings navigation must not contain duplicate categories.');
     const groupOrder = await root.locator('.ovyx-settings-nav-group').evaluateAll(groups => groups.map(group => group.dataset.settingsGroup));
     assert.deepEqual(groupOrder, ['GENERAL', 'WORKSPACE', 'AI & AUTOMATION', 'ACCOUNT & PRIVACY', 'BILLING & USAGE'], '[' + target.name + '] Settings groups must follow the approved information hierarchy.');
     const groupedCategoryIds = await root.locator('.ovyx-settings-nav-group').evaluateAll(groups => groups.map(group => Array.from(group.querySelectorAll('[data-settings-nav]')).map(item => item.dataset.settingsNav)));
-    assert.deepEqual(groupedCategoryIds, [['general', 'profile', 'appearance', 'notifications'], ['workspace', 'editor', 'shortcuts'], ['ai'], ['privacy', 'security', 'brand-identity', 'connections'], ['plan', 'usage']], '[' + target.name + '] categories must follow the requested order; Token Boosters is now a project navigation page.');
+    assert.deepEqual(groupedCategoryIds, [['general', 'profile', 'appearance', 'notifications'], ['workspace', 'editor', 'shortcuts'], ['ai'], ['privacy', 'security', 'brand-identity'], ['plan', 'usage']], '[' + target.name + '] categories must follow the requested order; Token Boosters is now a project navigation page.');
     assert.equal(await root.locator('.ovyx-settings-nav-group [data-settings-nav="general"]').count(), 1, '[' + target.name + '] General must be the first Settings category.');
 
-    await page.waitForFunction(() => document.querySelectorAll('#view-settings [data-settings-panel]').length === 14, null, { timeout: 15000 });
-    for (const [query, expected] of [['Brand Identity Lock', 'brand-identity'], ['Personal Connections', 'connections']]) {
+    await page.waitForFunction(() => document.querySelectorAll('#view-settings [data-settings-panel]').length === 13, null, { timeout: 15000 });
+    assert.equal(await root.locator('[data-settings-nav="connections"]').count(), 0, '[' + target.name + '] Personal Connections must live outside Settings.');
+    assert.equal(await page.locator('#app-sidebar [data-nav="personal-connections"]').count(), 1, '[' + target.name + '] Personal Connections must be in project navigation.');
+    for (const [query, expected] of [['Brand Identity Lock', 'brand-identity']]) {
       const search = root.locator('#ovyx-settings-search');
       await search.fill(query);
       await page.waitForFunction(id => document.querySelector('#view-settings [data-settings-panel].active')?.dataset.settingsPanel === id, expected);
