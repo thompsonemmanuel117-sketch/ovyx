@@ -9505,16 +9505,17 @@ const PACKS={
  studio:{id:'studio',name:'Studio',tokens:1500000,ngn:30000,usd:24.99}
 };
 function renderBoosterSettings(){
-  const panel=document.querySelector('#view-settings [data-settings-panel="boosters"]');if(!panel)return;
-  if(panel.dataset.v65Rendered==='1'){if(window.OVYXSettings?.current==='boosters')syncBoosterBalance();return;}
+  const panel=document.getElementById('ovyx-token-boosters-root');if(!panel)return;
+  if(panel.dataset.v65Rendered==='1'){if(window.KernelState?.activeView==='token-boosters')syncBoosterBalance();return;}
   panel.dataset.v65Rendered='1';
-  panel.innerHTML=`<div class="ovyx-panel-head"><div class="ovyx-panel-kicker">BILLING / TOKEN BOOSTERS</div><h2>Token Boosters</h2><p>Checkout requires sign-in and an available payment provider. Tokens are credited only after server verification; if checkout is unavailable, no purchase is completed.</p></div>
+  panel.innerHTML=`<div class="ovyx-panel-head"><div class="ovyx-panel-kicker">OVYX / TOKEN BOOSTERS</div><h2>Token Boosters</h2><p>Manage your extra AI balance and add capacity when you need it. Credits are added only after verified payment.</p></div>
   <div class="ovyx-pref-group"><div class="ovyx-pref-label">YOUR EXTRA BALANCE</div><div class="ovyx-pref-row"><div class="ovyx-pref-copy"><b id="ovyx-v65-booster-balance">Checking…</b><small>Extra AI tokens are added only after the payment provider confirms the transaction.</small></div><button class="ovyx-settings-btn" type="button" id="ovyx-v65-booster-refresh">Refresh balance</button></div></div>
 `;
   panel.querySelectorAll('[data-boost-pack]').forEach(b=>b.addEventListener('click',()=>window.OVYXTokenBooster?.open?.(b.dataset.boostPack||'starter')));
-  panel.querySelector('#ovyx-v65-booster-refresh')?.addEventListener('click',syncBoosterBalance);  if(window.OVYXSettings?.current==='boosters')syncBoosterBalance();
+  panel.querySelector('#ovyx-v65-booster-refresh')?.addEventListener('click',syncBoosterBalance);  if(window.KernelState?.activeView==='token-boosters')syncBoosterBalance();
 }
 window.addEventListener('ovyx-settings-rendered',()=>renderBoosterSettings());
+window.addEventListener('ovyx:view-changed',e=>{if(e.detail?.view==='token-boosters'){renderBoosterSettings();syncBoosterBalance();}},{passive:true});
 let boosterBalanceRevision = 0;
 let boosterBalanceUid = String(auth()?.uid || '');
 async function syncBoosterBalance(){
@@ -11581,7 +11582,7 @@ window.addEventListener('pageshow',()=>setTimeout(install,0),{passive:true});
   window.OVYXFinalFrontend={syncAll,runBuild,addFiles,mountGemini,applyTheme,syncDock};
 })();</script>
 <!-- OVYX V86 · SURGICAL REQUESTED FIXES ONLY -->
-<style id="ovyx-v86-requested-fixes-style">.ovyx-v86-legal-figure{margin:18px 0 22px;border:1px solid rgba(255,255,255,.09);border-radius:16px;overflow:hidden;background:rgba(255,255,255,.018)} .ovyx-v86-legal-figure img{display:block;width:100%;max-height:360px;object-fit:cover;background:#050607} .ovyx-v86-legal-figure figcaption{padding:12px 14px 14px;display:grid;gap:4px} .ovyx-v86-legal-kicker{color:#727d86;font:850 7px/1 JetBrains Mono,monospace;letter-spacing:.12em;text-transform:uppercase} .ovyx-v86-legal-title{color:#f0f3f5;font:850 10px/1.3 Inter,sans-serif} .ovyx-v86-legal-copy{color:#8c98a2;font:600 8px/1.55 Inter,sans-serif} .ovyx-v86-legal-credit{color:#5d6972;font:700 6.5px/1.4 JetBrains Mono,monospace} .ovyx-v86-legal-section-figure{margin:14px 0 24px;border:1px solid rgba(255,255,255,.075);border-radius:14px;overflow:hidden;background:rgba(255,255,255,.012)} .ovyx-v86-legal-section-figure img{display:block;width:100%;max-height:330px;object-fit:cover;background:#050607} .ovyx-v86-legal-section-figure figcaption{padding:10px 12px 12px;display:grid;gap:4px} .ovyx-v86-legal-section-kicker{color:#65727b;font:850 6.5px/1 JetBrains Mono,monospace;letter-spacing:.11em;text-transform:uppercase} .ovyx-v86-legal-section-title{color:#dfe5e9;font:800 9px/1.35 Inter,sans-serif} .ovyx-v86-legal-section-copy{color:#89959e;font:600 7.5px/1.55 Inter,sans-serif} .ovyx-v86-legal-section-credit{color:#59666f;font:700 6px/1.4 JetBrains Mono,monospace} @media(max-width:700px){.ovyx-v86-legal-section-figure{margin-bottom:18px;border-radius:12px}.ovyx-v86-legal-section-figure img{max-height:270px}} #view-settings [data-settings-panel="boosters"] .ovyx-v86-booster-buybar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 20px 20px;padding:12px;border:1px solid rgba(194,163,107,.2);border-radius:12px;background:linear-gradient(180deg,rgba(194,163,107,.06),rgba(255,255,255,.012))} #view-settings [data-settings-panel="boosters"] .ovyx-v86-booster-buybar b{display:block;color:#f0f3f5;font:850 9px Inter,sans-serif} #view-settings [data-settings-panel="boosters"] .ovyx-v86-booster-buybar small{display:block;margin-top:3px;color:#7d8891;font:600 7px/1.4 JetBrains Mono,monospace} #view-settings [data-settings-panel="boosters"] .ovyx-v86-booster-buybar button{flex:0 0 auto;min-height:36px;padding:0 12px;border:1px solid rgba(194,163,107,.32);border-radius:9px;background:#C2A36B;color:#090909;font:900 8px Inter,sans-serif;cursor:pointer}</style>
+<style id="ovyx-v86-requested-fixes-style">.ovyx-v86-legal-figure{margin:18px 0 22px;border:1px solid rgba(255,255,255,.09);border-radius:16px;overflow:hidden;background:rgba(255,255,255,.018)} .ovyx-v86-legal-figure img{display:block;width:100%;max-height:360px;object-fit:cover;background:#050607} .ovyx-v86-legal-figure figcaption{padding:12px 14px 14px;display:grid;gap:4px} .ovyx-v86-legal-kicker{color:#727d86;font:850 7px/1 JetBrains Mono,monospace;letter-spacing:.12em;text-transform:uppercase} .ovyx-v86-legal-title{color:#f0f3f5;font:850 10px/1.3 Inter,sans-serif} .ovyx-v86-legal-copy{color:#8c98a2;font:600 8px/1.55 Inter,sans-serif} .ovyx-v86-legal-credit{color:#5d6972;font:700 6.5px/1.4 JetBrains Mono,monospace} .ovyx-v86-legal-section-figure{margin:14px 0 24px;border:1px solid rgba(255,255,255,.075);border-radius:14px;overflow:hidden;background:rgba(255,255,255,.012)} .ovyx-v86-legal-section-figure img{display:block;width:100%;max-height:330px;object-fit:cover;background:#050607} .ovyx-v86-legal-section-figure figcaption{padding:10px 12px 12px;display:grid;gap:4px} .ovyx-v86-legal-section-kicker{color:#65727b;font:850 6.5px/1 JetBrains Mono,monospace;letter-spacing:.11em;text-transform:uppercase} .ovyx-v86-legal-section-title{color:#dfe5e9;font:800 9px/1.35 Inter,sans-serif} .ovyx-v86-legal-section-copy{color:#89959e;font:600 7.5px/1.55 Inter,sans-serif} .ovyx-v86-legal-section-credit{color:#59666f;font:700 6px/1.4 JetBrains Mono,monospace} @media(max-width:700px){.ovyx-v86-legal-section-figure{margin-bottom:18px;border-radius:12px}.ovyx-v86-legal-section-figure img{max-height:270px}} #view-token-boosters .ovyx-v86-booster-buybar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 20px 20px;padding:12px;border:1px solid rgba(194,163,107,.2);border-radius:12px;background:linear-gradient(180deg,rgba(194,163,107,.06),rgba(255,255,255,.012))} #view-token-boosters .ovyx-v86-booster-buybar b{display:block;color:#f0f3f5;font:850 9px Inter,sans-serif} #view-token-boosters .ovyx-v86-booster-buybar small{display:block;margin-top:3px;color:#7d8891;font:600 7px/1.4 JetBrains Mono,monospace} #view-token-boosters .ovyx-v86-booster-buybar button{flex:0 0 auto;min-height:36px;padding:0 12px;border:1px solid rgba(194,163,107,.32);border-radius:9px;background:#C2A36B;color:#090909;font:900 8px Inter,sans-serif;cursor:pointer}</style>
 
 <script id="ovyx-v86-requested-fixes">(function(){
 'use strict';
@@ -11592,14 +11593,11 @@ function openBooster(pack){
   try{window.OVYXInstallTokenBooster?.();setTimeout(()=>{try{window.OVYXTokenBooster?.open?.(pack||'starter')}catch{}},0);return true}catch(e){console.warn('[OVYX V86 booster install]',e);return false}
 }
 function ensureBoosterCTA(){
-  const panel=document.querySelector('#view-settings [data-settings-panel="boosters"]');if(!panel)return;
+  const panel=document.querySelector('#view-token-boosters #ovyx-token-boosters-root');if(!panel)return;
   if(!panel.querySelector('[data-ovyx-v86-booster-buybar]')){
     const bar=document.createElement('div');bar.className='ovyx-v86-booster-buybar';bar.setAttribute('data-ovyx-v86-booster-buybar','1');bar.innerHTML='<div><b>Need more AI tokens?</b><small>Purchase a Token Booster without changing your subscription plan.</small></div><button type="button">Buy Token Booster</button>';panel.appendChild(bar);bar.querySelector('button').addEventListener('click',()=>openBooster('starter'));
   }
-  const plan=document.querySelector('#view-settings [data-settings-panel="plan"]');
-  if(plan&&!plan.querySelector('#ovyx-token-boost-btn')){
-    const row=document.createElement('div');row.className='ovyx-pref-group';row.innerHTML='<div class="ovyx-pref-label">TOKEN BOOSTERS</div><div class="ovyx-pref-row"><div class="ovyx-pref-copy"><b>Buy extra AI tokens</b><small>Separate from your subscription. Credits are added after server-confirmed payment.</small></div><button type="button" class="ovyx-settings-btn primary" id="ovyx-token-boost-btn">Buy Tokens</button></div>';plan.appendChild(row);row.querySelector('#ovyx-token-boost-btn').addEventListener('click',()=>openBooster('starter'));
-  }
+
 }
 /* Legal pages: keep the existing document hero photo and add one different real-life photograph after each numbered section. */
 const LEGAL_PHOTOS={
@@ -11688,7 +11686,7 @@ function mountTemplateFactory(){
 }
 function initRequestedFixes(){setTimeout(ensureBoosterCTA,0);setTimeout(ensureBoosterCTA,150);setTimeout(ensureBoosterCTA,700);patchLegal();if(document.getElementById('view-admin-template-hub'))mountTemplateFactory()}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initRequestedFixes,{once:true});else initRequestedFixes();
-window.addEventListener('ovyx-settings-rendered',ensureBoosterCTA,{passive:true});window.addEventListener('ovyx:view-changed',e=>{if(e.detail?.view==='settings')setTimeout(ensureBoosterCTA,0);if(e.detail?.view==='admin-template-hub'||document.getElementById('view-admin-template-hub'))setTimeout(mountTemplateFactory,0)},{passive:true});window.addEventListener('pageshow',()=>setTimeout(patchLegal,0),{passive:true});
+window.addEventListener('ovyx:view-changed',e=>{if(e.detail?.view==='token-boosters'){setTimeout(ensureBoosterCTA,0);setTimeout(ensureBoosterCTA,150)}if(e.detail?.view==='admin-template-hub'||document.getElementById('view-admin-template-hub'))setTimeout(mountTemplateFactory,0)},{passive:true});window.addEventListener('pageshow',()=>setTimeout(patchLegal,0),{passive:true});
 })();</script>
 <!-- OVYX V86 · SURGICAL REPAIR MARKER -->
 <!-- OVYX V91 · SERVER BACKEND CONNECTION AUTHORITY
