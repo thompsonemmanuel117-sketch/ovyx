@@ -79,4 +79,25 @@ async function verifyPayment(env,reference){
   if(!response.ok||data?.status!==true)throw Object.assign(new Error(data?.message||`Paystack verification returned HTTP ${response.status}.`),{status:response.status>=400&&response.status<500?502:503,code:'PAYSTACK_VERIFY_FAILED',provider:data});
   return data;
 }
-module.exports={initializePayment,verifyPayment,hmacSha512};
+
+async function createRefund(env,{transaction,amount,currency='NGN',reason,reference}){
+  const value=String(transaction||'').trim();
+  if(!value)throw Object.assign(new Error('A Paystack transaction reference or ID is required for a refund.'),{status:400,code:'PAYSTACK_REFUND_TRANSACTION_REQUIRED'});
+  const normalizedCurrency=String(currency||'').toUpperCase();
+  if(!['NGN','USD'].includes(normalizedCurrency))throw Object.assign(new Error('Unsupported Paystack refund currency.'),{status:400,code:'PAYSTACK_REFUND_CURRENCY_INVALID'});
+  const minorAmount=Math.round(Number(amount)*100);
+  if(!Number.isSafeInteger(minorAmount)||minorAmount<=0)throw Object.assign(new Error('Invalid Paystack refund amount.'),{status:400,code:'PAYSTACK_REFUND_AMOUNT_INVALID'});
+  const result=await request(env,'/refund',{
+    transaction:value,
+    amount:minorAmount,
+    currency:normalizedCurrency,
+    customer_note:String(reason||'OVYX payment refund').slice(0,200),
+    merchant_note:String(reason||'OVYX payment refund').slice(0,200),
+    reference:String(reference||'').slice(0,64)
+  });
+  const data=result?.data||{};
+  if(!data.id||!data.reference||!data.status)throw Object.assign(new Error('Paystack did not return a refund reference and status.'),{status:502,code:'PAYSTACK_REFUND_RESPONSE_INVALID'});
+  return {success:true,id:String(data.id),refundReference:String(data.reference),status:String(data.status).toUpperCase(),data};
+}
+
+module.exports={initializePayment,verifyPayment,createRefund,hmacSha512};
