@@ -9527,7 +9527,7 @@ function renderBoosterSettings(){
   panel.querySelector('#ovyx-v65-booster-refresh')?.addEventListener('click',syncBoosterBalance);  if(window.KernelState?.activeView==='token-boosters')syncBoosterBalance();
 }
 window.addEventListener('ovyx-settings-rendered',()=>renderBoosterSettings());
-window.addEventListener('ovyx:view-changed',e=>{if(e.detail?.view==='token-boosters'){renderBoosterSettings();syncBoosterBalance();}},{passive:true});
+window.addEventListener('ovyx:view-changed',e=>{if(e.detail?.view==='token-boosters')renderBoosterSettings();},{passive:true});
 let boosterBalanceRevision = 0;
 let boosterBalanceUid = String(auth()?.uid || '');
 async function syncBoosterBalance(){
