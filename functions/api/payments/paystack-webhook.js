@@ -107,8 +107,8 @@ async function onRequest(context){
   if(text(record.provider)!=='paystack'||!['NGN','USD'].includes(orderCurrency)||orderCurrency!==text(transaction.currency).toUpperCase()||!['paystack','international'].includes(orderMethod))return json({ok:false,error:'Payment provider, method or currency mismatch.'},409);
 
   const metadata=transaction.metadata?.ovyx||transaction.metadata?.ovyx_metadata||null;
-  if(metadata&&text(metadata.reference)!==reference)return json({ok:false,error:'Paystack metadata reference mismatch.'},409);
   const verifiedEmail=text(record.email,320).toLowerCase();
+  if(metadata&&(text(metadata.reference)!==reference||text(metadata.uid,160)!==text(record.uid,160)||text(metadata.email,320).toLowerCase()!==verifiedEmail))return json({ok:false,error:'Paystack account or reference metadata mismatch.'},409);
   if(!verifiedEmail)return json({ok:false,error:'Payment order has no verified account email.'},409);
 
   if(record.fulfillmentStatus==='fulfilled')return json({ok:true,alreadyFulfilled:true},200);
