@@ -66,6 +66,8 @@ const maxCard = appHtml.indexOf('<article class="ovyx-v31-plan-card max">');
 assert.ok(freeCard >= 0 && freeCard < proCard && proCard < maxCard, 'Plan markup must remain Free Trial, Pro, Max.');
 assert.ok(appHtml.includes('.ovyx-v31-plan-card.free{order:0}.ovyx-v31-plan-card.pro{order:1}.ovyx-v31-plan-card.max{order:2}'), 'Mobile plan ordering must preserve Free Trial before Pro and Max.');
 assert.ok(!appHtml.includes('.ovyx-v31-plan-card.pro{order:-1}'), 'Pro must never be forced ahead of Free Trial on mobile.');
-assert.ok(appHtml.includes("['BILLING & USAGE',['plan','usage','boosters']]"), 'Settings Plan, AI Usage and Token Boosters must be grouped under Billing & Usage.');
+assert.ok(appHtml.includes("['BILLING & USAGE',['plan','usage']]"), 'Settings Plan and AI Usage must remain grouped under Billing & Usage.');
+assert.ok(appHtml.includes('data-nav="sharing"') && appHtml.includes('data-nav="token-boosters"'), 'Token Boosters must be placed directly below Sharing in project navigation.');
+assert.ok(!appHtml.includes("['BILLING & USAGE',['plan','usage','boosters']]"), 'Token Boosters must not remain in the Settings Billing group.');
 console.log('OVYX mobile plan order and Settings billing navigation regressions passed.');
 
