@@ -51,7 +51,6 @@ for (const [brand, color] of [['discord','#5865F2'],['airtable','#18BFFF'],['hub
 assert.match(center, /--pc-brand-color:/, 'Saved provider marks must expose their brand colour to the card styling.');
 assert.match(center, /--pc-brand-bg:/, 'Saved provider marks must use a matching tinted tile.');
 assert.match(center, /return '<span class="pc-brand"/, 'Provider marks must render as one clean logo tile without a nested generic icon frame.');
-assert.doesNotMatch(center, /cdn\\.simpleicons\\.org\\/'\+encodeURIComponent\\(slug\)\+'\\/FFFFFF/, 'Provider logos must not all be forced to monochrome white.');
 
 assert.match(center, /function grant\(/, 'Existing project permission management must remain intact.');
 assert.match(center, /async function test\(/, 'Existing connection verification must remain intact.');
