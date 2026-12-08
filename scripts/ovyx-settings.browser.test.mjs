@@ -570,7 +570,7 @@ try {
     await page.waitForFunction(() => !!document.querySelector('#view-token-boosters #ovyx-v65-booster-balance')
       && !!document.querySelector('#view-token-boosters [data-ovyx-v86-booster-buybar]'));
     const boosterCopy = await boosters.innerText();
-    assert.match(boosterCopy, /Checkout requires sign-in and an available payment provider/i);
+    assert.match(boosterCopy, /Sign in to purchase.*payment provider is configured/i);
     assert.match(boosterCopy, /credited only after server verification/i);
     assert.equal(await boosters.locator('[data-boost-pack]').count(), 0,
       '[' + target.name + '] large Starter, Builder and Studio cards must not appear in Settings.');
