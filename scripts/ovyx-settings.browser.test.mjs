@@ -565,10 +565,10 @@ try {
     assert.match(await page.locator('#ovyx-usage-server-detail').innerText(), /Remaining: 65 tokens/i);
 
     console.log('[' + target.name + '] Settings stage: Token Booster');
-    await page.evaluate(() => window.OVYXSettings.show('boosters'));
-    const boosters = page.locator('[data-settings-panel="boosters"]');
-    await page.waitForFunction(() => !!document.querySelector('[data-settings-panel="boosters"] #ovyx-v65-booster-balance')
-      && !!document.querySelector('[data-settings-panel="boosters"] [data-ovyx-v86-booster-buybar]'));
+    await page.evaluate(() => window.Router.go('token-boosters'));
+    const boosters = page.locator('#view-token-boosters #ovyx-token-boosters-root');
+    await page.waitForFunction(() => !!document.querySelector('#view-token-boosters #ovyx-v65-booster-balance')
+      && !!document.querySelector('#view-token-boosters [data-ovyx-v86-booster-buybar]'));
     const boosterCopy = await boosters.innerText();
     assert.match(boosterCopy, /Checkout requires sign-in and an available payment provider/i);
     assert.match(boosterCopy, /credited only after server verification/i);
@@ -630,10 +630,10 @@ try {
     assert.match(await boosterModal.innerText(), /credited only after the payment provider confirms and the OVYX server verifies/i);
     await boosterModal.locator('[data-pack="builder"]').click();
     await boosterModal.locator('[data-currency]').selectOption('USD');
-    await page.waitForFunction(() => document.querySelector('#ovyx-v65-booster-modal [data-provider]')?.value === 'paystack');
-    assert.equal(await boosterModal.locator('[data-provider]').inputValue(), 'paystack');
-    await page.waitForFunction(() => document.querySelector('#ovyx-v65-booster-modal [data-provider-note]')?.textContent?.includes('International USD checkout attempts the configured Paystack provider'));
-    assert.match(await boosterModal.locator('[data-provider-note]').innerText(), /Availability is checked when you continue; errors stop the purchase/i);
+    await page.waitForFunction(() => document.querySelector('#ovyx-v65-booster-modal [data-provider]')?.value === 'stripe');
+    assert.equal(await boosterModal.locator('[data-provider]').inputValue(), 'stripe');
+    await page.waitForFunction(() => document.querySelector('#ovyx-v65-booster-modal [data-provider-note]')?.textContent?.includes('International USD checkout uses Stripe'));
+    assert.match(await boosterModal.locator('[data-provider-note]').innerText(), /merchant account is enabled/i);
 
     await page.evaluate(() => {
       const fakeUser = { uid: 'settings-booster-e2e', email: 'settings-booster@example.test', emailVerified: true, getIdToken: async () => 'test-only-browser-token' };
