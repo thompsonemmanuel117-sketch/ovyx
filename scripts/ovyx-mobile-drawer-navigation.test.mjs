@@ -7,14 +7,15 @@ const middleware = await readFile(new URL('../functions/_middleware.js', import.
 const source = await readFile(new URL('../index.html', import.meta.url), 'utf8');
 
 assert.doesNotThrow(() => new vm.Script(asset), 'Mobile drawer navigation runtime must parse.');
-assert.match(middleware, /ovyx-mobile-drawer-navigation\.js\?v=20261120-1/, 'Pages must load the mobile tap-navigation authority.');
-for (const route of ['home', 'webstudio', 'appstudio', 'templates', 'projects']) {
+assert.match(middleware, /ovyx-mobile-drawer-navigation\.js\?v=20261208-1/, 'Pages must load the mobile tap-navigation authority.');
+for (const route of ['home', 'webstudio', 'appstudio', 'templates', 'projects', 'token-boosters']) {
   assert.ok(asset.includes(route + ": '" + route + "'"), 'The mobile drawer must route ' + route + ' through Router.go.');
 }
 assert.match(asset, /#mobile-drawer \[data-mobile-nav\]/, 'Only actual mobile drawer navigation items may be intercepted.');
 assert.match(asset, /stopImmediatePropagation/, 'The delegated action must not run twice with the legacy inline handler.');
 assert.match(source, /data-mobile-nav="workspace"/, 'Manage Website keeps its existing mobile entry.');
 assert.match(source, /data-mobile-nav="sharing"/, 'Project Sharing keeps its existing mobile entry.');
+assert.match(source, /data-mobile-nav="token-boosters"/, 'Token Boosters must be available as a dedicated mobile navigation page.');
 
 let listener = null;
 let route = '';
@@ -47,7 +48,7 @@ listener({
 assert.equal(route, 'projects', 'A mobile Projects tap must navigate through the canonical Router.');
 assert.equal(prevented, true, 'The delegated route action must own the tap.');
 assert.equal(stopped, true, 'The old inline handler must not duplicate navigation.');
-assert.equal(closed, 0, 'Router.go owns normal route drawer closure.');
+assert.equal(closed, 1, 'The mobile drawer must close after routing to the selected page.');
 
 route = '';
 const desktopWindow = { ...windowMock, innerWidth: 1280 };
