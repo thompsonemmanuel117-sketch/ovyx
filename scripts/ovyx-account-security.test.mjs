@@ -70,5 +70,8 @@ assert.match(adminUsers, /setFirebaseAccountDisabled/, 'Account suspension must 
 const deletion = read('functions/api/account/delete.js');
 assert.match(deletion, /assertFreshAuth/, 'Account deletion must require recent authentication.');
 assert.match(deletion, /PRIVILEGED_ACCOUNT_DELETE_BLOCKED/, 'The root owner account must not be self-deleted.');
+assert.match(deletion, /deleteFirestoreDocumentTree\(context\.env, 'github_connections', uid\)/, 'Account deletion must remove the separate UID-keyed encrypted GitHub OAuth credential record.');
+assert.match(deletion, /ACCOUNT_GITHUB_CLEANUP_FAILED/, 'GitHub credential cleanup failure must stop account deletion success rather than being swallowed.');
+assert.match(deletion, /Connected GitHub credentials could not be removed/, 'GitHub credential cleanup failure must give the user a safe retry/support message.');
 
 console.log('OVYX account security tests passed: live plan expiry, shared RBAC, anonymous-route denial, Firebase verification, protected user data, verified checkout, idempotent payment fulfillment, server-owned token quotas and audited administration.');

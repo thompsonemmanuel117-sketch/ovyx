@@ -13397,7 +13397,7 @@ window.OVYXWebStudioNavigation.bind();
 <script id="ovyx-production-quota-and-account-final">(function(){
 'use strict';
 if(window.__OVYX_PRODUCTION_QUOTA_FINAL__)return;window.__OVYX_PRODUCTION_QUOTA_FINAL__=true;
-const $=id=>document.getElementById(id),Q=window.TokenQuotaRegistry;let serverQuota=null,syncing=null;
+const $=id=>document.getElementById(id),Q=window.TokenQuotaRegistry;let serverQuota=null,syncing=null,syncingUid='',quotaGeneration=0;
 const fmt=n=>Number(n||0).toLocaleString();
 function usageNode(){let n=document.querySelector('.ovyx-usage-mini');if(n)n.id='sidebar-token-usage';return n}
 function render(){
@@ -13412,7 +13412,7 @@ function render(){
  if(Q){Q.serverQuota=serverQuota;Q.serverBaseRemaining=remaining}
 }
 function apply(d){if(!d)return;serverQuota={plan:String(d.plan||'free').toLowerCase(),monthlyLimit:Number(d.monthlyLimit||50000),dailyLimit:Number(d.dailyLimit||4),current_monthly_tokens:Math.max(0,Number(d.current_monthly_tokens??0)),daily_prompts_allowance:Math.max(0,Number(d.daily_prompts_allowance??0)),is_monthly_exhausted:Boolean(d.is_monthly_exhausted)};window.OVYXServerQuota=serverQuota;render()}
-async function sync(){const u=user();if(!u){serverQuota=null;render();return null}if(syncing)return syncing;syncing=(async()=>{try{const t=await u.getIdToken(false),r=await fetch('/api/tokens/balance',{cache:'no-store',credentials:'same-origin',headers:{Authorization:'Bearer '+t,Accept:'application/json'}}),d=await r.json().catch(()=>({}));if(r.ok&&d.ok)apply(d);return d}catch(_){return null}finally{syncing=null}})();return syncing}
+async function sync(){const u=user(),uid=String(u&&u.uid||'');if(!uid){quotaGeneration+=1;syncing=null;syncingUid='';serverQuota=null;window.OVYXServerQuota=null;render();return null}if(syncing&&syncingUid===uid)return syncing;const generation=++quotaGeneration;syncingUid=uid;const promise=(async()=>{try{const t=await u.getIdToken(false);if(generation!==quotaGeneration||String(user()?.uid||'')!==uid)return null;const r=await fetch('/api/tokens/balance',{cache:'no-store',credentials:'same-origin',headers:{Authorization:'Bearer '+t,Accept:'application/json'}}),d=await r.json().catch(()=>({}));if(generation!==quotaGeneration||String(user()?.uid||'')!==uid)return null;if(r.ok&&d.ok)apply(d);return d}catch(_){return null}finally{if(generation===quotaGeneration&&syncingUid===uid){syncing=null;syncingUid=''}}})();syncing=promise;return promise}
 function user(){return window.firebase?.auth?.().currentUser||null}
 function modal(){let m=$('ovyx-daily-ration-modal');if(m)return m;m=document.createElement('div');m.id='ovyx-daily-ration-modal';m.className='ovyx-daily-ration-backdrop';m.hidden=true;m.innerHTML='<div class="ovyx-daily-ration-card" role="dialog" aria-modal="true"><div class="ovyx-daily-ration-kicker">DAILY AI LIMIT</div><h2>Daily AI limit reached</h2><p>You have reached todays AI request limit. Your allowance resets at midnight, or you can upgrade your plan.</p><button type="button" data-close-ration>Close</button></div>';document.body.appendChild(m);m.addEventListener('click',e=>{if(e.target===m||e.target.closest('[data-close-ration]'))m.hidden=true});return m}
 function showBlock(){modal().hidden=false}
@@ -13435,7 +13435,7 @@ function patchDelete(){const b=$('profile-delete-action');if(!b||b.dataset.ovyxD
 function auth(){return window.firebase?.auth?.()}
 function setLive(){try{window.MasterProductionSwitch&&(window.MasterProductionSwitch.isLive=false,window.MasterProductionSwitch.renderUI?.());localStorage.setItem('ovyx_master_production_live','false')}catch(_){ }document.documentElement.dataset.ovyxRuntimeState='locked'}
 function install(){patchQuotaFetch();render();patchAI();patchDelete();sync()}
-document.addEventListener('firebase-auth-state-ready',e=>{patchDelete();if(e?.detail?.user)sync();else{serverQuota=null;render()}},{passive:true});
+window.addEventListener('firebase-auth-state-ready',e=>{patchDelete();if(e?.detail?.user)sync();else{quotaGeneration+=1;syncing=null;syncingUid='';serverQuota=null;window.OVYXServerQuota=null;render()}},{passive:true});
 document.addEventListener('ovyx:view-changed',()=>setTimeout(install,0),{passive:true});
 setInterval(()=>{patchAI();patchDelete()},1200);setInterval(sync,60000);setTimeout(install,300);
 window.OVYXQuota={sync,apply,showDailyRationModal:showBlock,get:()=>serverQuota};

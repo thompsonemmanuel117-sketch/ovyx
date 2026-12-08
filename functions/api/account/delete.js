@@ -104,11 +104,18 @@ export async function onRequestPost(context) {
     // deleted account cannot leave encrypted provider credentials, logos or brand rules behind.
     const emailTreeDeleted = await deleteFirestoreDocumentTree(context.env, 'users', email);
 
-    // Remove the trusted GitHub connection record, if one exists.
+    // GitHub OAuth credentials are encrypted in this separate UID-keyed collection.
+    // Do not report account deletion as complete if credential cleanup fails.
     try {
       await deleteFirestoreDocumentTree(context.env, 'github_connections', uid);
     } catch (error) {
-      console.warn('[OVYX ACCOUNT DELETE] github connection cleanup failed', error);
+      console.warn('[OVYX ACCOUNT DELETE] GitHub credential cleanup failed', {
+        code: error?.code || 'UNKNOWN',
+      });
+      throw Object.assign(
+        new Error('Connected GitHub credentials could not be removed. Please retry account deletion or contact support.'),
+        { status: 503, code: 'ACCOUNT_GITHUB_CLEANUP_FAILED' }
+      );
     }
 
     // Remove server-side mobile build payloads belonging to this account.
