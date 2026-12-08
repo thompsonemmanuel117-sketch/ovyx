@@ -8,7 +8,8 @@
     webstudio: 'webstudio',
     appstudio: 'appstudio',
     templates: 'templates',
-    projects: 'projects'
+    projects: 'projects',
+    'token-boosters': 'token-boosters'
   });
 
   function closeDrawer() {
