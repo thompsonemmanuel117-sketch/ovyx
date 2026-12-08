@@ -99,4 +99,25 @@ async function verifyWebhookSignature(rawBody,signatureHeader,secret,nowSeconds=
   const expected=new Uint8Array(digest);
   return signatures.some(signature=>constantTimeEqual(signature,expected));
 }
-module.exports={createCheckoutSession,retrieveCheckoutSession,verifyWebhookSignature,stripeRequest};
+
+async function createRefund(env,{paymentIntent,amount,currency='USD',reason,reference,idempotencyKey}){
+  const intent=text(paymentIntent,255);
+  if(!intent)throw Object.assign(new Error('A Stripe PaymentIntent is required for a refund.'),{status:400,code:'STRIPE_REFUND_PAYMENT_INTENT_REQUIRED'});
+  const normalizedCurrency=text(currency,8).toLowerCase();
+  if(normalizedCurrency!=='usd')throw Object.assign(new Error('Stripe refunds are configured for USD payments.'),{status:400,code:'STRIPE_REFUND_CURRENCY_INVALID'});
+  const minorAmount=Math.round(Number(amount)*100);
+  if(!Number.isSafeInteger(minorAmount)||minorAmount<=0)throw Object.assign(new Error('Invalid Stripe refund amount.'),{status:400,code:'STRIPE_REFUND_AMOUNT_INVALID'});
+  const params={
+    payment_intent:intent,
+    amount:String(minorAmount),
+    currency:normalizedCurrency,
+    reason:'requested_by_customer',
+    'metadata[ovyx_reference]':text(reference,160),
+    'metadata[ovyx_reason]':text(reason,200)
+  };
+  const refund=await stripeRequest(env,'/refunds',{params,idempotencyKey:idempotencyKey||`ovyx-refund-${text(reference,160)}`});
+  if(!refund?.id||!refund?.status)throw Object.assign(new Error('Stripe did not return a refund reference and status.'),{status:502,code:'STRIPE_REFUND_RESPONSE_INVALID'});
+  return {success:true,id:String(refund.id),refundReference:String(refund.id),status:String(refund.status).toUpperCase(),data:refund};
+}
+
+module.exports={createCheckoutSession,retrieveCheckoutSession,createRefund,verifyWebhookSignature,stripeRequest};
