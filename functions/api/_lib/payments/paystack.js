@@ -44,9 +44,9 @@ async function initializePayment(env,{reference,amount,currency,email,uid,custom
   if(String(currency).toUpperCase()!=='NGN')throw Object.assign(new Error('Paystack checkout is configured for Nigerian NGN payments.'),{status:400,code:'PAYSTACK_CURRENCY_REQUIRED'});
   const total=Math.round(Number(amount)*100);
   if(!Number.isSafeInteger(total)||total<=0)throw Object.assign(new Error('Invalid Paystack amount.'),{status:400,code:'INVALID_AMOUNT'});
-  const metadata={
+  const metadata=JSON.stringify({
     ovyx:{uid:String(uid),email:String(email).toLowerCase(),reference:String(reference),product:String(productName||''),description:String(description||'')}
-  };
+  });
   const result=await request(env,'/transaction/initialize',{
     email:String(email).toLowerCase(),
     amount:String(total),
