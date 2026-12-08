@@ -48,7 +48,7 @@ try {
     assert.equal(await desktopNav.evaluate(el => el.classList.contains('text-white')), true,
       '[' + target.name + '] The active project page must be highlighted in the desktop sidebar.');
     const mobileNav = page.locator('#mobile-drawer [data-mobile-nav="personal-connections"]');
-    assert.match(await mobileNav.innerText(), /Personal Connections/);
+    assert.match(await mobileNav.textContent(), /Personal Connections/);
 
     const pageRoot = page.locator('#view-personal-connections');
     await pageRoot.locator('.pc-hero').waitFor({ state: 'visible', timeout: 15000 });
