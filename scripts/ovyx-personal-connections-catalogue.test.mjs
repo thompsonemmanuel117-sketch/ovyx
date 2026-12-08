@@ -55,6 +55,9 @@ assert.doesNotMatch(center, /new MutationObserver\(mount\)/, 'Do not run a full-
 assert.match(center, /ovyx:view-changed/, 'The connection page must react to canonical route changes.');
 assert.match(middleware, /ovyx-personal-connections-catalogue\.js\?v=/, 'The catalogue runtime must be loaded by Pages middleware.');
 assert.match(headers, /\/assets\/ovyx-personal-connections-catalogue\.js[\s\S]*?Cache-Control: no-store/, 'The catalogue runtime must not be served stale.');
+assert.match(headers, /\/assets\/ovyx-personal-connections-center\.js[\s\S]*?Cache-Control: no-store/, 'The connection controller must not be served stale.');
+assert.match(middleware, /ovyx-personal-connections-center\.js\?v=20261208-1/);
+assert.match(middleware, /ovyx-personal-connections-catalogue\.js\?v=20261208-2/);
 assert.ok(packageJson.scripts.test.includes('scripts/ovyx-personal-connections-catalogue.test.mjs'), 'The catalogue regression test must run in the full test suite.');
 
 console.log('Personal Connections catalogue tests passed: branded service discovery, honest OAuth and adapter status, safe connection handoff, and preservation of existing account controls.');
