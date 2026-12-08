@@ -59,6 +59,12 @@ try {
     assert.equal(count, 15, '[' + target.name + '] all 15 Settings categories must be present exactly once.');
     const categoryIds = await navItems.evaluateAll(items => items.map(item => item.dataset.settingsNav));
     assert.equal(new Set(categoryIds).size, 15, '[' + target.name + '] Settings navigation must not contain duplicate categories.');
+    const groupOrder = await root.locator('.ovyx-settings-nav-group').evaluateAll(groups => groups.map(group => group.dataset.settingsGroup));
+    assert.deepEqual(groupOrder, ['GENERAL', 'WORKSPACE', 'ACCOUNT', 'AI & AUTOMATION', 'BILLING & USAGE'], '[' + target.name + '] Settings groups must follow the approved information hierarchy.');
+    const groupedCategoryIds = await root.locator('.ovyx-settings-nav-group').evaluateAll(groups => groups.map(group => Array.from(group.querySelectorAll('[data-settings-nav]')).map(item => item.dataset.settingsNav)));
+    assert.deepEqual(groupedCategoryIds, [['general', 'appearance', 'notifications', 'shortcuts'], ['workspace', 'editor', 'brand-identity', 'connections'], ['profile', 'security', 'privacy'], ['ai'], ['plan', 'usage', 'boosters']], '[' + target.name + '] related Settings categories must stay together and in a predictable order.');
+    assert.equal(await root.locator('.ovyx-settings-nav-group [data-settings-nav="general"]').count(), 1, '[' + target.name + '] General must be the first Settings category.');
+
     await page.waitForFunction(() => document.querySelectorAll('#view-settings [data-settings-panel]').length === 15, null, { timeout: 15000 });
     for (const [query, expected] of [['Brand Identity Lock', 'brand-identity'], ['Personal Connections', 'connections']]) {
       const search = root.locator('#ovyx-settings-search');

@@ -163,8 +163,10 @@
     if (/^#f59e0b$/i.test(accent)) accent = root.dataset.ovyxMode === 'light' ? '#806331' : '#C2A36B';
     if (!/^#[0-9a-f]{6}$/i.test(accent)) accent = computed.getPropertyValue('--ovyx-platform-accent').trim() ||
       computed.getPropertyValue('--accent').trim() || '#E8B64F';
+    const ink = contrastInk(accent);
     root.style.setProperty('--ovyx-template-action-accent', accent);
-    root.style.setProperty('--ovyx-template-action-ink', contrastInk(accent));
+    root.style.setProperty('--ovyx-template-action-ink', ink);
+    return { accent, ink };
   }
 
   function styles() {
@@ -269,7 +271,7 @@
     const surface = ensureSurface();
     if (!surface) return;
     styles();
-    syncThemeAccent();
+    const themeAction = syncThemeAccent();
     const { feed, view } = surface;
     view.classList.add('v57-templates-ready');
     feed.style.setProperty('visibility', 'visible', 'important');
@@ -315,7 +317,7 @@
         '<h4>' + escapeHtml(item.title) + '</h4><p>' + escapeHtml(item.description || 'A published OVYX website foundation.') + '</p>' +
         '<div class="ovyx-template-card-stats"><span>' + pageCount + (pageCount === 1 ? ' page' : ' pages') + '</span><span>' + sectionCount + (sectionCount === 1 ? ' section' : ' sections') + '</span></div>' +
         '<div class="ovyx-template-card-actions"><button type="button" class="ovyx-template-action" data-ovyx-template-action="preview" data-template-id="' + escapeHtml(item.id) + '">Preview</button>' +
-        '<button type="button" class="ovyx-template-action primary" style="background:var(--ovyx-template-action-accent,var(--ovyx-platform-accent,#e8b64f))!important;border-color:var(--ovyx-template-action-accent,var(--ovyx-platform-accent,#e8b64f))!important;color:var(--ovyx-template-action-ink,#090909)!important" data-ovyx-template-action="use" data-template-id="' + escapeHtml(item.id) + '">' + (locked ? 'View plans' : 'Use template') + '</button></div></div></article>';
+        '<button type="button" class="ovyx-template-action primary" style="background-color:' + escapeHtml(themeAction.accent) + '!important;border-color:' + escapeHtml(themeAction.accent) + '!important;color:' + escapeHtml(themeAction.ink) + '!important" data-ovyx-template-action="use" data-template-id="' + escapeHtml(item.id) + '">' + (locked ? 'View plans' : 'Use template') + '</button></div></div></article>';
     }).join('') + '</div>' +
       (state.pageToken ? '<div class="ovyx-template-more"><button type="button" class="ovyx-template-action" data-ovyx-template-action="more">Load more templates</button></div>' : '');
   }
