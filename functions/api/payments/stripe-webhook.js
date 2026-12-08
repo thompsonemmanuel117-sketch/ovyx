@@ -50,6 +50,7 @@ async function onRequest(context){
     text(metadata.ovyx_uid)!==text(record.uid,160)||
     text(metadata.ovyx_product_type)!==text(record.productType,40)||
     text(metadata.ovyx_product_id)!==text(record.productId,80)||
+    text(metadata.ovyx_tokens)!==String(Math.max(0,Number(record.tokens)||0))||
     text(session.currency,8).toUpperCase()!==currency||
     !Number.isFinite(expectedAmount)||expectedAmount<=0||!Number.isSafeInteger(expectedMinor)||expectedMinor<=0||
     Number(session.amount_total)!==expectedMinor){
