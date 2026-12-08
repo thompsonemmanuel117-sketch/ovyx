@@ -334,41 +334,15 @@ try {
     await assertSingleProfileRenderer('Profile after refresh');
     await page.evaluate(() => window.OVYXSettings.show('general'));
 
-    // Regression: Personal Connections must only occupy its own Settings
-    // category and must release all special visibility state on every other tab.
+    // Personal Connections now has its own project route, not a Settings category.
     const settingsCategories = await page.locator('#view-settings [data-settings-nav]').evaluateAll(nodes =>
       Array.from(new Set(nodes.map(node => String(node.dataset.settingsNav || '').trim()).filter(Boolean)))
     );
-    assert.ok(settingsCategories.includes('connections'), '[' + target.name + '] Personal Connections must remain available as a real Settings category.');
-    for (const category of settingsCategories) {
-      await page.evaluate(id => window.OVYXSettings.show(id), category);
-      await page.waitForFunction(expected => {
-        const root = document.getElementById('view-settings');
-        const panel = root?.querySelector('[data-settings-panel="connections"]');
-        const active = String(window.OVYXSettings?.current || '') === 'connections';
-        return !!panel && panel.hidden === !active && panel.classList.contains('is-v91-active') === active;
-      }, category, { timeout: 1500 }).catch(() => {});
-      const panelState = await page.evaluate(() => {
-        const root = document.getElementById('view-settings');
-        const connection = root?.querySelector('[data-settings-panel="connections"]');
-        const activeNav = root?.querySelector('[data-settings-nav].active');
-        return {
-          current: String(window.OVYXSettings?.current || ''),
-          activeNav: String(activeNav?.dataset.settingsNav || ''),
-          connectionHidden: !!connection?.hidden,
-          connectionActiveClass: !!connection?.classList.contains('is-v91-active'),
-          connectionDisplay: connection ? getComputedStyle(connection).display : 'missing',
-          connectionInlineDisplayPriority: connection?.style.getPropertyPriority('display') || ''
-        };
-      });
-      assert.equal(panelState.current, category, '[' + target.name + '] Selecting ' + category + ' must preserve that selected Settings category.');
-      assert.equal(panelState.activeNav, category, '[' + target.name + '] The active Settings nav must match ' + category + '.');
-      const connectionShouldShow = category === 'connections';
-      assert.equal(panelState.connectionHidden, !connectionShouldShow, '[' + target.name + '] Connections hidden state must match selection of ' + category + '.');
-      assert.equal(panelState.connectionActiveClass, connectionShouldShow, '[' + target.name + '] Connections must not remain active beneath ' + category + '.');
-      assert.equal(panelState.connectionDisplay !== 'none', connectionShouldShow, '[' + target.name + '] Personal Connections must not remain visible outside its own category.');
-      assert.equal(panelState.connectionInlineDisplayPriority, '', '[' + target.name + '] The Connections guard must not pin display with an inline !important override.');
-    }
+    assert.ok(!settingsCategories.includes('connections'), '[' + target.name + '] Personal Connections must be removed from Settings categories.');
+    assert.equal(await page.locator('#view-settings [data-settings-nav="connections"]').count(), 0);
+    assert.equal(await page.locator('#view-settings [data-settings-panel="connections"]').count(), 0);
+    assert.equal(await page.locator('#app-sidebar [data-nav="personal-connections"]').count(), 1,
+      '[' + target.name + '] Personal Connections must remain available in project navigation.');
 
     await page.evaluate(() => window.OVYXSettings.show('appearance'));
     // Appearance: one click must have one canonical owner, one preview, and no premature storage write.

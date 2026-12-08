@@ -5,9 +5,11 @@ import vm from 'node:vm';
 const nav = await readFile(new URL('../assets/ovyx-navigation-reliability.js', import.meta.url), 'utf8');
 const pageCss = await readFile(new URL('../assets/css/ovyx-ai-assistant-page.css', import.meta.url), 'utf8');
 const middleware = await readFile(new URL('../functions/_middleware.js', import.meta.url), 'utf8');
+const headers = await readFile(new URL('../_headers', import.meta.url), 'utf8');
 assert.doesNotThrow(() => new vm.Script(nav));
-assert.match(middleware, /ovyx-navigation-reliability\.js\?v=20261126-1/);
+assert.match(middleware, /ovyx-navigation-reliability\.js\?v=20261208-3/);
 assert.match(middleware, /ovyx-ai-assistant-page\.css\?v=20261126-2/);
+assert.match(headers, /\/assets\/ovyx-navigation-reliability\.js[\s\S]*?Cache-Control: no-store/);
 assert.match(pageCss, /#view-ai-assistant #kernel-brain-bot-panel\.ovyx-native-workspace #bot-chat-history \.ovyx-native-welcome\s*\{[\s\S]*?background:\s*transparent\s*!important;[\s\S]*?box-shadow:\s*none\s*!important;[\s\S]*?padding:\s*0\s*!important;/,
   'The old opaque welcome board must be removed without deleting its message.');
 
@@ -68,14 +70,17 @@ for (const [attr, value, expected] of [
   ['data-v52-account', 'settings', 'settings'],
   ['data-v52-account', 'ai-assistant', 'ai-assistant'],
   ['data-mobile-nav', 'projects', 'projects'],
-  ['data-nav', 'settings', 'settings']
+  ['data-nav', 'settings', 'settings'],
+  ['data-nav', 'personal-connections', 'personal-connections'],
+  ['data-nav', 'connections', 'personal-connections'],
+  ['data-mobile-nav', 'personal-connections', 'personal-connections']
 ]) {
   const result = click({ attr, value, context: true });
   assert.equal(routed.at(-1), expected, value + ' must route to the canonical destination.');
   assert.equal(result.prevented, true);
   assert.equal(result.stopped, true);
 }
-assert.equal(closed, 6, 'Mobile navigation should close the drawer after successful route changes.');
+assert.equal(closed, 9, 'Mobile navigation should close the drawer after successful route changes.');
 
 routed = [];
 const labelRoutes = [

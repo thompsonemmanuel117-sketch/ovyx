@@ -21,9 +21,11 @@ assert.doesNotMatch(ui, /\.ovyx-connect-cta\{position:fixed/);
 assert.doesNotMatch(ui, /function hasConnectionsView/);
 assert.match(html, /class="ovyx-v91-personal-ai-btn" data-ovyx-personal-ai-manager/);
 assert.match(html, /<h2>Personal Connections<\/h2>/);
-assert.match(html, /addNav\('connections','Personal Connections','Your apps, APIs and personal AI keys'/);
+assert.doesNotMatch(html, /addNav\('connections','Personal Connections','Your apps, APIs and personal AI keys'/, 'Personal Connections must no longer be a Settings category.');
+assert.match(html, /id="view-personal-connections"/, 'Personal Connections must have its own routed page.');
+assert.match(html, /data-nav="personal-connections"/, 'Desktop navigation must expose the dedicated page.');
 assert.doesNotMatch(html, /async function renderConnections\(panel\)/);
-assert.match(html, /S\.current=id;window\.dispatchEvent\(new CustomEvent\('ovyx-settings-rendered'\)\);return true/);
+assert.doesNotMatch(html, /if\(id==='connections'\)\{main\.querySelectorAll/, 'Settings must not own the Personal Connections route.');
 assert.doesNotMatch(html, /Universal Connections &amp; Tier Limits/);
 assert.doesNotMatch(html, /Universal Connections|UniversalConnections|renderConnectionsPanel/);
 assert.match(html, /const PersonalConnections=/);
@@ -64,7 +66,7 @@ assert.match(center, /function connectionNotice/);
 assert.match(center, /Successfully connected/);
 assert.match(center, /Connection saved securely/);
 assert.match(center, /setAttribute\('role','status'\)/);
-assert.ok(center.includes("window.addEventListener('ovyx-settings-rendered'"));
+assert.ok(center.includes("window.addEventListener('ovyx:view-changed'"));
 // Project-grant decoration runs from a document-wide MutationObserver. Its
 // duplicate guard must find the button it just appended, preventing a mutation
 // loop from starving the rest of the deferred app-shell scripts.

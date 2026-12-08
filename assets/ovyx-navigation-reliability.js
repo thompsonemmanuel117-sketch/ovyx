@@ -10,7 +10,7 @@
     workspace: 'workspace', 'manage-website': 'workspace',
     projects: 'projects', project: 'projects',
     templates: 'templates', template: 'templates',
-    settings: 'settings', 'account-settings': 'settings', connections: 'settings',
+    settings: 'settings', 'account-settings': 'settings', connections: 'personal-connections', 'personal-connections': 'personal-connections', 'token-boosters': 'token-boosters',
     plans: 'pricing', plan: 'pricing', pricing: 'pricing', billing: 'pricing',
     help: 'support', faq: 'support', support: 'support',
     assistant: 'ai-assistant', ai: 'ai-assistant', 'ai-assistant': 'ai-assistant',
@@ -163,6 +163,23 @@
       ? window.requestAnimationFrame(run) : window.setTimeout(run, 16);
   }
 
+  function syncActiveNavigation(view) {
+    if (typeof document.querySelectorAll !== 'function') return;
+    const activeView = String(view || window.KernelState?.activeView || '').replace(/^view-/, '').trim().toLowerCase();
+    document.querySelectorAll('#app-sidebar [data-nav]').forEach(item => {
+      const active = String(item.getAttribute('data-nav') || '').trim().toLowerCase() === activeView;
+      item.classList.toggle('text-white', active);
+      item.classList.toggle('bg-white/[0.08]', active);
+      item.classList.toggle('active', active);
+      item.setAttribute('aria-current', active ? 'page' : 'false');
+    });
+    document.querySelectorAll('#mobile-drawer [data-mobile-nav]').forEach(item => {
+      const active = String(item.getAttribute('data-mobile-nav') || '').trim().toLowerCase() === activeView;
+      item.classList.toggle('active', active);
+      item.setAttribute('aria-current', active ? 'page' : 'false');
+    });
+  }
+
   // A single document capture listener survives replaced drawers and catches
   // clicks on nested icons/text inside the real navigation controls.
   document.addEventListener('click', handleNavigation, true);
@@ -173,10 +190,11 @@
     observer.observe(document.body, { childList: true, subtree: true });
   }
   window.addEventListener('ovyx:mobile-drawer-opened', scheduleSync, { passive: true });
-  window.addEventListener('ovyx:view-changed', scheduleSync, { passive: true });
+  window.addEventListener('ovyx:view-changed', event => { syncActiveNavigation(event?.detail?.view); scheduleSync(); }, { passive: true });
+  window.addEventListener('popstate', () => syncActiveNavigation(), { passive: true });
   window.addEventListener('resize', scheduleSync, { passive: true });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', scheduleSync, { once: true });
-  else scheduleSync();
+  else { scheduleSync(); syncActiveNavigation(); }
 
   window.OVYXNavigationReliability = Object.freeze({ version: 2, refresh: scheduleSync });
 })();
