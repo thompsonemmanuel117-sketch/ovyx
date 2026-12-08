@@ -73,6 +73,8 @@ async function onRequestGet(context){
   }
 
   const normalized=status==='success'||status==='paid'?'success':status==='failed'||status==='fail'||status==='canceled'||status==='cancel'||status==='expired'?'failed':'pending';
+  // A provider-confirmed payment is not displayed as fulfilled until the signed webhook has credited the account.
+  const customerStatus=normalized==='success'&&payment.fulfillmentStatus!=='fulfilled'?'pending':normalized;
   const now=new Date().toISOString();
   await firestoreSet(context.env,['payment_orders',reference],{
     lastQueriedStatus:status,
@@ -88,13 +90,15 @@ async function onRequestGet(context){
     provider,
     paymentMethod:String(payment.paymentMethod||provider),
     reference,
-    status:normalized,
+    status:customerStatus,
+    paymentVerified:normalized==='success',
     providerStatus:status,
     plan:payment.plan||null,
     productType:payment.productType||null,
     productId:payment.productId||null,
     currency:String(payment.currency||'').toUpperCase(),
     amount:Number(payment.amount||0),
+    tokens:Number(payment.tokens||0),
     fulfillmentStatus:String(payment.fulfillmentStatus||'unfulfilled'),
     fulfilled:payment.fulfillmentStatus==='fulfilled',
     serverAuthoritative:true,
