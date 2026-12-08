@@ -9642,7 +9642,7 @@ async function beginSubscriptionCheckout(){
   const fullName=clean(modal.querySelector('[data-full-name]')?.value||modal.querySelector('#stripe-cardholder')?.value||auth()?.displayName||'OVYX Customer');
   if(currency==='NGN'&&!/^\+?[0-9]{7,15}$/.test(phone))throw new Error('Enter a valid Nigerian phone number for OPAY checkout.');
   const t=await authToken();const r=await fetch('/api/payments/create',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json',Authorization:'Bearer '+t},credentials:'same-origin',body:JSON.stringify({productType:'subscription',productId:tier,plan:tier,currency,provider,phone,userFullName:fullName})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d?.error||d?.message||'Payment initialization failed.');
-  const url=d.authorizationUrl||d.checkoutUrl;if(!url)throw new Error('Secure checkout could not be opened. Please try again.');window.location.assign(url);
+  const url=d.checkoutUrl||d.authorizationUrl;if(!url)throw new Error('Secure checkout could not be opened. Please try again.');window.location.assign(url);
 }
 function patchPaymentModal(){
   const modal=$('checkout-elements-modal');if(!modal||modal.dataset.v65Payment==='1')return;modal.dataset.v65Payment='1';
@@ -9662,8 +9662,8 @@ function patchBoosterCheckout(){
     const btn=e.target.closest?.('#ovyx-v65-booster-modal [data-pay]');if(!btn)return;
     e.preventDefault();e.stopImmediatePropagation();
     const modal=btn.closest('#ovyx-v65-booster-modal');const user=auth();if(!user){toast('Sign in before buying a Token Booster.','warn');return}
-    const pack=PACKS[String(modal?.querySelector('[data-pack].selected')?.dataset.pack||'starter')];const currency=String(modal?.querySelector('[data-currency]')?.value||'NGN').toUpperCase();const provider=currency==='NGN'?'opay':'paystack';const status=modal.querySelector('[data-status]');btn.disabled=true;btn.textContent='OPENING SECURE CHECKOUT…';
-    try{const t=await authToken();const r=await fetch('/api/payments/create',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+t,Accept:'application/json'},credentials:'same-origin',body:JSON.stringify({productType:'token_booster',productId:pack.id,currency,provider})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d?.error||d?.message||'Payment initialization failed.');const url=d.authorizationUrl||d.checkoutUrl;if(!url)throw new Error('Secure checkout could not be opened. Please try again.');window.location.assign(url)}catch(err){if(status)status.textContent=err.message||'Payment failed.';toast(err.message||'Payment could not be started.','error');btn.disabled=false;btn.textContent='CONTINUE TO SECURE PAYMENT';}
+    const pack=PACKS[String(modal?.querySelector('[data-pack].selected')?.dataset.pack||'starter')];const currency=String(modal?.querySelector('[data-currency]')?.value||'NGN').toUpperCase();const provider=currency==='NGN'?'paystack':'stripe';const status=modal.querySelector('[data-status]');btn.disabled=true;btn.textContent='OPENING SECURE CHECKOUT…';
+    try{const t=await authToken();const idempotencyKey='ovyx-booster-'+crypto.randomUUID();const r=await fetch('/api/payments/create',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+t,Accept:'application/json','Idempotency-Key':idempotencyKey},credentials:'same-origin',body:JSON.stringify({productType:'token_booster',productId:pack.id,currency,provider})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d?.error||d?.message||'Payment initialization failed.');const url=d.authorizationUrl||d.checkoutUrl;if(!url)throw new Error('Secure checkout could not be opened. Please try again.');window.location.assign(url)}catch(err){if(status)status.textContent=err.message||'Payment failed.';toast(err.message||'Payment could not be started.','error');btn.disabled=false;btn.textContent='CONTINUE TO SECURE PAYMENT';}
   },true);
 }
 function normalizeBoosterProviderUI(){
@@ -11329,9 +11329,9 @@ window.addEventListener('pageshow',()=>setTimeout(install,0),{passive:true});
   const $=id=>document.getElementById(id);
   const esc=s=>String(s??'').replace(/[&<>'"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[m]));
   const PACKS=[
-    {id:'starter',name:'Starter',tokens:100000,ngn:350000,usd:299},
-    {id:'builder',name:'Builder',tokens:500000,ngn:1200000,usd:999},
-    {id:'studio',name:'Studio',tokens:1500000,ngn:3000000,usd:2499}
+    {id:'starter',name:'Starter',tokens:100000,ngn:3500,usd:2.99},
+    {id:'builder',name:'Builder',tokens:500000,ngn:12000,usd:9.99},
+    {id:'studio',name:'Studio',tokens:1500000,ngn:30000,usd:24.99}
   ];
   const state={selected:'starter',currency:'NGN',provider:'paystack',poll:null};
   const toast=(msg,type='info')=>{try{window.showToast?.(msg,type)}catch(e){console.warn('[OVYX runtime]',e)}};
