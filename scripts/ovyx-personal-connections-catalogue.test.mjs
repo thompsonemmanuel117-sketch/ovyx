@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const catalogue = read('assets/ovyx-personal-connections-catalogue.js');
 const center = read('assets/ovyx-personal-connections-center.js');
+const brandIcons = read('assets/ovyx-provider-brand-icons.js');
 const middleware = read('functions/_middleware.js');
 const headers = read('_headers');
 const packageJson = JSON.parse(read('package.json'));
@@ -46,10 +47,10 @@ assert.match(center, /Your connections\. One secure home\./, 'The existing Perso
 assert.match(center, /OVYXProviderBrandIcons.*render/, 'Saved cards must use bundled provider marks.');
 assert.doesNotMatch(center, /cdn\.simpleicons\.org|google\.com\/s2\/favicons/, 'Saved marks must not depend on remote hosts.');
 for (const [brand, color] of [['discord','#5865F2'],['airtable','#18BFFF'],['hubspot','#FF7A59'],['anthropic','#D97757'],['supabase','#3ECF8E'],['cloudflare','#F38020']]) {
-  assert.ok(center.includes("'" + color + "'"), 'Saved ' + brand + ' logo must use its recognizable brand colour.');
+  assert.ok(brandIcons.includes("'" + brand + "'" ) && brandIcons.includes("'" + color + "'"), 'Saved ' + brand + ' mark must use its registered brand colour.');
 }
-assert.match(center, /--pc-brand-color:/, 'Saved provider marks must expose their brand colour to the card styling.');
-assert.match(center, /--pc-brand-bg:/, 'Saved provider marks must use a matching tinted tile.');
+assert.match(brandIcons, /fill=\"\'+bg\'+\"/, 'Bundled provider marks must use their local branded tile background.');
+assert.match(brandIcons, /stroke=\"\'+color\'+\"/, 'Bundled provider marks must use their local brand colour.');
 assert.match(center, /return '<span class="pc-brand"/, 'Provider marks must render as one clean logo tile without a nested generic icon frame.');
 
 assert.match(center, /function grant\(/, 'Existing project permission management must remain intact.');
