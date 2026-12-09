@@ -47,6 +47,7 @@ assert.match(catalogue, /setAttribute\('aria-label', 'Service catalogue'\)/);
 assert.match(center, /Your connections\. One secure home\./, 'The existing Personal Connections centre must remain intact.');
 assert.match(center, /OVYXProviderBrandIcons.*render/, 'Saved cards must use bundled provider marks.');
 assert.match(center, /function brandIcon\(x,size=40\)\{const name=String\(x\?\.oauthProvider\|\|x\?\.provider\|\|x\?\.service\|\|x\?\.name\|\|kind\(x\?\.type\)\)/, 'Saved cards must resolve brand artwork from the OAuth/provider identity before a user-defined connection name.');
+assert.match(center, /const hasMark=renderer\?\.hasMark\(name\)===true;const width=hasMark\?size:Math\.round\(size\*1\.8\)/, 'Saved cards must give full-width wordmark fallbacks enough room instead of clipping them inside square logo tiles.');
 assert.doesNotMatch(center, /cdn\.simpleicons\.org|google\.com\/s2\/favicons/, 'Saved marks must not depend on remote hosts.');
 for (const [brand, color] of [['discord','#5865F2'],['airtable','#18BFFF'],['hubspot','#FF7A59'],['anthropic','#D97757'],['supabase','#3ECF8E'],['cloudflare','#F38020']]) {
   assert.ok(brandIcons.includes("'" + brand + "'" ) && brandIcons.includes("'" + color + "'"), 'Saved ' + brand + ' mark must use its registered brand colour.');
@@ -67,13 +68,18 @@ assert.equal(notionSvg.includes('fill="#FFFFFF"'), true, 'Notion must include th
 const driveSvg = iconWindow.OVYXProviderBrandIcons.render('Google Drive', 44);
 assert.equal(driveSvg.includes('linearGradient'), true, 'Google Drive must retain its full multicolour mark.');
 assert.equal(driveSvg.includes('xlink:href'), false, 'Google Drive SVG references must use browser-safe href attributes.');
+const paystackWordmark = iconWindow.OVYXProviderBrandIcons.render('Paystack', 44);
+assert.match(paystackWordmark, /width="79" height="26"/, 'Fallback wordmarks must preserve the SVG viewBox aspect ratio instead of stretching or cropping.');
+assert.equal(paystackWordmark.includes('fill="#00C3F7"'), true, 'Paystack fallback must use its registered brand colour.');
+for (const provider of ['Paystack','Flutterwave','OPay']) assert.equal(iconWindow.OVYXProviderBrandIcons.hasMark(provider), false, provider + ' must use an intentional wordmark fallback until verified artwork is bundled.');
 
 assert.match(brandIcons, /const ALIASES=/, 'Every catalogue provider must resolve through the explicit brand alias registry.');
 assert.match(brandIcons, /function render\(/, 'Every provider must render either a bundled brand glyph or a readable wordmark.');
 assert.ok(brandIcons.includes('hasMark:name=>{const n='), 'The renderer must resolve every provider to a bundled mark or wordmark fallback.');
 for (const brand of ['openai','groq','twilio','slack','salesforce','figma','gemini','googlesheets','googlecalendar','sendgrid','woocommerce','googledrive']) assert.ok(brandIcons.includes('"' + brand + '"'), 'Verified bundled logo artwork must exist for ' + brand + '.');
 assert.match(brandIcons, /dominant-baseline="middle"/, 'Providers without a verified bundled glyph must use a readable wordmark, not initials.');
-assert.match(center, /return '<span class="pc-brand"/, 'Provider marks must render as one clean logo tile without a nested generic icon frame.');
+assert.match(center, /return '<span class="pc-brand'\+\(hasMark\?'':' pc-brand-wordmark'\)/, 'Provider marks must render in a single logo tile without nested generic icon frames.');
+assert.match(center, /const width=hasMark\?size:Math\.round\(size\*1\.8\)/, 'Saved provider wordmarks must have a full-width tile rather than being clipped into a square.');
 
 assert.match(center, /function grant\(/, 'Existing project permission management must remain intact.');
 assert.match(center, /async function test\(/, 'Existing connection verification must remain intact.');
@@ -86,7 +92,7 @@ assert.match(center, /ovyx:view-changed/, 'The connection page must react to can
 assert.match(middleware, /ovyx-personal-connections-catalogue\.js\?v=/, 'The catalogue runtime must be loaded by Pages middleware.');
 assert.match(headers, /\/assets\/ovyx-personal-connections-catalogue\.js[\s\S]*?Cache-Control: no-store/, 'The catalogue runtime must not be served stale.');
 assert.match(headers, /\/assets\/ovyx-personal-connections-center\.js[\s\S]*?Cache-Control: no-store/, 'The connection controller must not be served stale.');
-assert.ok(middleware.includes('ovyx-provider-brand-icons.js?v=20261209-3'), 'Pages middleware must load the latest bundled provider marks.');
+assert.ok(middleware.includes('ovyx-provider-brand-icons.js?v=20261210-1'), 'Pages middleware must load the latest bundled provider marks.');
 assert.match(middleware, /ovyx-personal-connections-center\.js\?v=20261209-1/);
 assert.match(middleware, /ovyx-personal-connections-catalogue\.js\?v=20261209-1/);
 assert.ok(packageJson.scripts.test.includes('scripts/ovyx-personal-connections-catalogue.test.mjs'), 'The catalogue regression test must run in the full test suite.');
