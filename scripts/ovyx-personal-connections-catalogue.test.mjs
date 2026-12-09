@@ -53,6 +53,7 @@ assert.match(brandIcons, /fill=/, 'Bundled provider marks must render a local ti
 assert.match(brandIcons, /const ALIASES=/, 'Every catalogue provider must resolve through the explicit brand alias registry.');
 assert.match(brandIcons, /function render\(/, 'Every provider must render either a bundled brand glyph or a readable wordmark.');
 assert.match(brandIcons, /hasMark:name=>BRANDS\.some/, 'The renderer must expose real-mark coverage for regression checks.');
+for (const brand of ['openai','groq','twilio','slack','salesforce','figma','gemini']) assert.ok(brandIcons.includes('"' + brand + '"'), 'Verified bundled logo artwork must exist for ' + brand + '.');
 assert.match(brandIcons, /dominant-baseline="middle"/, 'Providers without a verified bundled glyph must use a readable wordmark, not initials.');
 assert.match(center, /return '<span class="pc-brand"/, 'Provider marks must render as one clean logo tile without a nested generic icon frame.');
 
