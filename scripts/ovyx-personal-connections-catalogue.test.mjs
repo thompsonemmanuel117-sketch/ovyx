@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const catalogue = read('assets/ovyx-personal-connections-catalogue.js');
 const center = read('assets/ovyx-personal-connections-center.js');
+const brandIcons = read('assets/ovyx-provider-brand-icons.js');
 const middleware = read('functions/_middleware.js');
 const headers = read('_headers');
 const packageJson = JSON.parse(read('package.json'));
@@ -17,8 +18,8 @@ for (const service of [
   'Google Sheets','Google Calendar','GitHub','Figma','Custom HTTPS API'
 ]) assert.ok(catalogue.includes("name:'" + service + "'"), 'Catalogue must include ' + service);
 
-assert.match(catalogue, /cdn\.simpleicons\.org\//, 'Recognizable services must use brand logos.');
-assert.match(catalogue, /referrerpolicy="no-referrer"/i, 'Logo requests must not leak the OVYX page referrer.');
+assert.match(catalogue, /OVYXProviderBrandIcons.*render/, 'Catalogue must use bundled provider marks.');
+assert.doesNotMatch(catalogue, /<img[^>]+(?:src|referrerpolicy)=/i, 'Provider marks must render from bundled SVG assets without remote image requests.');
 assert.match(catalogue, /OAuth:/, 'Every service card must disclose OAuth availability.');
 assert.match(catalogue, /Project adapter:/, 'Every service card must disclose project-adapter readiness.');
 assert.match(catalogue, /Refresh: supported|Refresh: reconnect required/, 'OAuth cards must disclose token refresh readiness.');
@@ -40,16 +41,21 @@ assert.match(catalogue, /endpoint\.value = ''/, 'The catalogue must not invent o
 assert.match(catalogue, /Saving the connection does not create a native provider adapter/);
 assert.match(catalogue, /new MutationObserver/, 'The catalogue must remount when the dedicated page is inserted.');
 assert.match(catalogue, /#view-personal-connections/, 'The catalogue must mount only in the dedicated Personal Connections page.');
-assert.match(catalogue, /data-fallback-url/, 'Brand marks must have a provider favicon fallback when the SVG host fails.');
+assert.doesNotMatch(catalogue, /cdn\.simpleicons\.org|google\.com\/s2\/favicons/, 'Catalogue marks must not depend on remote hosts.');
 assert.match(catalogue, /setAttribute\('aria-label', 'Service catalogue'\)/);
 assert.match(center, /Your connections\. One secure home\./, 'The existing Personal Connections centre must remain intact.');
-assert.match(center, /cdn\.simpleicons\.org\//, 'Saved connection cards must render real provider SVG marks.');
-assert.match(center, /data-fallback-url/, 'Saved connection brand marks must fall back to provider favicons.');
+assert.match(center, /OVYXProviderBrandIcons.*render/, 'Saved cards must use bundled provider marks.');
+assert.doesNotMatch(center, /cdn\.simpleicons\.org|google\.com\/s2\/favicons/, 'Saved marks must not depend on remote hosts.');
 for (const [brand, color] of [['discord','#5865F2'],['airtable','#18BFFF'],['hubspot','#FF7A59'],['anthropic','#D97757'],['supabase','#3ECF8E'],['cloudflare','#F38020']]) {
-  assert.ok(center.includes("'" + color + "'"), 'Saved ' + brand + ' logo must use its recognizable brand colour.');
+  assert.ok(brandIcons.includes("'" + brand + "'" ) && brandIcons.includes("'" + color + "'"), 'Saved ' + brand + ' mark must use its registered brand colour.');
 }
-assert.match(center, /--pc-brand-color:/, 'Saved provider marks must expose their brand colour to the card styling.');
-assert.match(center, /--pc-brand-bg:/, 'Saved provider marks must use a matching tinted tile.');
+assert.match(brandIcons, /fill=/, 'Bundled provider marks must render a local tile background.');
+assert.match(brandIcons, /const EXTRA=Object\.freeze/, 'Multi-path brand SVGs must be bundled locally.');
+assert.match(brandIcons, /const ALIASES=/, 'Every catalogue provider must resolve through the explicit brand alias registry.');
+assert.match(brandIcons, /function render\(/, 'Every provider must render either a bundled brand glyph or a readable wordmark.');
+assert.ok(brandIcons.includes('hasMark:name=>{const n='), 'The renderer must resolve every provider to a bundled mark or wordmark fallback.');
+for (const brand of ['openai','groq','twilio','slack','salesforce','figma','gemini','googlesheets','googlecalendar','sendgrid','woocommerce','googledrive']) assert.ok(brandIcons.includes('"' + brand + '"'), 'Verified bundled logo artwork must exist for ' + brand + '.');
+assert.match(brandIcons, /dominant-baseline="middle"/, 'Providers without a verified bundled glyph must use a readable wordmark, not initials.');
 assert.match(center, /return '<span class="pc-brand"/, 'Provider marks must render as one clean logo tile without a nested generic icon frame.');
 
 assert.match(center, /function grant\(/, 'Existing project permission management must remain intact.');
@@ -63,8 +69,9 @@ assert.match(center, /ovyx:view-changed/, 'The connection page must react to can
 assert.match(middleware, /ovyx-personal-connections-catalogue\.js\?v=/, 'The catalogue runtime must be loaded by Pages middleware.');
 assert.match(headers, /\/assets\/ovyx-personal-connections-catalogue\.js[\s\S]*?Cache-Control: no-store/, 'The catalogue runtime must not be served stale.');
 assert.match(headers, /\/assets\/ovyx-personal-connections-center\.js[\s\S]*?Cache-Control: no-store/, 'The connection controller must not be served stale.');
-assert.match(middleware, /ovyx-personal-connections-center\.js\?v=20261208-3/);
-assert.match(middleware, /ovyx-personal-connections-catalogue\.js\?v=20261208-3/);
+assert.ok(middleware.includes('ovyx-provider-brand-icons.js?v=20261209-2'), 'Pages middleware must load the latest bundled provider marks.');
+assert.match(middleware, /ovyx-personal-connections-center\.js\?v=20261209-1/);
+assert.match(middleware, /ovyx-personal-connections-catalogue\.js\?v=20261209-1/);
 assert.ok(packageJson.scripts.test.includes('scripts/ovyx-personal-connections-catalogue.test.mjs'), 'The catalogue regression test must run in the full test suite.');
 
 console.log('Personal Connections catalogue tests passed: branded service discovery, honest OAuth and adapter status, safe connection handoff, and preservation of existing account controls.');
