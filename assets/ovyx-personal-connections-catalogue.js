@@ -58,7 +58,7 @@
     document.head.appendChild(style);
   }
 
-  function logo(service) { const svg = window.OVYXProviderBrandIcons?.render(service.name, 35) || ''; return '<span class="pc-cat-logo" aria-label="' + esc(service.name) + ' logo">' + svg + '</span>'; }
+  function logo(service) { const renderer=window.OVYXProviderBrandIcons; const svg=renderer?.render(service.name,35)||''; const width=renderer?.hasMark(service.name)?35:63; return '<span class="pc-cat-logo" style="width:'+width+'px" aria-label="'+esc(service.name)+' logo">'+svg+'</span>'; }
 
   function card(service) {
     const ready = service.adapter === 'Generic HTTPS adapter ready';
