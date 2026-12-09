@@ -18,7 +18,7 @@ for (const service of [
 ]) assert.ok(catalogue.includes("name:'" + service + "'"), 'Catalogue must include ' + service);
 
 assert.match(catalogue, /OVYXProviderBrandIcons.*render/, 'Catalogue must use bundled provider marks.');
-assert.match(catalogue, /referrerpolicy="no-referrer"/i, 'Logo requests must not leak the OVYX page referrer.');
+assert.doesNotMatch(catalogue, /<img[^>]+(?:src|referrerpolicy)=/i, 'Provider marks must render from bundled SVG assets without remote image requests.');
 assert.match(catalogue, /OAuth:/, 'Every service card must disclose OAuth availability.');
 assert.match(catalogue, /Project adapter:/, 'Every service card must disclose project-adapter readiness.');
 assert.match(catalogue, /Refresh: supported|Refresh: reconnect required/, 'OAuth cards must disclose token refresh readiness.');
