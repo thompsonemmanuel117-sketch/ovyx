@@ -45,6 +45,13 @@ assert.match(catalogue, /setAttribute\('aria-label', 'Service catalogue'\)/);
 assert.match(center, /Your connections\. One secure home\./, 'The existing Personal Connections centre must remain intact.');
 assert.match(center, /cdn\.simpleicons\.org\//, 'Saved connection cards must render real provider SVG marks.');
 assert.match(center, /data-fallback-url/, 'Saved connection brand marks must fall back to provider favicons.');
+for (const [brand, color] of [['discord','#5865F2'],['airtable','#18BFFF'],['hubspot','#FF7A59'],['anthropic','#D97757'],['supabase','#3ECF8E'],['cloudflare','#F38020']]) {
+  assert.ok(center.includes("'" + color + "'"), 'Saved ' + brand + ' logo must use its recognizable brand colour.');
+}
+assert.match(center, /--pc-brand-color:/, 'Saved provider marks must expose their brand colour to the card styling.');
+assert.match(center, /--pc-brand-bg:/, 'Saved provider marks must use a matching tinted tile.');
+assert.match(center, /return '<span class="pc-brand"/, 'Provider marks must render as one clean logo tile without a nested generic icon frame.');
+
 assert.match(center, /function grant\(/, 'Existing project permission management must remain intact.');
 assert.match(center, /async function test\(/, 'Existing connection verification must remain intact.');
 assert.match(center, /function containsConnectionsPage\(node\)/, 'Late dedicated page insertion must be detected from the inserted subtree.');
@@ -56,7 +63,7 @@ assert.match(center, /ovyx:view-changed/, 'The connection page must react to can
 assert.match(middleware, /ovyx-personal-connections-catalogue\.js\?v=/, 'The catalogue runtime must be loaded by Pages middleware.');
 assert.match(headers, /\/assets\/ovyx-personal-connections-catalogue\.js[\s\S]*?Cache-Control: no-store/, 'The catalogue runtime must not be served stale.');
 assert.match(headers, /\/assets\/ovyx-personal-connections-center\.js[\s\S]*?Cache-Control: no-store/, 'The connection controller must not be served stale.');
-assert.match(middleware, /ovyx-personal-connections-center\.js\?v=20261208-2/);
+assert.match(middleware, /ovyx-personal-connections-center\.js\?v=20261208-3/);
 assert.match(middleware, /ovyx-personal-connections-catalogue\.js\?v=20261208-3/);
 assert.ok(packageJson.scripts.test.includes('scripts/ovyx-personal-connections-catalogue.test.mjs'), 'The catalogue regression test must run in the full test suite.');
 
