@@ -68,6 +68,10 @@ assert.equal(notionSvg.includes('fill="#FFFFFF"'), true, 'Notion must include th
 const driveSvg = iconWindow.OVYXProviderBrandIcons.render('Google Drive', 44);
 assert.equal(driveSvg.includes('linearGradient'), true, 'Google Drive must retain its full multicolour mark.');
 assert.equal(driveSvg.includes('xlink:href'), false, 'Google Drive SVG references must use browser-safe href attributes.');
+const paystackWordmark = iconWindow.OVYXProviderBrandIcons.render('Paystack', 44);
+assert.match(paystackWordmark, /width="79" height="26"/, 'Fallback wordmarks must preserve the SVG viewBox aspect ratio instead of stretching or cropping.');
+assert.equal(paystackWordmark.includes('fill="#00C3F7"'), true, 'Paystack fallback must use its registered brand colour.');
+for (const provider of ['Paystack','Flutterwave','OPay']) assert.equal(iconWindow.OVYXProviderBrandIcons.hasMark(provider), false, provider + ' must use an intentional wordmark fallback until verified artwork is bundled.');
 
 assert.match(brandIcons, /const ALIASES=/, 'Every catalogue provider must resolve through the explicit brand alias registry.');
 assert.match(brandIcons, /function render\(/, 'Every provider must render either a bundled brand glyph or a readable wordmark.');
@@ -87,7 +91,7 @@ assert.match(center, /ovyx:view-changed/, 'The connection page must react to can
 assert.match(middleware, /ovyx-personal-connections-catalogue\.js\?v=/, 'The catalogue runtime must be loaded by Pages middleware.');
 assert.match(headers, /\/assets\/ovyx-personal-connections-catalogue\.js[\s\S]*?Cache-Control: no-store/, 'The catalogue runtime must not be served stale.');
 assert.match(headers, /\/assets\/ovyx-personal-connections-center\.js[\s\S]*?Cache-Control: no-store/, 'The connection controller must not be served stale.');
-assert.ok(middleware.includes('ovyx-provider-brand-icons.js?v=20261209-3'), 'Pages middleware must load the latest bundled provider marks.');
+assert.ok(middleware.includes('ovyx-provider-brand-icons.js?v=20261210-1'), 'Pages middleware must load the latest bundled provider marks.');
 assert.match(middleware, /ovyx-personal-connections-center\.js\?v=20261209-1/);
 assert.match(middleware, /ovyx-personal-connections-catalogue\.js\?v=20261209-1/);
 assert.ok(packageJson.scripts.test.includes('scripts/ovyx-personal-connections-catalogue.test.mjs'), 'The catalogue regression test must run in the full test suite.');
