@@ -53,7 +53,7 @@ assert.match(brandIcons, /fill=/, 'Bundled provider marks must render a local ti
 assert.match(brandIcons, /const EXTRA=Object\.freeze/, 'Multi-path brand SVGs must be bundled locally.');
 assert.match(brandIcons, /const ALIASES=/, 'Every catalogue provider must resolve through the explicit brand alias registry.');
 assert.match(brandIcons, /function render\(/, 'Every provider must render either a bundled brand glyph or a readable wordmark.');
-assert.match(brandIcons, /hasMark:name=>BRANDS\.some/, 'The renderer must expose real-mark coverage for regression checks.');
+assert.match(brandIcons, /hasMark:name=>\\{const n=/, 'The renderer must resolve every provider to a bundled mark or wordmark fallback.');
 for (const brand of ['openai','groq','twilio','slack','salesforce','figma','gemini','googlesheets','googlecalendar','sendgrid','woocommerce','googledrive']) assert.ok(brandIcons.includes('"' + brand + '"'), 'Verified bundled logo artwork must exist for ' + brand + '.');
 assert.match(brandIcons, /dominant-baseline="middle"/, 'Providers without a verified bundled glyph must use a readable wordmark, not initials.');
 assert.match(center, /return '<span class="pc-brand"/, 'Provider marks must render as one clean logo tile without a nested generic icon frame.');
@@ -69,7 +69,7 @@ assert.match(center, /ovyx:view-changed/, 'The connection page must react to can
 assert.match(middleware, /ovyx-personal-connections-catalogue\.js\?v=/, 'The catalogue runtime must be loaded by Pages middleware.');
 assert.match(headers, /\/assets\/ovyx-personal-connections-catalogue\.js[\s\S]*?Cache-Control: no-store/, 'The catalogue runtime must not be served stale.');
 assert.match(headers, /\/assets\/ovyx-personal-connections-center\.js[\s\S]*?Cache-Control: no-store/, 'The connection controller must not be served stale.');
-assert.match(middleware, /ovyx-provider-brand-icons\.js\?v=20261209-1/);
+assert.match(middleware, /ovyx-provider-brand-icons\\.js\\?v=20261209-2/);
 assert.match(middleware, /ovyx-personal-connections-center\.js\?v=20261209-1/);
 assert.match(middleware, /ovyx-personal-connections-catalogue\.js\?v=20261209-1/);
 assert.ok(packageJson.scripts.test.includes('scripts/ovyx-personal-connections-catalogue.test.mjs'), 'The catalogue regression test must run in the full test suite.');
