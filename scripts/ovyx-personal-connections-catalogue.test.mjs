@@ -68,6 +68,9 @@ assert.equal(notionSvg.includes('fill="#FFFFFF"'), true, 'Notion must include th
 const driveSvg = iconWindow.OVYXProviderBrandIcons.render('Google Drive', 44);
 assert.equal(driveSvg.includes('linearGradient'), true, 'Google Drive must retain its full multicolour mark.');
 assert.equal(driveSvg.includes('xlink:href'), false, 'Google Drive SVG references must use browser-safe href attributes.');
+assert.equal(driveSvg.includes('id="ovyx-googledrive-path-1"'), true, 'Google Drive clipping path IDs must be namespaced for safe rendering.');
+assert.equal(driveSvg.includes('href="#ovyx-googledrive-path-1"'), true, 'Google Drive use references must target the namespaced clipping path.');
+assert.equal(driveSvg.includes('href="#path-1"'), false, 'Google Drive must not retain stale references after SVG IDs are namespaced.');
 const paystackWordmark = iconWindow.OVYXProviderBrandIcons.render('Paystack', 44);
 assert.match(paystackWordmark, /width="79" height="26"/, 'Fallback wordmarks must preserve the SVG viewBox aspect ratio instead of stretching or cropping.');
 assert.equal(paystackWordmark.includes('fill="#00C3F7"'), true, 'Paystack fallback must use its registered brand colour.');
