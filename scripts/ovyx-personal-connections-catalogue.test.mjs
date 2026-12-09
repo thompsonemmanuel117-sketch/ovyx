@@ -50,7 +50,7 @@ for (const [brand, color] of [['discord','#5865F2'],['airtable','#18BFFF'],['hub
   assert.ok(brandIcons.includes("'" + brand + "'" ) && brandIcons.includes("'" + color + "'"), 'Saved ' + brand + ' mark must use its registered brand colour.');
 }
 assert.match(brandIcons, /fill=/, 'Bundled provider marks must render a local tile background.');
-assert.match(brandIcons, /const EXTRA=Object\\.freeze/, 'Multi-path brand SVGs must be bundled locally.');
+assert.match(brandIcons, /const EXTRA=Object\.freeze/, 'Multi-path brand SVGs must be bundled locally.');
 assert.match(brandIcons, /const ALIASES=/, 'Every catalogue provider must resolve through the explicit brand alias registry.');
 assert.match(brandIcons, /function render\(/, 'Every provider must render either a bundled brand glyph or a readable wordmark.');
 assert.match(brandIcons, /hasMark:name=>BRANDS\.some/, 'The renderer must expose real-mark coverage for regression checks.');
