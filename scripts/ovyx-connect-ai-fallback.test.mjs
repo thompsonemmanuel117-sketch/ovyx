@@ -62,7 +62,7 @@ assert.match(center, /data-pc-toggle/);
 assert.match(center, /data-pc-delete/);
 assert.match(center, /function brandIcon/);
 assert.match(center, /OVYXProviderBrandIcons.*render/, 'Saved provider marks must use the bundled local SVG renderer.');
-assert.doesNotMatch(center, /cdn\\.simpleicons\\.org|google\\.com\\/s2\\/favicons/, 'Saved provider marks must not depend on third-party image hosts.');
+assert.equal(center.includes('cdn.simpleicons.org') || center.includes('google.com/s2/favicons'), false, 'Saved provider marks must not depend on third-party image hosts.');
 assert.match(center, /function connectionNotice/);
 assert.match(center, /Successfully connected/);
 assert.match(center, /Connection saved securely/);
