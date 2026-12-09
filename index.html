@@ -13424,6 +13424,13 @@ function render(){
  if(exhausted){const label='Daily Ration Mode: '+fmt(daily)+' Prompts Left Today';ratio.textContent=label;if(head)head.textContent=label;bar.style.width=Math.max(0,Math.min(100,Math.round(daily/Math.max(1,dailyLimit)*100)))+'%';bar.setAttribute('aria-label',label)}
  else{const label=fmt(remaining)+' / '+fmt(monthlyLimit);ratio.textContent=label;if(head)head.textContent=label;bar.style.width=Math.max(0,Math.min(100,Math.round(remaining/Math.max(1,monthlyLimit)*100)))+'%';bar.setAttribute('aria-label',fmt(remaining)+' monthly tokens remaining')}
  const quotaMax=exhausted?dailyLimit:monthlyLimit,quotaNow=Math.min(quotaMax,Math.max(0,exhausted?daily:remaining));
+ const usageMeter=$('set-token-meter');
+ if(usageMeter){
+   const signedIn=!!user();
+   if(!signedIn)usageMeter.textContent='Sign in to load usage';
+   else if(!serverQuota)usageMeter.textContent='Checking authenticated usage…';
+   else usageMeter.textContent=fmt(Math.max(0,monthlyLimit-remaining))+' used / '+fmt(monthlyLimit);
+ }
  bar.setAttribute('role','progressbar');bar.setAttribute('aria-valuemin','0');bar.setAttribute('aria-valuemax',String(quotaMax));bar.setAttribute('aria-valuenow',String(quotaNow));bar.setAttribute('aria-valuetext',ratio.textContent||'');
  if(Q){Q.serverQuota=serverQuota;Q.serverBaseRemaining=remaining}
 }
