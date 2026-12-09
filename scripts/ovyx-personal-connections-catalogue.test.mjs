@@ -95,7 +95,7 @@ assert.match(center, /ovyx:view-changed/, 'The connection page must react to can
 assert.match(middleware, /ovyx-personal-connections-catalogue\.js\?v=/, 'The catalogue runtime must be loaded by Pages middleware.');
 assert.match(headers, /\/assets\/ovyx-personal-connections-catalogue\.js[\s\S]*?Cache-Control: no-store/, 'The catalogue runtime must not be served stale.');
 assert.match(headers, /\/assets\/ovyx-personal-connections-center\.js[\s\S]*?Cache-Control: no-store/, 'The connection controller must not be served stale.');
-assert.ok(middleware.includes('ovyx-provider-brand-icons.js?v=20261210-1'), 'Pages middleware must load the latest bundled provider marks.');
+assert.ok(middleware.includes('ovyx-provider-brand-icons.js?v=20261210-2'), 'Pages middleware must load the latest bundled provider marks.');
 assert.match(middleware, /ovyx-personal-connections-center\.js\?v=20261209-1/);
 assert.match(middleware, /ovyx-personal-connections-catalogue\.js\?v=20261209-1/);
 assert.ok(packageJson.scripts.test.includes('scripts/ovyx-personal-connections-catalogue.test.mjs'), 'The catalogue regression test must run in the full test suite.');
