@@ -17,7 +17,7 @@ for (const service of [
   'Google Sheets','Google Calendar','GitHub','Figma','Custom HTTPS API'
 ]) assert.ok(catalogue.includes("name:'" + service + "'"), 'Catalogue must include ' + service);
 
-assert.match(catalogue, /cdn\.simpleicons\.org\//, 'Recognizable services must use brand logos.');
+assert.match(catalogue, /OVYXProviderBrandIcons.*render/, 'Catalogue must use bundled provider marks.');
 assert.match(catalogue, /referrerpolicy="no-referrer"/i, 'Logo requests must not leak the OVYX page referrer.');
 assert.match(catalogue, /OAuth:/, 'Every service card must disclose OAuth availability.');
 assert.match(catalogue, /Project adapter:/, 'Every service card must disclose project-adapter readiness.');
@@ -40,11 +40,11 @@ assert.match(catalogue, /endpoint\.value = ''/, 'The catalogue must not invent o
 assert.match(catalogue, /Saving the connection does not create a native provider adapter/);
 assert.match(catalogue, /new MutationObserver/, 'The catalogue must remount when the dedicated page is inserted.');
 assert.match(catalogue, /#view-personal-connections/, 'The catalogue must mount only in the dedicated Personal Connections page.');
-assert.match(catalogue, /data-fallback-url/, 'Brand marks must have a provider favicon fallback when the SVG host fails.');
+assert.doesNotMatch(catalogue, /cdn\.simpleicons\.org|google\.com\/s2\/favicons/, 'Catalogue marks must not depend on remote hosts.');
 assert.match(catalogue, /setAttribute\('aria-label', 'Service catalogue'\)/);
 assert.match(center, /Your connections\. One secure home\./, 'The existing Personal Connections centre must remain intact.');
-assert.match(center, /cdn\.simpleicons\.org\//, 'Saved connection cards must render real provider SVG marks.');
-assert.match(center, /data-fallback-url/, 'Saved connection brand marks must fall back to provider favicons.');
+assert.match(center, /OVYXProviderBrandIcons.*render/, 'Saved cards must use bundled provider marks.');
+assert.doesNotMatch(center, /cdn\.simpleicons\.org|google\.com\/s2\/favicons/, 'Saved marks must not depend on remote hosts.');
 for (const [brand, color] of [['discord','#5865F2'],['airtable','#18BFFF'],['hubspot','#FF7A59'],['anthropic','#D97757'],['supabase','#3ECF8E'],['cloudflare','#F38020']]) {
   assert.ok(center.includes("'" + color + "'"), 'Saved ' + brand + ' logo must use its recognizable brand colour.');
 }
@@ -63,8 +63,8 @@ assert.match(center, /ovyx:view-changed/, 'The connection page must react to can
 assert.match(middleware, /ovyx-personal-connections-catalogue\.js\?v=/, 'The catalogue runtime must be loaded by Pages middleware.');
 assert.match(headers, /\/assets\/ovyx-personal-connections-catalogue\.js[\s\S]*?Cache-Control: no-store/, 'The catalogue runtime must not be served stale.');
 assert.match(headers, /\/assets\/ovyx-personal-connections-center\.js[\s\S]*?Cache-Control: no-store/, 'The connection controller must not be served stale.');
-assert.match(middleware, /ovyx-personal-connections-center\.js\?v=20261208-3/);
-assert.match(middleware, /ovyx-personal-connections-catalogue\.js\?v=20261208-3/);
+assert.match(middleware, /ovyx-provider-brand-icons\.js\?v=20261209-1/);\nassert.match(middleware, /ovyx-personal-connections-center\.js\?v=20261209-1/);
+assert.match(middleware, /ovyx-personal-connections-catalogue\.js\?v=20261209-1/);
 assert.ok(packageJson.scripts.test.includes('scripts/ovyx-personal-connections-catalogue.test.mjs'), 'The catalogue regression test must run in the full test suite.');
 
 console.log('Personal Connections catalogue tests passed: branded service discovery, honest OAuth and adapter status, safe connection handoff, and preservation of existing account controls.');
