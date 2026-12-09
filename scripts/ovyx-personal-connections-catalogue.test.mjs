@@ -47,6 +47,7 @@ assert.match(catalogue, /setAttribute\('aria-label', 'Service catalogue'\)/);
 assert.match(center, /Your connections\. One secure home\./, 'The existing Personal Connections centre must remain intact.');
 assert.match(center, /OVYXProviderBrandIcons.*render/, 'Saved cards must use bundled provider marks.');
 assert.match(center, /function brandIcon\(x,size=40\)\{const name=String\(x\?\.oauthProvider\|\|x\?\.provider\|\|x\?\.service\|\|x\?\.name\|\|kind\(x\?\.type\)\)/, 'Saved cards must resolve brand artwork from the OAuth/provider identity before a user-defined connection name.');
+assert.match(center, /const hasMark=renderer\?\.hasMark\(name\)===true;const width=hasMark\?size:Math\.round\(size\*1\.8\)/, 'Saved cards must give full-width wordmark fallbacks enough room instead of clipping them inside square logo tiles.');
 assert.doesNotMatch(center, /cdn\.simpleicons\.org|google\.com\/s2\/favicons/, 'Saved marks must not depend on remote hosts.');
 for (const [brand, color] of [['discord','#5865F2'],['airtable','#18BFFF'],['hubspot','#FF7A59'],['anthropic','#D97757'],['supabase','#3ECF8E'],['cloudflare','#F38020']]) {
   assert.ok(brandIcons.includes("'" + brand + "'" ) && brandIcons.includes("'" + color + "'"), 'Saved ' + brand + ' mark must use its registered brand colour.');
