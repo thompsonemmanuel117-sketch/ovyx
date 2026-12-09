@@ -78,7 +78,8 @@ assert.match(brandIcons, /function render\(/, 'Every provider must render either
 assert.ok(brandIcons.includes('hasMark:name=>{const n='), 'The renderer must resolve every provider to a bundled mark or wordmark fallback.');
 for (const brand of ['openai','groq','twilio','slack','salesforce','figma','gemini','googlesheets','googlecalendar','sendgrid','woocommerce','googledrive']) assert.ok(brandIcons.includes('"' + brand + '"'), 'Verified bundled logo artwork must exist for ' + brand + '.');
 assert.match(brandIcons, /dominant-baseline="middle"/, 'Providers without a verified bundled glyph must use a readable wordmark, not initials.');
-assert.match(center, /return '<span class="pc-brand"/, 'Provider marks must render as one clean logo tile without a nested generic icon frame.');
+assert.match(center, /return '<span class="pc-brand'\+\(hasMark\?'':' pc-brand-wordmark'\)/, 'Provider marks must render in a single logo tile without nested generic icon frames.');
+assert.match(center, /const width=hasMark\?size:Math\.round\(size\*1\.8\)/, 'Saved provider wordmarks must have a full-width tile rather than being clipped into a square.');
 
 assert.match(center, /function grant\(/, 'Existing project permission management must remain intact.');
 assert.match(center, /async function test\(/, 'Existing connection verification must remain intact.');
