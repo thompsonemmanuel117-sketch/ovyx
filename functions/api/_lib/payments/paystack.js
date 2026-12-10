@@ -1,5 +1,6 @@
 'use strict';
 
+const { timingSafeEqual } = require('node:crypto');
 const BASE_URL = 'https://api.paystack.co';
 
 function text(value){return String(value ?? '').trim();}
@@ -43,6 +44,35 @@ async function request(env,path,payload){
   }
   return data;
 }
+async function verifyPaystackWebhookSignature(rawBody,header,secret,nowSeconds=Math.floor(Date.now()/1000)){
+  const value=String(header||'').trim();
+  if(!value||!secret)return false;
+  let timestamp=null;
+  const signatures=[];
+  for(const part of value.split(',')){
+    const index=part.indexOf('=');
+    if(index<0)continue;
+    const key=part.slice(0,index).trim();
+    const item=part.slice(index+1).trim();
+    if(key==='t'){
+      if(timestamp!==null||!/^\d+$/.test(item))return false;
+      timestamp=Number(item);
+    }else if(key==='v1'){
+      const separator=item.indexOf(':');
+      if(separator>0)signatures.push(item.slice(separator+1));
+    }
+  }
+  if(!Number.isSafeInteger(timestamp)||Math.abs(nowSeconds-timestamp)>300||!signatures.length)return false;
+  const expected=await hmacSha512(`${timestamp}.${String(rawBody??'')}`,secret);
+  const expectedBytes=Buffer.from(expected,'hex');
+  for(const signature of signatures){
+    if(!/^[a-f0-9]{128}$/.test(signature))continue;
+    const actualBytes=Buffer.from(signature,'hex');
+    if(actualBytes.length===expectedBytes.length&&timingSafeEqual(actualBytes,expectedBytes))return true;
+  }
+  return false;
+}
+
 async function hmacSha512(raw,secret){
   const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(secret),{name:'HMAC',hash:'SHA-512'},false,['sign']);
   const signature=await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(raw));
@@ -125,4 +155,4 @@ async function createRefund(env,{transaction,amount,currency='NGN',reason,refere
   return {success:true,id:String(data.id),refundReference:String(data.reference),status:String(data.status).toUpperCase(),data};
 }
 
-module.exports={initializePayment,verifyPayment,retrieveSubscription,createRefund,hmacSha512,monthlyPlanCode};
+module.exports={initializePayment,verifyPayment,retrieveSubscription,createRefund,hmacSha512,verifyPaystackWebhookSignature,monthlyPlanCode};
