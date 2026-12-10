@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { createHmac } from 'node:crypto';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import vm from 'node:vm';
 import { webcrypto } from 'node:crypto';
 
@@ -8,10 +8,30 @@ const opay = fs.readFileSync(new URL('../functions/api/payments/opay-webhook.js'
 const paystack = fs.readFileSync(new URL('../functions/api/payments/paystack-webhook.js', import.meta.url), 'utf8');
 const stripeWebhook = fs.readFileSync(new URL('../functions/api/payments/stripe-webhook.js', import.meta.url), 'utf8');
 const stripeSource = fs.readFileSync(new URL('../functions/api/_lib/payments/stripe.js', import.meta.url), 'utf8');
+const paystackSource = fs.readFileSync(new URL('../functions/api/_lib/payments/paystack.js', import.meta.url), 'utf8');
 const idempotencySource = fs.readFileSync(new URL('../functions/api/_lib/payments/idempotency.js', import.meta.url), 'utf8');
 const stripeModule = { exports: {} };
 vm.runInNewContext(stripeSource, { module: stripeModule, exports: stripeModule.exports, crypto: webcrypto, TextEncoder, Uint8Array, Date, String, Number, Math, Array, Object }, { filename: 'stripe.js' });
 const stripe = stripeModule.exports;
+const paystackModule = { exports: {} };
+vm.runInNewContext(paystackSource, {
+  module: paystackModule,
+  exports: paystackModule.exports,
+  require: name => name === 'node:crypto' ? { timingSafeEqual } : require(name),
+  crypto: webcrypto,
+  TextEncoder,
+  Uint8Array,
+  Buffer,
+  Date,
+  String,
+  Number,
+  Math,
+  Array,
+  Object,
+  URLSearchParams
+}, { filename: 'paystack.js' });
+const paystackProvider = paystackModule.exports;
+
 
 assert.match(opay, /timingSafeEqual\(supplied,expected\)/, 'OPay HMAC signatures must be compared in constant time.');
 assert.match(opay, /!\/\^\[a-f0-9\]\{128\}\$\/\.test\(actual\)/, 'OPay signatures must be validated as fixed-length SHA3-512 hex.');
@@ -55,5 +75,19 @@ assert.equal(await stripe.verifyWebhookSignature(stripeRaw + ' ', `t=${stripeTim
   'Stripe webhook signatures must fail when the raw request body changes.');
 assert.equal(await stripe.verifyWebhookSignature(stripeRaw, `t=${stripeTimestamp - 600},v1=${stripeDigest}`, stripeSecret, stripeTimestamp), false,
   'Stripe webhook signatures outside the replay window must be rejected.');
+const paystackSecret = 'whsec_ovyx_test_secret';
+const paystackTimestamp = Math.floor(Date.now() / 1000);
+const paystackRaw = JSON.stringify({ id: 'evt_paystack_test', event: 'subscription.create' });
+const paystackDigest = createHmac('sha512', paystackSecret).update(`${paystackTimestamp}.${paystackRaw}`).digest('hex');
+assert.equal(await paystackProvider.verifyPaystackWebhookSignature(paystackRaw,
+  `t=${paystackTimestamp},v1=whk_test:${paystackDigest}`, paystackSecret, paystackTimestamp), true,
+  'Paystack timestamped signatures must verify against the exact raw request body.');
+assert.equal(await paystackProvider.verifyPaystackWebhookSignature(paystackRaw + ' ',
+  `t=${paystackTimestamp},v1=whk_test:${paystackDigest}`, paystackSecret, paystackTimestamp), false,
+  'Paystack signatures must fail when the raw request body changes.');
+assert.equal(await paystackProvider.verifyPaystackWebhookSignature(paystackRaw,
+  `t=${paystackTimestamp - 600},v1=whk_test:${paystackDigest}`, paystackSecret, paystackTimestamp), false,
+  'Paystack timestamped signatures outside the replay window must be rejected.');
+
 
 console.log('OVYX payment webhook safety checks passed: OPay legacy verification, Paystack HMAC safety, Stripe raw-body HMAC/replay protection, account binding and idempotent fulfillment.');
