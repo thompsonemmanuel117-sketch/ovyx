@@ -2,7 +2,7 @@
 
 const { timingSafeEqual } = require('node:crypto');
 const { hmacSha512, verifyPayment } = require('../_lib/payments/paystack.js');
-const { claimIdempotencyKey, completeIdempotencyKey } = require('../_lib/payments/idempotency.js');
+const { claimIdempotencyKey, completeIdempotencyKey, releaseIdempotencyKey } = require('../_lib/payments/idempotency.js');
 const { ngnProduct, internationalProduct } = require('../_lib/payments/catalog.js');
 
 function text(v,max=500){return String(v??'').trim().slice(0,max);}
@@ -124,13 +124,14 @@ async function onRequest(context){
   if(claim?.inProgress===true)return json({ok:true,alreadyProcessing:true},200);
 
   const userQuery=await (await import('../_lib/firebase-query.js')).findUserByExactEmail(context.env,verifiedEmail);
-  if(text(userQuery?.data?.email).toLowerCase()!==verifiedEmail||text(userQuery?.uid,160)!==text(record.uid,160))return json({ok:false,error:'Verified account email or UID mismatch.'},409);
+  if(text(userQuery?.data?.email).toLowerCase()!==verifiedEmail||text(userQuery?.uid,160)!==text(record.uid,160)){await releaseIdempotencyKey(context.env,eventKey).catch(()=>{});return json({ok:false,error:'Verified account email or UID mismatch.'},409);}
 
   const expectedAmount=Number(record.amount);
   const expectedMinor=Number(record.minorUnitAmount)||Math.round(expectedAmount*100);
   const expectedCurrency=text(record.currency,8).toUpperCase();
   if(!Number.isFinite(expectedAmount)||expectedAmount<=0||!Number.isSafeInteger(expectedMinor)||expectedMinor<=0||
     Number(data.amount)!==expectedMinor||!['NGN','USD'].includes(expectedCurrency)||text(data.currency,8).toUpperCase()!==expectedCurrency){
+    await releaseIdempotencyKey(context.env,eventKey).catch(()=>{});
     return json({ok:false,error:'Paystack amount or currency does not match the stored OVYX order snapshot.'},409);
   }
   let product;
@@ -142,6 +143,7 @@ async function onRequest(context){
       product={...catalogProduct,amount:expectedAmount,minorUnitAmount:expectedMinor,currency:expectedCurrency};
       if(Number.isFinite(Number(record.tokens))&&Number(record.tokens)>0)product.tokens=Number(record.tokens);
     }catch(_){
+      await releaseIdempotencyKey(context.env,eventKey).catch(()=>{});
       return json({ok:false,error:'Stored OVYX order product is invalid.'},409);
     }
   }
@@ -162,6 +164,7 @@ async function onRequest(context){
     await completeIdempotencyKey(context.env,eventKey,{status:200,body:{ok:true,fulfilled:true,reference}});
     return json({ok:true,fulfilled:true,reference},200);
   }catch(error){
+    await releaseIdempotencyKey(context.env,eventKey).catch(()=>{});
     const latest=await fb.getFirestoreDocument(context.env,'payment_orders',reference).catch(()=>null);
     await fb.setFirestoreDocumentIfCurrent(context.env,'payment_orders',reference,{fulfillmentStatus:'unfulfilled',fulfillmentError:text(error?.message||'Paystack fulfillment failed.',500),updatedAt:new Date().toISOString()},latest?.updateTime).catch(()=>{});
     throw error;
