@@ -45,7 +45,8 @@ async function onRequest(context){
   if(text(record.provider)!=='stripe'||text(record.paymentMethod)!=='stripe'||currency!=='USD'){
     return json({ok:false,error:'Payment provider or currency does not match the stored OVYX order.'},409);
   }
-  if(text(session.mode)!=='payment'||text(session.status)!=='complete'||
+  const expectedMode=record.productType==='subscription'?'subscription':'payment';
+  if(text(session.mode)!==expectedMode||text(session.status)!=='complete'||
     text(session.client_reference_id)!==reference||text(metadata.ovyx_reference)!==reference||
     text(metadata.ovyx_uid)!==text(record.uid,160)||
     text(metadata.ovyx_product_type)!==text(record.productType,40)||
