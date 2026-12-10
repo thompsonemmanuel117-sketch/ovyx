@@ -62,6 +62,7 @@ async function createCheckoutSession(env,{
     'line_items[0][price_data][unit_amount]':String(minorUnitAmount),
     'line_items[0][price_data][product_data][name]':text(productName||'OVYX purchase',120),
     'line_items[0][price_data][product_data][description]':text(description||'OVYX digital service',500),
+    ...(text(productType,40)==='subscription'?{'line_items[0][price_data][recurring][interval]':'month'}:{}),
     ...Object.fromEntries(Object.entries(metadata).map(([key,value])=>[`metadata[${key}]`,value])),
     ...(text(productType,40)==='subscription'
       ? Object.fromEntries(Object.entries(metadata).map(([key,value])=>[`subscription_data[metadata][${key}]`,value]))
