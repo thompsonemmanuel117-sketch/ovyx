@@ -2,7 +2,7 @@
 
 const { verifyWebhookSignature } = require('../_lib/payments/stripe.js');
 const { internationalProduct } = require('../_lib/payments/catalog.js');
-const { claimIdempotencyKey, completeIdempotencyKey } = require('../_lib/payments/idempotency.js');
+const { claimIdempotencyKey, completeIdempotencyKey, releaseIdempotencyKey } = require('../_lib/payments/idempotency.js');
 const { fulfill } = require('./paystack-webhook.js');
 
 function text(value,max=500){return String(value??'').trim().slice(0,max);}
@@ -75,6 +75,7 @@ async function onRequest(context){
 
   const userQuery=await (await import('../_lib/firebase-query.js')).findUserByExactEmail(context.env,verifiedEmail);
   if(text(userQuery?.data?.email).toLowerCase()!==verifiedEmail||text(userQuery?.uid,160)!==text(record.uid,160)){
+    await releaseIdempotencyKey(context.env,eventKey).catch(()=>{});
     return json({ok:false,error:'Verified OVYX account does not match the Stripe payment order.'},409);
   }
 
@@ -86,7 +87,7 @@ async function onRequest(context){
       const catalogProduct=internationalProduct(record.productType,record.productId);
       product={...catalogProduct,amount:expectedAmount,minorUnitAmount:expectedMinor,currency};
       if(Number.isFinite(Number(record.tokens))&&Number(record.tokens)>0)product.tokens=Number(record.tokens);
-    }catch(_){return json({ok:false,error:'Stored OVYX order product is invalid.'},409);}
+    }catch(_){await releaseIdempotencyKey(context.env,eventKey).catch(()=>{});return json({ok:false,error:'Stored OVYX order product is invalid.'},409);}
   }
 
   const providerDetails={...session,id:text(session.payment_intent||session.id,160)};
@@ -106,6 +107,7 @@ async function onRequest(context){
     await completeIdempotencyKey(context.env,eventKey,{status:200,body:{ok:true,fulfilled:true,reference}});
     return json({ok:true,fulfilled:true,reference},200);
   }catch(error){
+    await releaseIdempotencyKey(context.env,eventKey).catch(()=>{});
     const latest=await fb.getFirestoreDocument(context.env,'payment_orders',reference).catch(()=>null);
     await fb.setFirestoreDocumentIfCurrent(context.env,'payment_orders',reference,{
       fulfillmentStatus:'unfulfilled',
