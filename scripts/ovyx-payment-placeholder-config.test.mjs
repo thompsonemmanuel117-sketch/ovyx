@@ -68,10 +68,13 @@ await assert.rejects(
   'Paystack placeholder credentials must fail before any provider request.',
 );
 assert.equal(paystackCalls, 0);
-const paystackCheckout = await paystack.initializePayment({ PAYSTACK_SECRET_KEY: 'sk_test_valid-fixture' }, { reference: 'ref-4', amount: 3500, currency: 'NGN', email: 'customer@example.invalid', uid: 'uid-4' });
+assert.throws(() => paystack.monthlyPlanCode({}, 'pro'), error => error.code === 'PAYSTACK_PLAN_NOT_CONFIGURED', 'Paystack subscriptions must fail closed when the monthly plan code is missing.');
+assert.equal(paystack.monthlyPlanCode({ PAYSTACK_PRO_MONTHLY_PLAN_CODE: 'PLN_test_pro' }, 'pro'), 'PLN_test_pro');
+const paystackCheckout = await paystack.initializePayment({ PAYSTACK_SECRET_KEY: 'sk_test_valid-fixture' }, { reference: 'ref-4', amount: 3500, currency: 'NGN', email: 'customer@example.invalid', uid: 'uid-4', planCode: 'PLN_test_pro' });
 assert.equal(paystackCalls, 1, 'A syntactically valid test-mode key must not be mistaken for a placeholder.');
 assert.equal(paystackCheckout.currency, 'NGN');
 assert.equal(JSON.parse(paystackRequest.options.body).currency, 'NGN', 'Nigerian Paystack checkout must be initialized in NGN.');
+assert.equal(JSON.parse(paystackRequest.options.body).plan, 'PLN_test_pro', 'Paystack subscription checkout must attach its configured monthly plan code.');
 assert.equal('channels' in JSON.parse(paystackRequest.options.body), false, 'Paystack must use the merchant-enabled local payment methods instead of forcing cards only.');
 
 let stripeCalls = 0;
