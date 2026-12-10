@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { determineTierForPayment, normalizePaymentEvent } from '../functions/_lib/subscription.js';
 
 const read = path => fs.readFileSync(new URL(path, import.meta.url), 'utf8');
 const stripe = read('../functions/api/_lib/payments/stripe.js');
@@ -42,6 +43,24 @@ assert.match(paystackWebhook, /subscription\.disable/, 'Paystack must expire acc
 assert.match(paystackWebhook, /processPaystackRecurringCharge/, 'Paystack recurring successful charges must renew the subscription without a one-time order.');
 assert.match(paystackWebhook, /subscriptionAmountMinor/, 'Paystack subscription renewals must compare the exact stored minor-unit amount.');
 assert.match(subscriptionService, /case 'subscription_renewed'/, 'Provider renewals must map through the shared OVYX subscription state machine.');
+assert.match(subscriptionService, /case 'past_due'/, 'Failed provider invoices must map to the shared past-due state.');
+assert.match(subscriptionService, /case 'canceled'/, 'Provider non-renewal must map to the shared canceled state.');
+assert.match(subscriptionService, /case 'expired'/, 'Confirmed provider expiry must map to the shared expired state.');
+assert.match(subscriptionService, /case 'refunded'/, 'Refunds must retain the existing terminal downgrade state.');
+assert.equal(determineTierForPayment('PRO'), 'pro', 'The shared subscription service must normalize the paid PRO tier.');
+assert.equal(determineTierForPayment('MAX'), 'max', 'The shared subscription service must normalize the paid MAX tier.');
+assert.throws(() => determineTierForPayment('free'), /PRO or MAX/, 'Free must never be accepted as a paid subscription tier.');
+const normalizedRenewal = normalizePaymentEvent({
+  provider: 'stripe', eventType: 'subscription_renewed', uid: 'u'.repeat(28),
+  email: 'billing@example.com', tier: 'pro', transactionId: 'in_test_renewal',
+  reference: 'OVYX-TEST-RENEWAL', amountMinor: 1200, currency: 'USD', notifyId: 'evt_test_renewal'
+});
+assert.equal(normalizedRenewal.provider, 'stripe');
+assert.equal(normalizedRenewal.eventType, 'subscription_renewed');
+assert.equal(normalizedRenewal.tier, 'pro');
+assert.equal(normalizedRenewal.amountMinor, 1200);
+assert.equal(normalizedRenewal.currency, 'USD');
+
 
 
 console.log('OVYX recurring billing foundation tests passed.');
