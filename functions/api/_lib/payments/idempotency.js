@@ -710,80 +710,30 @@ async function claim(
  * The webhook/lifecycle layer will call this after
  * successful processing.
  */
-async function updateStatus(
-  env,
-  key,
-  status,
-  extra = {}
-) {
-  const normalizedKey =
-    normalizeKey(key);
+async function updateStatus(env, key, status, extra = {}, expectedUpdateTime = null) {
+  const normalizedKey = normalizeKey(key);
+  const existing = expectedUpdateTime ? null : await firestoreGetEvent(env, normalizedKey);
+  const updateTime = expectedUpdateTime || existing?.updateTime;
+  if (!updateTime) return false;
 
-  const serviceAccount =
-    getServiceAccount(env);
+  const serviceAccount = getServiceAccount(env);
+  const projectId = getProjectId(env, serviceAccount);
+  const accessToken = await createGoogleAccessToken(serviceAccount);
+  const url = `${getFirestoreRoot(projectId)}/${COLLECTION_NAME}/${encodeURIComponent(normalizedKey)}`;
+  const update = { status, updatedAt: new Date().toISOString(), ...((extra && typeof extra === 'object') ? extra : {}) };
+  const params = new URLSearchParams({ 'currentDocument.updateTime': String(updateTime) });
+  for (const field of Object.keys(update)) params.append('updateMask.fieldPaths', field);
 
-  const projectId =
-    getProjectId(
-      env,
-      serviceAccount
-    );
-
-  const accessToken =
-    await createGoogleAccessToken(
-      serviceAccount
-    );
-
-  const url =
-    `${getFirestoreRoot(
-      projectId
-    )}/${COLLECTION_NAME}/${encodeURIComponent(
-      normalizedKey
-    )}?updateMask.fieldPaths=status&updateMask.fieldPaths=updatedAt`;
-
-  const response =
-    await fetch(
-      url,
-      {
-        method: 'PATCH',
-        headers: {
-          Authorization:
-            `Bearer ${accessToken}`,
-          'Content-Type':
-            'application/json'
-        },
-        body:
-          JSON.stringify({
-            fields: {
-              status:
-                firestoreValue(
-                  status
-                ),
-
-              updatedAt:
-                firestoreValue(
-                  new Date()
-                    .toISOString()
-                )
-            }
-          })
-      }
-    );
-
+  const response = await fetch(`${url}?${params.toString()}`, {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fields: buildFirestoreDocument(update).fields })
+  });
+  if (response.status === 409 || response.status === 412) return false;
   if (!response.ok) {
-    const payload =
-      await response
-        .json()
-        .catch(() => ({}));
-
-    throw new Error(
-      `Unable to update payment event status. HTTP ${response.status}: ${
-        text(
-          payload?.error?.message
-        )
-      }`
-    );
+    const payload = await response.json().catch(() => ({}));
+    throw new Error(`Unable to update payment event status. HTTP ${response.status}: ${text(payload?.error?.message)}`);
   }
-
   return true;
 }
 
@@ -848,6 +798,8 @@ function buildKey({
   );
 }
 
+const IDEMPOTENCY_LEASE_MS = 5 * 60 * 1000;
+
 async function claimIdempotencyKey(env, key, metadata = {}) {
   const result = await claim(env, {
     key,
@@ -855,31 +807,45 @@ async function claimIdempotencyKey(env, key, metadata = {}) {
     eventType: String(metadata.operation || 'payment.webhook'),
     providerEventId: key,
     uid: metadata.uid || '',
-    metadata: {
-      operation: metadata.operation || '',
-      requestId: metadata.requestId || ''
-    }
+    metadata: { operation: metadata.operation || '', requestId: metadata.requestId || '' }
   });
-
-  if (result.claimed) {
-    return { claimed: true, replay: false, inProgress: false };
-  }
+  if (result.claimed) return { claimed: true, replay: false, inProgress: false };
 
   const fields = result.existing?.fields || {};
   const status = String(fields.status?.stringValue || '').toLowerCase();
-  return {
-    claimed: false,
-    replay: status === 'completed' || status === 'processed',
-    inProgress: status !== 'completed' && status !== 'processed'
-  };
+  if (status === 'completed' || status === 'processed') {
+    return { claimed: false, replay: true, inProgress: false };
+  }
+
+  const updatedAt = Date.parse(String(fields.updatedAt?.stringValue || ''));
+  const stale = !Number.isFinite(updatedAt) || Date.now() - updatedAt >= IDEMPOTENCY_LEASE_MS;
+  if (status === 'failed' || stale) {
+    const retryCount = Number(fields.retryCount?.integerValue || 0);
+    const reclaimed = await updateStatus(env, key, 'received',
+      { retryCount: Math.max(0, retryCount) + 1 }, result.existing?.updateTime);
+    if (reclaimed) return { claimed: true, replay: false, inProgress: false, reclaimed: true };
+    const latest = await firestoreGetEvent(env, normalizeKey(key));
+    const latestStatus = String(latest?.fields?.status?.stringValue || '').toLowerCase();
+    return {
+      claimed: false,
+      replay: latestStatus === 'completed' || latestStatus === 'processed',
+      inProgress: latestStatus !== 'completed' && latestStatus !== 'processed'
+    };
+  }
+  return { claimed: false, replay: false, inProgress: true };
 }
 
 async function completeIdempotencyKey(env, key, result = {}) {
-  await updateStatus(env, key, 'completed');
-  return {
-    status: Number(result.status) || 200,
-    body: result.body || null
-  };
+  const completed = await updateStatus(env, key, 'completed');
+  if (!completed) throw Object.assign(new Error('Payment event claim changed before completion.'), {
+    code: 'PAYMENT_EVENT_COMPLETION_CONFLICT', status: 503
+  });
+  return { status: Number(result.status) || 200, body: result.body || null };
+}
+
+async function releaseIdempotencyKey(env, key) {
+  const released = await updateStatus(env, key, 'failed');
+  return { released };
 }
 
 module.exports = {
@@ -888,6 +854,7 @@ module.exports = {
   claim,
   claimIdempotencyKey,
   completeIdempotencyKey,
+  releaseIdempotencyKey,
   updateStatus,
   buildKey
 };
