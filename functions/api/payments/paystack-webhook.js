@@ -127,7 +127,7 @@ async function processPaystackSubscriptionCreated(context,data,eventId){
   const eventKey=`paystack:subscription.create:${code}`;
   const claim=await claimIdempotencyKey(context.env,eventKey,{uid:account.uid,operation:'payment.webhook.paystack.subscription.create',requestId:text(context.request.headers.get('CF-Ray'),160)||code});
   if(claim?.replay===true)return json({ok:true,alreadyProcessed:true,subscriptionCode:code},200);
-  if(claim?.inProgress===true)return json({ok:true,alreadyProcessing:true,subscriptionCode:code},200);
+  if(claim?.inProgress===true)return json({ok:false,processing:true,subscriptionCode:code},503);
   try{
     const latest=await account.fb.getFirestoreDocument(context.env,'users',account.uid);
     const current=latest?account.fb.firestoreDocumentToJs(latest):{};
@@ -199,7 +199,7 @@ async function processPaystackLifecycleEvent(context,eventType,data,eventId){
   const eventKey=`paystack:${text(eventId,160)||eventType+':'+code+':'+text(data?.invoice_code,100)}`;
   const claim=await claimIdempotencyKey(context.env,eventKey,{uid:account.uid,operation:`payment.webhook.paystack.${eventType}`,requestId:text(context.request.headers.get('CF-Ray'),160)||code});
   if(claim?.replay===true)return json({ok:true,alreadyProcessed:true,subscriptionCode:code},200);
-  if(claim?.inProgress===true)return json({ok:true,alreadyProcessing:true,subscriptionCode:code},200);
+  if(claim?.inProgress===true)return json({ok:false,processing:true,subscriptionCode:code},503);
   try{
     const service=await import('../../_lib/subscription.js');
     await service.applySubscriptionEvent(context.env,{
@@ -264,7 +264,7 @@ async function processPaystackRecurringCharge(context,data,transaction,reference
   const eventKey=`paystack:renewal:${reference}:${text(transaction.id,160)}`;
   const claim=await claimIdempotencyKey(context.env,eventKey,{uid:account.uid,operation:'payment.webhook.paystack.renewal',requestId:text(context.request.headers.get('CF-Ray'),160)||reference});
   if(claim?.replay===true)return json({ok:true,alreadyProcessed:true,reference},200);
-  if(claim?.inProgress===true)return json({ok:true,alreadyProcessing:true,reference},200);
+  if(claim?.inProgress===true)return json({ok:false,processing:true,reference},503);
   try{
     const service=await import('../../_lib/subscription.js');
     await service.applySubscriptionEvent(context.env,{
