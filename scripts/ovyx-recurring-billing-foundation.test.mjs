@@ -46,6 +46,12 @@ assert.match(paystackWebhook, /expiresAt:new Date\(nextPayment\)/, 'Paystack ini
 assert.match(paystackWebhook, /invoice\.payment_failed/, 'Paystack must process failed recurring invoices.');
 assert.match(paystackWebhook, /subscription\.not_renew/, 'Paystack must preserve access while a subscription is non-renewing.');
 assert.match(paystackWebhook, /subscription\.disable/, 'Paystack must expire access when a subscription is disabled.');
+const paystackLifecycleSection = paystackWebhook.slice(
+  paystackWebhook.indexOf('async function processPaystackLifecycleEvent'),
+  paystackWebhook.indexOf('async function processPaystackRecurringCharge')
+);
+assert.doesNotMatch(paystackLifecycleSection, /\btransaction\./, 'Paystack subscription state events must not reference a charge transaction that is absent from their payload.');
+
 assert.match(paystackWebhook, /processPaystackRecurringCharge/, 'Paystack recurring successful charges must renew the subscription without a one-time order.');
 assert.match(paystackWebhook, /subscriptionAmountMinor/, 'Paystack subscription renewals must compare the exact stored minor-unit amount.');
 assert.match(subscriptionService, /case 'subscription_renewed'/, 'Provider renewals must map through the shared OVYX subscription state machine.');
