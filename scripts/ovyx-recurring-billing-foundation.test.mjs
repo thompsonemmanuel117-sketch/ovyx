@@ -34,7 +34,8 @@ assert.match(paystackWebhook, /subscription\.not_renew.*expiresAt/s, 'Paystack n
 assert.match(stripeWebhook, /applySubscriptionEvent/, 'Stripe lifecycle events must use OVYX subscription state management.');
 assert.match(stripeWebhook, /stripeSubscriptionId/, 'Stripe lifecycle events must bind to the original verified subscription ID.');
 assert.match(stripeWebhook, /stripeCustomerId/, 'Stripe lifecycle events must also bind the canonical Stripe customer to the OVYX account.');
-assert.match(paystackWebhook, /transaction\.plan\?\.plan_code/, 'Paystack recurring charges must match the verified plan code, not only the amount.');
+assert.match(paystackWebhook, /subscription\.plan\?\.plan_code/, 'Paystack recurring charges must match the canonical verified subscription plan code.');
+assert.match(paystackWebhook, /transaction\.authorization\?\.signature/, 'Paystack recurring charges must use the authorization attached to the verified subscription.');
 assert.match(paystackWebhook, /transaction\.customer\?\.customer_code/, 'Paystack recurring charges must match the verified customer code.');
 
 assert.match(paystack, /async function retrieveSubscription\(/, 'Paystack lifecycle events must retrieve the canonical provider subscription.');
