@@ -96,4 +96,12 @@ assert.equal(stripeParams.get('line_items[0][price_data][unit_amount]'), '299');
 assert.equal(stripeParams.get('metadata[ovyx_reference]'), 'ref-6');
 assert.equal(stripeParams.get('payment_intent_data[metadata][ovyx_uid]'), 'uid-6');
 
+const stripeSubscriptionCheckout = await stripe.createCheckoutSession({ STRIPE_SECRET_KEY: 'sk_test_valid-fixture', STRIPE_WEBHOOK_SECRET: 'whsec_test_fixture' }, { reference: 'ref-monthly', amount: 20, currency: 'USD', email: 'monthly@example.invalid', uid: 'uid-monthly', productName: 'OVYX Pro', description: 'Monthly OVYX Pro subscription', productType: 'subscription', productId: 'pro', successUrl: 'https://ovyx.example.invalid/success', cancelUrl: 'https://ovyx.example.invalid/cancel' });
+assert.equal(stripeSubscriptionCheckout.id, 'cs_test_ovyx');
+const stripeSubscriptionParams = new URLSearchParams(stripeRequest.options.body);
+assert.equal(stripeSubscriptionParams.get('mode'), 'subscription', 'OVYX monthly plans must use Stripe recurring Checkout, not one-time payment mode.');
+assert.equal(stripeSubscriptionParams.get('subscription_data[metadata][ovyx_uid]'), 'uid-monthly', 'Stripe subscription metadata must preserve the authenticated OVYX account.');
+assert.equal(stripeSubscriptionParams.get('subscription_data[metadata][ovyx_product_id]'), 'pro');
+assert.equal(stripeSubscriptionParams.has('payment_intent_data[metadata][ovyx_uid]'), false, 'Subscription Checkout must not attach one-time PaymentIntent metadata.');
+
 console.log('OVYX payment configuration tests passed: placeholders fail closed, legacy OPay adapter remains available for old orders, Paystack initializes NGN and Stripe creates secure USD Checkout Sessions.');
