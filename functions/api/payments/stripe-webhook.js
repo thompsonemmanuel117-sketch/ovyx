@@ -80,7 +80,7 @@ async function processStripeSubscriptionEvent(context,event,eventType){
   }else if(eventType==='customer.subscription.updated'){
     if(['past_due','unpaid'].includes(text(subscription.status)))lifecycleEvent='past_due';
     else if(subscription.cancel_at_period_end===true)lifecycleEvent='canceled';
-    else if(subscription.status==='active'&&profile.planTierState==='past_due')lifecycleEvent='subscription_renewed';
+    else if(subscription.status==='active'&&['past_due','canceled'].includes(text(profile.planTierState,40).toLowerCase()))lifecycleEvent='subscription_renewed';
   }
 
   const eventKey=`stripe:${text(event.id,160)||subscriptionId+':'+eventType}`;
