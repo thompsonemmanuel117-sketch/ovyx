@@ -1,6 +1,6 @@
 'use strict';
 
-const { verifyWebhookSignature } = require('../_lib/payments/stripe.js');
+const { verifyWebhookSignature, retrieveSubscription } = require('../_lib/payments/stripe.js');
 const { internationalProduct } = require('../_lib/payments/catalog.js');
 const { claimIdempotencyKey, completeIdempotencyKey, releaseIdempotencyKey } = require('../_lib/payments/idempotency.js');
 const { fulfill } = require('./paystack-webhook.js');
@@ -8,6 +8,131 @@ const { fulfill } = require('./paystack-webhook.js');
 function text(value,max=500){return String(value??'').trim().slice(0,max);}
 function json(body,status=200){return new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}});}
 async function firebase(){return import('../../_lib/firebase-admin.js');}
+
+function stripePeriodEnd(subscription,invoice){
+  const invoiceEnd=Number(invoice?.lines?.data?.find(line=>line?.type==='subscription')?.period?.end||0);
+  const itemEnd=Number(subscription?.items?.data?.[0]?.current_period_end||0);
+  const end=invoiceEnd||itemEnd;
+  return Number.isSafeInteger(end)&&end>0?new Date(end*1000).toISOString():null;
+}
+
+async function processStripeSubscriptionEvent(context,event,eventType){
+  const object=event?.data?.object||{};
+  const subscriptionId=text(
+    eventType.startsWith('invoice.')
+      ? (object.subscription||object.parent?.subscription_details?.subscription)
+      : object.id,
+    160
+  );
+  if(!subscriptionId)return json({ok:false,error:'Stripe subscription event has no subscription ID.'},400);
+
+  const subscription=await retrieveSubscription(context.env,subscriptionId);
+  const metadata=subscription.metadata||object.subscription_details?.metadata||object.metadata||{};
+  const uid=text(metadata.ovyx_uid,160);
+  const reference=text(metadata.ovyx_reference,160);
+  const tier=text(metadata.ovyx_product_id,40).toLowerCase();
+  const metadataEmail=text(metadata.ovyx_email,320).toLowerCase();
+  if(!uid||!reference||metadata.ovyx_product_type!=='subscription'||!['pro','max'].includes(tier)){
+    return json({ok:false,error:'Stripe subscription metadata is incomplete or invalid.'},409);
+  }
+
+  const fb=await firebase();
+  const orderDoc=await fb.getFirestoreDocument(context.env,'payment_orders',reference);
+  if(!orderDoc)return json({ok:false,error:'Original OVYX subscription order was not found.'},404);
+  const order=fb.firestoreDocumentToJs(orderDoc);
+  const email=text(order.email,320).toLowerCase();
+  if(order.provider!=='stripe'||order.productType!=='subscription'||text(order.uid,160)!==uid||
+    text(order.plan||order.productId,40).toLowerCase()!==tier||!email||(metadataEmail&&metadataEmail!==email)){
+    return json({ok:false,error:'Stripe subscription does not match its original OVYX order.'},409);
+  }
+
+  const userDoc=await fb.getFirestoreDocument(context.env,'users',uid);
+  if(!userDoc)return json({ok:false,error:'OVYX subscription account was not found.'},404);
+  const profile=fb.firestoreDocumentToJs(userDoc);
+  if(text(profile.stripeSubscriptionId,160)!==subscriptionId||
+    text(profile.paymentReference,160)!==reference||
+    text(profile.paymentProvider,40)!=='stripe'||
+    Number(profile.subscriptionAmountMinor)!==Number(order.minorUnitAmount)){
+    return json({ok:false,error:'Stripe subscription does not match the active OVYX account binding.'},409);
+  }
+
+  const expectedMinor=Number(order.minorUnitAmount)||Math.round(Number(order.amount)*100);
+  const currency=text(order.currency,8).toUpperCase();
+  if(!Number.isSafeInteger(expectedMinor)||expectedMinor<=0||currency!=='USD'){
+    return json({ok:false,error:'Stored OVYX subscription billing snapshot is invalid.'},409);
+  }
+
+  let lifecycleEvent=null;
+  if(eventType==='invoice.paid'){
+    if(object.status!=='paid'||!['subscription_create','subscription_cycle','subscription'].includes(text(object.billing_reason))||
+      Number(object.amount_paid)!==expectedMinor||text(object.currency,8).toUpperCase()!==currency){
+      return json({ok:false,error:'Stripe paid invoice does not match the OVYX subscription billing snapshot.'},409);
+    }
+    lifecycleEvent='subscription_renewed';
+  }else if(eventType==='invoice.payment_failed'){
+    if(Number(object.amount_due)!==expectedMinor||text(object.currency,8).toUpperCase()!==currency){
+      return json({ok:false,error:'Stripe failed invoice does not match the OVYX subscription billing snapshot.'},409);
+    }
+    lifecycleEvent='past_due';
+  }else if(eventType==='customer.subscription.deleted'){
+    lifecycleEvent='expired';
+  }else if(eventType==='customer.subscription.updated'){
+    if(['past_due','unpaid'].includes(text(subscription.status)))lifecycleEvent='past_due';
+    else if(subscription.cancel_at_period_end===true)lifecycleEvent='canceled';
+    else if(subscription.status==='active'&&profile.planTierState==='past_due')lifecycleEvent='subscription_renewed';
+  }
+
+  const eventKey=`stripe:${text(event.id,160)||subscriptionId+':'+eventType}`;
+  const claim=await claimIdempotencyKey(context.env,eventKey,{
+    uid,operation:'payment.webhook.stripe.subscription',requestId:text(context.request.headers.get('CF-Ray'),160)||reference
+  });
+  if(claim?.replay===true)return json({ok:true,alreadyProcessed:true,subscriptionId},200);
+  if(claim?.inProgress===true)return json({ok:true,alreadyProcessing:true,subscriptionId},200);
+
+  try{
+    if(lifecycleEvent){
+      const service=await import('../../_lib/subscription.js');
+      await service.applySubscriptionEvent(context.env,{
+        provider:'stripe',
+        eventType:lifecycleEvent,
+        uid,
+        email,
+        tier,
+        transactionId:text(object.payment_intent||object.latest_invoice||object.id,160),
+        reference,
+        amountMinor:expectedMinor,
+        currency,
+        notifyId:text(event.id,160),
+        occurredAt:event.created?new Date(Number(event.created)*1000).toISOString():new Date().toISOString(),
+        metadata:{subscriptionId,eventType}
+      });
+    }
+
+    const latest=await fb.getFirestoreDocument(context.env,'users',uid);
+    const latestProfile=latest?fb.firestoreDocumentToJs(latest):{};
+    const periodEnd=stripePeriodEnd(subscription,eventType.startsWith('invoice.')?object:null);
+    const update={
+      stripeSubscriptionId:subscriptionId,
+      stripeCustomerId:text(subscription.customer,160),
+      subscriptionStatus:eventType==='customer.subscription.deleted'?'canceled':
+        lifecycleEvent==='past_due'?'past_due':
+        lifecycleEvent==='canceled'?'canceled':
+        lifecycleEvent==='subscription_renewed'?'active':text(subscription.status,40),
+      subscriptionCancelAtPeriodEnd:Boolean(subscription.cancel_at_period_end),
+      subscriptionUpdatedAt:new Date().toISOString(),
+      ...(periodEnd?{subscriptionPeriodEnd:periodEnd}:{}),
+      ...(eventType==='invoice.paid'&&periodEnd?{expiresAt:periodEnd,lastPaymentAt:new Date().toISOString()}:{}),
+      ...(eventType==='customer.subscription.deleted'?{expiresAt:new Date().toISOString()}:{}),
+      updatedAt:new Date().toISOString()
+    };
+    await fb.setFirestoreDocumentIfCurrent(context.env,'users',uid,update,latest?.updateTime);
+    await completeIdempotencyKey(context.env,eventKey,{status:200,body:{ok:true,subscriptionId}});
+    return json({ok:true,processed:true,subscriptionId},200);
+  }catch(error){
+    await releaseIdempotencyKey(context.env,eventKey).catch(()=>{});
+    throw error;
+  }
+}
 
 async function onRequest(context){
   if(context.request.method!=='POST')return json({ok:false,error:'POST is required.'},405);
@@ -23,6 +148,8 @@ async function onRequest(context){
   let event;
   try{event=JSON.parse(raw)}catch{return json({ok:false,error:'Invalid Stripe webhook JSON.'},400);}
   const eventType=text(event?.type,120);
+  const subscriptionEvents=new Set(['invoice.paid','invoice.payment_failed','customer.subscription.updated','customer.subscription.deleted']);
+  if(subscriptionEvents.has(eventType))return processStripeSubscriptionEvent(context,event,eventType);
   if(!['checkout.session.completed','checkout.session.async_payment_succeeded'].includes(eventType)){
     return json({ok:true,ignored:true,event:eventType},200);
   }
