@@ -174,6 +174,8 @@ async function processPaystackLifecycleEvent(context,eventType,data,eventId){
   if(text(profile.paystackSubscriptionCode,160)!==code||
     text(profile.paystackCustomerCode,160)!==text(subscription.customer?.customer_code,160)||
     text(profile.paystackPlanCode,160)!==planCode||
+    (text(transaction.plan?.plan_code||data.plan?.plan_code,160)!==planCode)||
+    (text(transaction.customer?.customer_code||data.customer?.customer_code,160)!==text(profile.paystackCustomerCode,160))||
     text(profile.paymentProvider,40)!=='paystack'||
     text(profile.paymentCurrency,8).toUpperCase()!=='NGN'||
     text(profile.planTier,40).toLowerCase()!==tier||
