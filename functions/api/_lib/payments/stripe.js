@@ -52,7 +52,7 @@ async function createCheckoutSession(env,{
     ovyx_tokens:String(Math.max(0,Number(tokens)||0))
   };
   const params={
-    mode:'payment',
+    mode:text(productType,40)==='subscription'?'subscription':'payment',
     success_url:text(successUrl),
     cancel_url:text(cancelUrl),
     client_reference_id:ref,
@@ -63,7 +63,9 @@ async function createCheckoutSession(env,{
     'line_items[0][price_data][product_data][name]':text(productName||'OVYX purchase',120),
     'line_items[0][price_data][product_data][description]':text(description||'OVYX digital service',500),
     ...Object.fromEntries(Object.entries(metadata).map(([key,value])=>[`metadata[${key}]`,value])),
-    ...Object.fromEntries(Object.entries(metadata).map(([key,value])=>[`payment_intent_data[metadata][${key}]`,value]))
+    ...(text(productType,40)==='subscription'
+      ? Object.fromEntries(Object.entries(metadata).map(([key,value])=>[`subscription_data[metadata][${key}]`,value]))
+      : Object.fromEntries(Object.entries(metadata).map(([key,value])=>[`payment_intent_data[metadata][${key}]`,value])))
   };
   const session=await stripeRequest(env,'/checkout/sessions',{params,idempotencyKey:idempotencyKey||`ovyx-${ref}`});
   if(!session?.id||!session?.url)throw Object.assign(new Error('Stripe did not return a hosted Checkout URL.'),{status:502,code:'STRIPE_MISSING_CHECKOUT_URL'});
