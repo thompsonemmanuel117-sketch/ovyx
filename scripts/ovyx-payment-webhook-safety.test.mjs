@@ -17,7 +17,7 @@ const paystackModule = { exports: {} };
 vm.runInNewContext(paystackSource, {
   module: paystackModule,
   exports: paystackModule.exports,
-  require: name => name === 'node:crypto' ? { timingSafeEqual } : require(name),
+  require: name => { if (name === 'node:crypto') return { timingSafeEqual }; throw new Error('Unexpected module: ' + name); },
   crypto: webcrypto,
   TextEncoder,
   Uint8Array,
