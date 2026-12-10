@@ -47,12 +47,13 @@ async function createCheckoutSession(env,{
   const metadata={
     ovyx_reference:ref,
     ovyx_uid:userId,
+    ovyx_email:text(email).toLowerCase(),
     ovyx_product_type:text(productType,40),
     ovyx_product_id:text(productId,80),
     ovyx_tokens:String(Math.max(0,Number(tokens)||0))
   };
   const params={
-    mode:'payment',
+    mode:text(productType,40)==='subscription'?'subscription':'payment',
     success_url:text(successUrl),
     cancel_url:text(cancelUrl),
     client_reference_id:ref,
@@ -62,8 +63,11 @@ async function createCheckoutSession(env,{
     'line_items[0][price_data][unit_amount]':String(minorUnitAmount),
     'line_items[0][price_data][product_data][name]':text(productName||'OVYX purchase',120),
     'line_items[0][price_data][product_data][description]':text(description||'OVYX digital service',500),
+    ...(text(productType,40)==='subscription'?{'line_items[0][price_data][recurring][interval]':'month'}:{}),
     ...Object.fromEntries(Object.entries(metadata).map(([key,value])=>[`metadata[${key}]`,value])),
-    ...Object.fromEntries(Object.entries(metadata).map(([key,value])=>[`payment_intent_data[metadata][${key}]`,value]))
+    ...(text(productType,40)==='subscription'
+      ? Object.fromEntries(Object.entries(metadata).map(([key,value])=>[`subscription_data[metadata][${key}]`,value]))
+      : Object.fromEntries(Object.entries(metadata).map(([key,value])=>[`payment_intent_data[metadata][${key}]`,value])))
   };
   const session=await stripeRequest(env,'/checkout/sessions',{params,idempotencyKey:idempotencyKey||`ovyx-${ref}`});
   if(!session?.id||!session?.url)throw Object.assign(new Error('Stripe did not return a hosted Checkout URL.'),{status:502,code:'STRIPE_MISSING_CHECKOUT_URL'});
@@ -73,6 +77,11 @@ async function retrieveCheckoutSession(env,sessionId){
   const id=encodeURIComponent(text(sessionId,255));
   if(!id)throw Object.assign(new Error('A Stripe Checkout Session ID is required.'),{status:400,code:'STRIPE_SESSION_REQUIRED'});
   return stripeRequest(env,`/checkout/sessions/${id}`,{method:'GET'});
+}
+async function retrieveSubscription(env,subscriptionId){
+  const id=encodeURIComponent(text(subscriptionId,255));
+  if(!id)throw Object.assign(new Error('A Stripe subscription ID is required.'),{status:400,code:'STRIPE_SUBSCRIPTION_REQUIRED'});
+  return stripeRequest(env,`/subscriptions/${id}`,{method:'GET'});
 }
 function hexBytes(value){
   const input=text(value).toLowerCase();
@@ -120,4 +129,4 @@ async function createRefund(env,{paymentIntent,amount,currency='USD',reason,refe
   return {success:true,id:String(refund.id),refundReference:String(refund.id),status:String(refund.status).toUpperCase(),data:refund};
 }
 
-module.exports={createCheckoutSession,retrieveCheckoutSession,createRefund,verifyWebhookSignature,stripeRequest};
+module.exports={createCheckoutSession,retrieveCheckoutSession,retrieveSubscription,createRefund,verifyWebhookSignature,stripeRequest};

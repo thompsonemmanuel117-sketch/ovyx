@@ -53,7 +53,7 @@ const opay = read('functions/api/payments/opay-webhook.js');
 const paystack = read('functions/api/payments/paystack-webhook.js');
 assert.match(opay, /timingSafeEqual\(supplied,expected\)/);
 assert.match(opay, /setFirestoreDocumentIfCurrent/, 'OPay fulfillment must use conditional writes.');
-assert.match(paystack, /timingSafeEqual\(actualBytes,expectedBytes\)/);
+assert.match(paystack, /constantTimeHexEqual\(signature,expected\)/, 'Paystack signature verification must use the portable constant-time hex comparison.');
 assert.match(paystack, /claimIdempotencyKey/, 'Paystack webhook fulfillment must be idempotent.');
 
 const quota = read('functions/_lib/token-quota.js');

@@ -23,6 +23,7 @@ assert.match(create, /createStripeCheckoutSession/,
   'International payments must use server-created Stripe Checkout Sessions.');
 assert.match(paystack, /currency:'NGN'/,
   'Paystack initialization must charge NGN.');
+assert.match(create, /monthlyPlanCode\(env,product\.tier\)/, 'Paystack monthly subscriptions must use the configured recurring plan code.');
 assert.match(stripe, /normalizedCurrency!=='usd'/,
   'Stripe Checkout must charge USD.');
 assert.match(refund, /createPaystackRefund/, 'The refund workflow must support Paystack payments.');
