@@ -122,7 +122,8 @@ async function processStripeSubscriptionEvent(context,event,eventType){
       subscriptionCancelAtPeriodEnd:Boolean(subscription.cancel_at_period_end),
       subscriptionUpdatedAt:new Date().toISOString(),
       ...(periodEnd?{subscriptionPeriodEnd:periodEnd}:{}),
-      ...(eventType==='invoice.paid'&&periodEnd?{expiresAt:periodEnd,lastPaymentAt:new Date().toISOString()}:{}),
+      ...(periodEnd&&['invoice.paid','customer.subscription.updated'].includes(eventType)?{expiresAt:periodEnd}:{}),
+      ...(eventType==='invoice.paid'?{lastPaymentAt:new Date().toISOString()}:{}),
       ...(eventType==='customer.subscription.deleted'?{expiresAt:new Date().toISOString()}:{}),
       updatedAt:new Date().toISOString()
     };
