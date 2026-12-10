@@ -100,6 +100,7 @@ const stripeSubscriptionCheckout = await stripe.createCheckoutSession({ STRIPE_S
 assert.equal(stripeSubscriptionCheckout.id, 'cs_test_ovyx');
 const stripeSubscriptionParams = new URLSearchParams(stripeRequest.options.body);
 assert.equal(stripeSubscriptionParams.get('mode'), 'subscription', 'OVYX monthly plans must use Stripe recurring Checkout, not one-time payment mode.');
+assert.equal(stripeSubscriptionParams.get('line_items[0][price_data][recurring][interval]'), 'month', 'OVYX subscriptions must renew every month.');
 assert.equal(stripeSubscriptionParams.get('subscription_data[metadata][ovyx_uid]'), 'uid-monthly', 'Stripe subscription metadata must preserve the authenticated OVYX account.');
 assert.equal(stripeSubscriptionParams.get('subscription_data[metadata][ovyx_product_id]'), 'pro');
 assert.equal(stripeSubscriptionParams.has('payment_intent_data[metadata][ovyx_uid]'), false, 'Subscription Checkout must not attach one-time PaymentIntent metadata.');
