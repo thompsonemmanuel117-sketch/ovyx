@@ -848,10 +848,46 @@ function buildKey({
   );
 }
 
+async function claimIdempotencyKey(env, key, metadata = {}) {
+  const result = await claim(env, {
+    key,
+    provider: String(metadata.operation || 'payment.webhook').split('.').pop(),
+    eventType: String(metadata.operation || 'payment.webhook'),
+    providerEventId: key,
+    uid: metadata.uid || '',
+    metadata: {
+      operation: metadata.operation || '',
+      requestId: metadata.requestId || ''
+    }
+  });
+
+  if (result.claimed) {
+    return { claimed: true, replay: false, inProgress: false };
+  }
+
+  const fields = result.existing?.fields || {};
+  const status = String(fields.status?.stringValue || '').toLowerCase();
+  return {
+    claimed: false,
+    replay: status === 'completed' || status === 'processed',
+    inProgress: status !== 'completed' && status !== 'processed'
+  };
+}
+
+async function completeIdempotencyKey(env, key, result = {}) {
+  await updateStatus(env, key, 'completed');
+  return {
+    status: Number(result.status) || 200,
+    body: result.body || null
+  };
+}
+
 module.exports = {
   COLLECTION_NAME,
   normalizeKey,
   claim,
+  claimIdempotencyKey,
+  completeIdempotencyKey,
   updateStatus,
   buildKey
 };
