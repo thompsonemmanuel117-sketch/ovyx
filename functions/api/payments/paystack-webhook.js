@@ -23,7 +23,8 @@ async function fulfill(env,record,user,product,provider){
   if(product.kind==='subscription'){
     const existingExpiry=Date.parse(String(profile.expiresAt||''));
     const base=Number.isFinite(existingExpiry)&&existingExpiry>nowDate.getTime()?existingExpiry:nowDate.getTime();
-    const expiresAt=new Date(base+30*24*60*60*1000).toISOString();
+    const providerPeriodEnd=Date.parse(String(provider.periodEnd||''));
+    const expiresAt=Number.isFinite(providerPeriodEnd)&&providerPeriodEnd>nowDate.getTime()?new Date(providerPeriodEnd).toISOString():new Date(base+30*24*60*60*1000).toISOString();
     await fb.setFirestoreDocumentIfCurrent(env,'users',user.uid,{
       paymentFulfillment:{reference:record.orderNo,providerTransactionId:provider.id?String(provider.id):'',fulfilledAt:now},
       planTier:product.tier,
@@ -39,6 +40,8 @@ async function fulfill(env,record,user,product,provider){
       paidAt:now,
       expiresAt,
       subscriptionActivatedAt:profile.subscriptionActivatedAt||now,
+      ...(text(record.provider,40)==='stripe'?{stripeSubscriptionId:text(provider.subscription,160),stripeCustomerId:text(provider.customer,160),subscriptionAmountMinor:Number(record.minorUnitAmount)||Math.round(Number(record.amount)*100)}:{}),
+      ...(text(record.provider,40)==='paystack'&&provider.subscription?.subscription_code?{paystackSubscriptionCode:text(provider.subscription.subscription_code,160),paystackCustomerCode:text(provider.customer?.customer_code,160),paystackPlanCode:text(provider.plan?.plan_code,160)}:{}),
       lastPaymentAt:now,
       lastPaymentReference:record.orderNo,
       updatedAt:now
