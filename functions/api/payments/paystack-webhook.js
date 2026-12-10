@@ -223,7 +223,7 @@ async function processPaystackLifecycleEvent(context,eventType,data,eventId){
       subscriptionCancelAtPeriodEnd:eventType==='subscription.not_renew',
       subscriptionUpdatedAt:new Date().toISOString(),
       ...(eventType==='subscription.disable'?{expiresAt:new Date().toISOString()}:{}),
-      ...(Number.isFinite(nextPayment)&&nextPayment>Date.now()&&eventType==='invoice.payment_failed'?{expiresAt:new Date(nextPayment).toISOString()}:{}),
+      ...(Number.isFinite(nextPayment)&&nextPayment>Date.now()&&['invoice.payment_failed','subscription.not_renew'].includes(eventType)?{expiresAt:new Date(nextPayment).toISOString()}:{}),
       updatedAt:new Date().toISOString()
     };
     await account.fb.setFirestoreDocumentIfCurrent(context.env,'users',account.uid,update,latest?.updateTime);
