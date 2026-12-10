@@ -53,6 +53,8 @@ const paystackLifecycleSection = paystackWebhook.slice(
 assert.doesNotMatch(paystackLifecycleSection, /\btransaction\./, 'Paystack subscription state events must not reference a charge transaction that is absent from their payload.');
 
 assert.match(paystackWebhook, /processPaystackRecurringCharge/, 'Paystack recurring successful charges must renew the subscription without a one-time order.');
+assert.match(stripeWebhook, /processing:true,[^}]+\},503/, 'Stripe must return a retryable response while a duplicate event is still processing.');
+assert.match(paystackWebhook, /processing:true,[^}]+\},503/, 'Paystack must return a retryable response while a duplicate event is still processing.');
 assert.match(paystackWebhook, /subscriptionAmountMinor/, 'Paystack subscription renewals must compare the exact stored minor-unit amount.');
 assert.match(subscriptionService, /case 'subscription_renewed'/, 'Provider renewals must map through the shared OVYX subscription state machine.');
 assert.match(subscriptionService, /case 'past_due'/, 'Failed provider invoices must map to the shared past-due state.');
