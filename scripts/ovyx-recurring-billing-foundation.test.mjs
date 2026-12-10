@@ -29,6 +29,8 @@ assert.match(stripeWebhook, /invoice\.paid/, 'Stripe must process successful rec
 assert.match(stripeWebhook, /invoice\.payment_failed/, 'Stripe must process failed recurring invoices.');
 assert.match(stripeWebhook, /customer\.subscription\.updated/, 'Stripe must process subscription state updates.');
 assert.match(stripeWebhook, /customer\.subscription\.deleted/, 'Stripe must process subscription deletion and expiry.');
+assert.match(stripeWebhook, /expiresAt:periodEnd/, 'Stripe access expiry must follow the verified provider billing period.');
+assert.match(paystackWebhook, /subscription\.not_renew.*expiresAt/s, 'Paystack non-renewal must preserve access until the provider next billing date.');
 assert.match(stripeWebhook, /applySubscriptionEvent/, 'Stripe lifecycle events must use OVYX subscription state management.');
 assert.match(stripeWebhook, /stripeSubscriptionId/, 'Stripe lifecycle events must bind to the original verified subscription ID.');
 assert.match(stripeWebhook, /stripeCustomerId/, 'Stripe lifecycle events must also bind the canonical Stripe customer to the OVYX account.');
