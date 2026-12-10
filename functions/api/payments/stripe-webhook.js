@@ -50,6 +50,7 @@ async function processStripeSubscriptionEvent(context,event,eventType){
   if(!userDoc)return json({ok:false,error:'OVYX subscription account was not found.'},404);
   const profile=fb.firestoreDocumentToJs(userDoc);
   if(text(profile.stripeSubscriptionId,160)!==subscriptionId||
+    text(profile.stripeCustomerId,160)!==text(subscription.customer,160)||
     text(profile.paymentReference,160)!==reference||
     text(profile.paymentProvider,40)!=='stripe'||
     Number(profile.subscriptionAmountMinor)!==Number(order.minorUnitAmount)){
