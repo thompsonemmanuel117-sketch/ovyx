@@ -41,7 +41,7 @@ assert.ok(opayFulfilled >= 0 && opayClaim > opayFulfilled, 'Already-fulfilled OP
 assert.match(opay, /fulfillmentStatus==='processing'.*alreadyProcessing/s, 'A recent OPay processing claim must prevent concurrent duplicate fulfillment.');
 assert.match(opay, /5\*60\*1000/, 'A stale OPay processing claim must be recoverable after its bounded lease.');
 
-assert.match(paystack, /timingSafeEqual\(actualBytes,expectedBytes\)/, 'Paystack HMAC signatures must be compared in constant time.');
+assert.match(paystack, /constantTimeHexEqual\(signature,expected\)/, 'Paystack HMAC signatures must be compared in constant time without Node-only crypto dependencies.');
 assert.match(idempotencySource, /async function claimIdempotencyKey\(/, 'Payment webhook routes must import an implemented atomic idempotency claim helper.');
 assert.match(idempotencySource, /async function completeIdempotencyKey\(/, 'Payment webhook routes must import an implemented idempotency completion helper.');
 assert.match(idempotencySource, /IDEMPOTENCY_LEASE_MS = 5 \* 60 \* 1000/, 'Abandoned payment claims must expire after a bounded recovery lease.');
@@ -52,8 +52,9 @@ assert.match(paystack, /releaseIdempotencyKey\(context\.env,eventKey\)/, 'Paysta
 assert.match(stripeWebhook, /releaseIdempotencyKey\(context\.env,eventKey\)/, 'Stripe must release failed and rejected claims for safe retries.');
 
 assert.match(idempotencySource, /claimIdempotencyKey,\s*completeIdempotencyKey/, 'The webhook idempotency helpers must be exported to both provider routes.');
-const paystackFulfilled = paystack.indexOf("if(record.fulfillmentStatus==='fulfilled')");
-const paystackClaim = paystack.indexOf('const claim=await claimIdempotencyKey');
+const paystackChargeHandler = paystack.slice(paystack.indexOf("if(eventType!=='charge.success')"));
+const paystackFulfilled = paystackChargeHandler.indexOf("if(record.fulfillmentStatus==='fulfilled')");
+const paystackClaim = paystackChargeHandler.indexOf('const claim=await claimIdempotencyKey');
 assert.ok(paystackFulfilled >= 0 && paystackClaim > paystackFulfilled, 'Already-fulfilled Paystack orders must return before claiming a new event key.');
 assert.doesNotMatch(paystack, /createHash\('sha256'\)\.update\(signature\)/, 'Webhook signature verification must not use ordinary string digest equality.');
 
