@@ -88,7 +88,7 @@ async function processStripeSubscriptionEvent(context,event,eventType){
     uid,operation:'payment.webhook.stripe.subscription',requestId:text(context.request.headers.get('CF-Ray'),160)||reference
   });
   if(claim?.replay===true)return json({ok:true,alreadyProcessed:true,subscriptionId},200);
-  if(claim?.inProgress===true)return json({ok:true,alreadyProcessing:true,subscriptionId},200);
+  if(claim?.inProgress===true)return json({ok:false,processing:true,subscriptionId},503);
 
   try{
     if(lifecycleEvent){
@@ -200,7 +200,7 @@ async function onRequest(context){
     requestId:text(context.request.headers.get('CF-Ray'),160)||reference
   });
   if(claim?.replay===true)return json({ok:true,alreadyFulfilled:true,reference},200);
-  if(claim?.inProgress===true)return json({ok:true,alreadyProcessing:true,reference},200);
+  if(claim?.inProgress===true)return json({ok:false,processing:true,reference},503);
 
   const userQuery=await (await import('../_lib/firebase-query.js')).findUserByExactEmail(context.env,verifiedEmail);
   if(text(userQuery?.data?.email).toLowerCase()!==verifiedEmail||text(userQuery?.uid,160)!==text(record.uid,160)){
