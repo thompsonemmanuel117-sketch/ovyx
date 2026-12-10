@@ -4,7 +4,7 @@ const { verifyFirebaseIdToken } = require('../_lib/auth.js');
 const { errorResponse, jsonResponse } = require('../_lib/http.js');
 const { getServerPrice } = require('../_lib/payments/pricing.js');
 const { ngnProduct, internationalProduct } = require('../_lib/payments/catalog.js');
-const { initializePayment: initializePaystackPayment } = require('../_lib/payments/paystack.js');
+const { initializePayment: initializePaystackPayment, monthlyPlanCode } = require('../_lib/payments/paystack.js');
 const { createCheckoutSession: createStripeCheckoutSession } = require('../_lib/payments/stripe.js');
 const { claimIdempotencyKey, completeIdempotencyKey, releaseIdempotencyKey } = require('../_lib/payments/idempotency.js');
 const { firestoreSet } = require('../_lib/firestore.js');
@@ -125,6 +125,7 @@ async function handlePost(request,env){
       checkout=await initializePaystackPayment(env,{
         reference,amount:product.amount,currency:'NGN',email:activeEmail,uid:identity.user.uid,customerName,
         productName:product.name,description,
+        planCode:product.kind==='subscription'?monthlyPlanCode(env,product.tier):undefined,
         callbackUrl:`${origin}/?payment=complete&reference=${encodeURIComponent(reference)}`,
         returnUrl:`${origin}/?payment=complete&reference=${encodeURIComponent(reference)}`
       });
