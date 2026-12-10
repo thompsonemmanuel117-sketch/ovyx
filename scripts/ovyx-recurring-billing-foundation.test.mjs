@@ -5,6 +5,9 @@ const read = path => fs.readFileSync(new URL(path, import.meta.url), 'utf8');
 const stripe = read('../functions/api/_lib/payments/stripe.js');
 const paystack = read('../functions/api/_lib/payments/paystack.js');
 const create = read('../functions/api/payments/create.js');
+const stripeWebhook = read('../functions/api/payments/stripe-webhook.js');
+const paystackWebhook = read('../functions/api/payments/paystack-webhook.js');
+const subscriptionService = read('../functions/_lib/subscription.js');
 
 assert.match(stripe, /mode:text\(productType,40\)==='subscription'\?'subscription':'payment'/,
   'Stripe plan checkout must use subscription mode while one-time purchases remain payment mode.');
@@ -20,5 +23,23 @@ assert.match(paystack, /\.\.\.\(planCode\?\{plan:String\(planCode\)\}:\{\}\)/,
   'Paystack initialization must attach the configured plan to the first transaction.');
 assert.match(create, /monthlyPlanCode\(env,product\.tier\)/,
   'The authenticated payment route must require the configured Paystack monthly plan.');
+assert.match(stripe, /async function retrieveSubscription\(/, 'Stripe subscription webhooks must retrieve the canonical provider subscription.');
+assert.match(stripeWebhook, /invoice\.paid/, 'Stripe must process successful recurring invoices.');
+assert.match(stripeWebhook, /invoice\.payment_failed/, 'Stripe must process failed recurring invoices.');
+assert.match(stripeWebhook, /customer\.subscription\.updated/, 'Stripe must process subscription state updates.');
+assert.match(stripeWebhook, /customer\.subscription\.deleted/, 'Stripe must process subscription deletion and expiry.');
+assert.match(stripeWebhook, /applySubscriptionEvent/, 'Stripe lifecycle events must use OVYX subscription state management.');
+assert.match(stripeWebhook, /stripeSubscriptionId/, 'Stripe lifecycle events must bind to the original verified subscription ID.');
+
+assert.match(paystack, /async function retrieveSubscription\(/, 'Paystack lifecycle events must retrieve the canonical provider subscription.');
+assert.match(paystack, /verifyPaystackWebhookSignature/, 'Paystack must support timestamped webhook signing secrets.');
+assert.match(paystackWebhook, /subscription\.create/, 'Paystack must bind newly created subscriptions to verified OVYX accounts.');
+assert.match(paystackWebhook, /invoice\.payment_failed/, 'Paystack must process failed recurring invoices.');
+assert.match(paystackWebhook, /subscription\.not_renew/, 'Paystack must preserve access while a subscription is non-renewing.');
+assert.match(paystackWebhook, /subscription\.disable/, 'Paystack must expire access when a subscription is disabled.');
+assert.match(paystackWebhook, /processPaystackRecurringCharge/, 'Paystack recurring successful charges must renew the subscription without a one-time order.');
+assert.match(paystackWebhook, /subscriptionAmountMinor/, 'Paystack subscription renewals must compare the exact stored minor-unit amount.');
+assert.match(subscriptionService, /case 'subscription_renewed'/, 'Provider renewals must map through the shared OVYX subscription state machine.');
+
 
 console.log('OVYX recurring billing foundation tests passed.');
