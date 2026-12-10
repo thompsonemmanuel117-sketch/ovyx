@@ -76,6 +76,22 @@ async function initializePayment(env,{reference,amount,currency,email,uid,custom
     status:'pending'
   };
 }
+async function retrieveSubscription(env,subscriptionCode){
+  const c=config(env);
+  const code=encodeURIComponent(String(subscriptionCode||'').trim());
+  if(!code)throw Object.assign(new Error('A Paystack subscription code is required.'),{status:400,code:'PAYSTACK_SUBSCRIPTION_REQUIRED'});
+  const response=await fetch(`${c.baseUrl}/subscription/${code}`,{
+    method:'GET',
+    headers:{Authorization:`Bearer ${c.secretKey}`,Accept:'application/json'}
+  });
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok||data?.status!==true)throw Object.assign(new Error(data?.message||`Paystack subscription verification returned HTTP ${response.status}.`),{
+    status:response.status>=400&&response.status<500?502:503,
+    code:'PAYSTACK_SUBSCRIPTION_VERIFY_FAILED'
+  });
+  return data;
+}
+
 async function verifyPayment(env,reference){
   const c=config(env);
   const ref=encodeURIComponent(String(reference||'').trim());
@@ -109,4 +125,4 @@ async function createRefund(env,{transaction,amount,currency='NGN',reason,refere
   return {success:true,id:String(data.id),refundReference:String(data.reference),status:String(data.status).toUpperCase(),data};
 }
 
-module.exports={initializePayment,verifyPayment,createRefund,hmacSha512,monthlyPlanCode};
+module.exports={initializePayment,verifyPayment,retrieveSubscription,createRefund,hmacSha512,monthlyPlanCode};
