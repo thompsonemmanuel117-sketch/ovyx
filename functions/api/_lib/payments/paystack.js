@@ -8,6 +8,14 @@ function required(value,name){
   if(!v||/^(?:pending|todo|tbd|fake|dummy|placeholder|changeme|change_me|replace_me|your[_ -].*|<.*>)$/i.test(v))throw Object.assign(new Error(`Missing or placeholder Paystack configuration: ${name}`),{status:503,code:'PAYSTACK_NOT_CONFIGURED'});
   return v;
 }
+function monthlyPlanCode(env,tier){
+  const normalized=String(tier||'').trim().toLowerCase();
+  if(!['pro','max'].includes(normalized))throw Object.assign(new Error('A supported OVYX monthly plan is required.'),{status:400,code:'PAYSTACK_PLAN_INVALID'});
+  const value=text(env?.[`PAYSTACK_${normalized.toUpperCase()}_MONTHLY_PLAN_CODE`]);
+  if(!value||/^(?:pending|todo|tbd|fake|dummy|placeholder|changeme|change_me|replace_me|your[_ -].*|<.*>)$/i.test(value))throw Object.assign(new Error(`Missing or placeholder Paystack monthly plan configuration: PAYSTACK_${normalized.toUpperCase()}_MONTHLY_PLAN_CODE`),{status:503,code:'PAYSTACK_PLAN_NOT_CONFIGURED'});
+  return value;
+}
+
 function config(env){
   return {
     secretKey: required(env?.PAYSTACK_SECRET_KEY,'PAYSTACK_SECRET_KEY'),
@@ -40,7 +48,7 @@ async function hmacSha512(raw,secret){
   const signature=await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(raw));
   return Array.from(new Uint8Array(signature),b=>b.toString(16).padStart(2,'0')).join('');
 }
-async function initializePayment(env,{reference,amount,currency,email,uid,customerName,productName,description,callbackUrl,returnUrl}){
+async function initializePayment(env,{reference,amount,currency,email,uid,customerName,productName,description,callbackUrl,returnUrl,planCode}){
   if(String(currency).toUpperCase()!=='NGN')throw Object.assign(new Error('Paystack checkout is configured for Nigerian NGN payments.'),{status:400,code:'PAYSTACK_CURRENCY_REQUIRED'});
   const total=Math.round(Number(amount)*100);
   if(!Number.isSafeInteger(total)||total<=0)throw Object.assign(new Error('Invalid Paystack amount.'),{status:400,code:'INVALID_AMOUNT'});
@@ -53,6 +61,7 @@ async function initializePayment(env,{reference,amount,currency,email,uid,custom
     currency:'NGN',
     reference:String(reference),
     callback_url:String(returnUrl||callbackUrl||''),
+    ...(planCode?{plan:String(planCode)}:{}),
     metadata
   });
   const data=result?.data||{};
@@ -100,4 +109,4 @@ async function createRefund(env,{transaction,amount,currency='NGN',reason,refere
   return {success:true,id:String(data.id),refundReference:String(data.reference),status:String(data.status).toUpperCase(),data};
 }
 
-module.exports={initializePayment,verifyPayment,createRefund,hmacSha512};
+module.exports={initializePayment,verifyPayment,createRefund,hmacSha512,monthlyPlanCode};
