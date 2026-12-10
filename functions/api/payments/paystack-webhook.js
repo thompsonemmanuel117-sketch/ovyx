@@ -355,7 +355,7 @@ async function onRequest(context){
   const eventKey=`paystack:${reference}:${text(transaction.id,160)||'charge-success'}`;
   const claim=await claimIdempotencyKey(context.env,eventKey,{uid:record.uid,operation:'payment.webhook.paystack',requestId:text(context.request.headers.get('CF-Ray'),160)||reference});
   if(claim?.replay===true)return json({ok:true,alreadyFulfilled:true},200);
-  if(claim?.inProgress===true)return json({ok:true,alreadyProcessing:true},200);
+  if(claim?.inProgress===true)return json({ok:false,processing:true},503);
 
   const userQuery=await (await import('../_lib/firebase-query.js')).findUserByExactEmail(context.env,verifiedEmail);
   if(text(userQuery?.data?.email).toLowerCase()!==verifiedEmail||text(userQuery?.uid,160)!==text(record.uid,160)){await releaseIdempotencyKey(context.env,eventKey).catch(()=>{});return json({ok:false,error:'Verified account email or UID mismatch.'},409);}
