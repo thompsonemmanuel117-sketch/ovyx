@@ -24,6 +24,13 @@ assert.match(opay, /5\*60\*1000/, 'A stale OPay processing claim must be recover
 assert.match(paystack, /timingSafeEqual\(actualBytes,expectedBytes\)/, 'Paystack HMAC signatures must be compared in constant time.');
 assert.match(idempotencySource, /async function claimIdempotencyKey\(/, 'Payment webhook routes must import an implemented atomic idempotency claim helper.');
 assert.match(idempotencySource, /async function completeIdempotencyKey\(/, 'Payment webhook routes must import an implemented idempotency completion helper.');
+assert.match(idempotencySource, /IDEMPOTENCY_LEASE_MS = 5 \* 60 \* 1000/, 'Abandoned payment claims must expire after a bounded recovery lease.');
+assert.match(idempotencySource, /currentDocument\.updateTime/, 'Payment claim recovery must use Firestore compare-and-set to prevent concurrent reclaim.');
+assert.match(idempotencySource, /async function releaseIdempotencyKey\(/, 'Failed payment events must be releasable for provider retries.');
+assert.match(idempotencySource, /releaseIdempotencyKey,/, 'The failed-event recovery helper must be exported.');
+assert.match(paystack, /releaseIdempotencyKey\(context\.env,eventKey\)/, 'Paystack must release failed and rejected claims for safe retries.');
+assert.match(stripeWebhook, /releaseIdempotencyKey\(context\.env,eventKey\)/, 'Stripe must release failed and rejected claims for safe retries.');
+
 assert.match(idempotencySource, /claimIdempotencyKey,\s*completeIdempotencyKey/, 'The webhook idempotency helpers must be exported to both provider routes.');
 const paystackFulfilled = paystack.indexOf("if(record.fulfillmentStatus==='fulfilled')");
 const paystackClaim = paystack.indexOf('const claim=await claimIdempotencyKey');
