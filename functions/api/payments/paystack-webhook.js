@@ -293,9 +293,15 @@ async function onRequest(context){
   if(actualBytes.length!==expectedBytes.length||!timingSafeEqual(actualBytes,expectedBytes))return json({ok:false,error:'Invalid Paystack webhook signature.'},401);
 
   let body;try{body=JSON.parse(raw)}catch{return json({ok:false,error:'Invalid webhook JSON.'},400);}
-  if(text(body?.event)!=='charge.success')return json({ok:true,ignored:true,event:text(body?.event,80)},200);
-
+  const eventType=text(body?.event,80);
   const data=body?.data||{};
+  const eventId=text(body?.id||data?.id||data?.invoice_code,160);
+  if(eventType==='subscription.create')return processPaystackSubscriptionCreated(context,data,eventId);
+  if(['invoice.payment_failed','subscription.not_renew','subscription.disable'].includes(eventType)){
+    return processPaystackLifecycleEvent(context,eventType,data,eventId);
+  }
+  if(eventType!=='charge.success')return json({ok:true,ignored:true,event:eventType},200);
+
   const reference=text(data.reference,160);
   if(!reference)return json({ok:false,error:'Paystack reference is required.'},400);
 
@@ -306,7 +312,7 @@ async function onRequest(context){
 
   const fb=await firebase();
   const paymentDoc=await fb.getFirestoreDocument(context.env,'payment_orders',reference);
-  if(!paymentDoc)return json({ok:false,error:'OVYX payment order not found.'},404);
+  if(!paymentDoc)return processPaystackRecurringCharge(context,data,transaction,reference);
   const record=await fb.firestoreDocumentToJs(paymentDoc);
   const orderCurrency=text(record.currency,8).toUpperCase();
   const orderMethod=text(record.paymentMethod).toLowerCase();
