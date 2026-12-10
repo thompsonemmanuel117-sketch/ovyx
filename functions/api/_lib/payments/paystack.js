@@ -1,6 +1,5 @@
 'use strict';
 
-const { timingSafeEqual } = require('node:crypto');
 const BASE_URL = 'https://api.paystack.co';
 
 function text(value){return String(value ?? '').trim();}
@@ -44,6 +43,12 @@ async function request(env,path,payload){
   }
   return data;
 }
+function constantTimeHexEqual(left,right){
+  if(!/^[a-f0-9]{128}$/i.test(String(left||''))||!/^[a-f0-9]{128}$/i.test(String(right||'')))return false;
+  let diff=0;for(let i=0;i<128;i++)diff|=left.toLowerCase().charCodeAt(i)^right.toLowerCase().charCodeAt(i);
+  return diff===0;
+}
+
 async function verifyPaystackWebhookSignature(rawBody,header,secret,nowSeconds=Math.floor(Date.now()/1000)){
   const value=String(header||'').trim();
   if(!value||!secret)return false;
@@ -64,11 +69,8 @@ async function verifyPaystackWebhookSignature(rawBody,header,secret,nowSeconds=M
   }
   if(!Number.isSafeInteger(timestamp)||Math.abs(nowSeconds-timestamp)>300||!signatures.length)return false;
   const expected=await hmacSha512(`${timestamp}.${String(rawBody??'')}`,secret);
-  const expectedBytes=Buffer.from(expected,'hex');
   for(const signature of signatures){
-    if(!/^[a-f0-9]{128}$/.test(signature))continue;
-    const actualBytes=Buffer.from(signature,'hex');
-    if(actualBytes.length===expectedBytes.length&&timingSafeEqual(actualBytes,expectedBytes))return true;
+    if(constantTimeHexEqual(signature,expected))return true;
   }
   return false;
 }
