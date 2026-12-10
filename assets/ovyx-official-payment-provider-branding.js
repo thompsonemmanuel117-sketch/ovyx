@@ -10,8 +10,9 @@
     img.alt=provider==='paystack'?'Paystack':'Powered by Stripe';
     img.decoding='async';img.loading='eager';img.referrerPolicy='no-referrer';
     img.src=provider==='paystack'?PAYSTACK_LOGO:STRIPE_BADGE;
+    if(host.classList.contains('ovyx-provider-logo'))host.textContent='';
     img.addEventListener('error',()=>{img.remove();host.classList.add('ovyx-provider-brand-fallback')},{once:true});
-    host.appendChild(img);
+    host.prepend(img);
   };
   const enhance=()=>{
     const modal=document.getElementById('checkout-elements-modal');if(!modal)return;
