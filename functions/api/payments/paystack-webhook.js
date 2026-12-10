@@ -85,9 +85,13 @@ async function findPaystackUser(context,email){
 }
 
 function paystackTierForPlan(env,planCode){
-  for(const tier of ['pro','max']){
-    try{if(monthlyPlanCode(env,tier)===planCode)return tier}catch(_){}
-  }
+  try{
+    const proCode=monthlyPlanCode(env,'pro');
+    const maxCode=monthlyPlanCode(env,'max');
+    if(proCode===maxCode)return null;
+    if(proCode===planCode)return 'pro';
+    if(maxCode===planCode)return 'max';
+  }catch(_){}
   return null;
 }
 
