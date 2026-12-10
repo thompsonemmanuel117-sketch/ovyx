@@ -8,6 +8,7 @@ const opay = fs.readFileSync(new URL('../functions/api/payments/opay-webhook.js'
 const paystack = fs.readFileSync(new URL('../functions/api/payments/paystack-webhook.js', import.meta.url), 'utf8');
 const stripeWebhook = fs.readFileSync(new URL('../functions/api/payments/stripe-webhook.js', import.meta.url), 'utf8');
 const stripeSource = fs.readFileSync(new URL('../functions/api/_lib/payments/stripe.js', import.meta.url), 'utf8');
+const idempotencySource = fs.readFileSync(new URL('../functions/api/_lib/payments/idempotency.js', import.meta.url), 'utf8');
 const stripeModule = { exports: {} };
 vm.runInNewContext(stripeSource, { module: stripeModule, exports: stripeModule.exports, crypto: webcrypto, TextEncoder, Uint8Array, Date, String, Number, Math, Array, Object }, { filename: 'stripe.js' });
 const stripe = stripeModule.exports;
@@ -21,6 +22,9 @@ assert.match(opay, /fulfillmentStatus==='processing'.*alreadyProcessing/s, 'A re
 assert.match(opay, /5\*60\*1000/, 'A stale OPay processing claim must be recoverable after its bounded lease.');
 
 assert.match(paystack, /timingSafeEqual\(actualBytes,expectedBytes\)/, 'Paystack HMAC signatures must be compared in constant time.');
+assert.match(idempotencySource, /async function claimIdempotencyKey\(/, 'Payment webhook routes must import an implemented atomic idempotency claim helper.');
+assert.match(idempotencySource, /async function completeIdempotencyKey\(/, 'Payment webhook routes must import an implemented idempotency completion helper.');
+assert.match(idempotencySource, /claimIdempotencyKey,\s*completeIdempotencyKey/, 'The webhook idempotency helpers must be exported to both provider routes.');
 const paystackFulfilled = paystack.indexOf("if(record.fulfillmentStatus==='fulfilled')");
 const paystackClaim = paystack.indexOf('const claim=await claimIdempotencyKey');
 assert.ok(paystackFulfilled >= 0 && paystackClaim > paystackFulfilled, 'Already-fulfilled Paystack orders must return before claiming a new event key.');
