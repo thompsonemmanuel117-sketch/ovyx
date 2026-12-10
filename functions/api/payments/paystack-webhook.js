@@ -106,7 +106,17 @@ async function processPaystackSubscriptionCreated(context,data,eventId){
   }
   const account=await findPaystackUser(context,email);
   if(!account)return json({ok:false,error:'Paystack subscription email does not match a verified OVYX account.'},409);
-  if(account.profile.paystackSubscriptionCode&&text(account.profile.paystackSubscriptionCode,160)!==code){
+  const profile=account.profile;
+  const nextPayment=Date.parse(String(subscription.next_payment_date||''));
+  if(text(profile.paymentProvider,40)!=='paystack'||text(profile.paymentCurrency,8).toUpperCase()!=='NGN'||
+    text(profile.planTier,40).toLowerCase()!==tier||
+    Number(profile.subscriptionAmountMinor)!==Number(subscription.amount)){
+    return json({ok:false,error:'Paystack subscription is waiting for its verified initial OVYX payment.'},503);
+  }
+  if(!Number.isFinite(nextPayment)||nextPayment<=Date.now()){
+    return json({ok:false,error:'Paystack did not provide a valid next billing date for the subscription.'},503);
+  }
+  if(profile.paystackSubscriptionCode&&text(profile.paystackSubscriptionCode,160)!==code){
     return json({ok:false,error:'A different Paystack subscription is already bound to this OVYX account.'},409);
   }
   const customerCode=text(subscription.customer?.customer_code,160);
@@ -132,6 +142,8 @@ async function processPaystackSubscriptionCreated(context,data,eventId){
       paystackSubscriptionStatus:text(subscription.status,40),
       paystackNextPaymentDate:text(subscription.next_payment_date,80),
       paystackSubscriptionCreatedAt:text(subscription.createdAt,80),
+      expiresAt:new Date(nextPayment).toISOString(),
+      subscriptionStatus:'active',
       updatedAt:new Date().toISOString()
     },latest?.updateTime);
     await completeIdempotencyKey(context.env,eventKey,{status:200,body:{ok:true,subscriptionCode:code}});
