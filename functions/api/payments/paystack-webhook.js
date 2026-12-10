@@ -1,7 +1,7 @@
 'use strict';
 
 const { timingSafeEqual } = require('node:crypto');
-const { hmacSha512, verifyPayment, retrieveSubscription, monthlyPlanCode } = require('../_lib/payments/paystack.js');
+const { hmacSha512, verifyPaystackWebhookSignature, verifyPayment, retrieveSubscription, monthlyPlanCode } = require('../_lib/payments/paystack.js');
 const { claimIdempotencyKey, completeIdempotencyKey, releaseIdempotencyKey } = require('../_lib/payments/idempotency.js');
 const { ngnProduct, internationalProduct } = require('../_lib/payments/catalog.js');
 
@@ -284,13 +284,21 @@ async function onRequest(context){
   if(!secret)return json({ok:false,error:'Paystack secret key is not configured.'},503);
 
   const raw=await context.request.text();
-  const signature=text(context.request.headers.get('x-paystack-signature'),200).toLowerCase();
-  if(!signature)return json({ok:false,error:'Paystack signature is required.'},401);
-  const expected=await hmacSha512(raw,secret);
-  if(!/^[a-f0-9]{128}$/.test(signature))return json({ok:false,error:'Invalid Paystack webhook signature.'},401);
-  const actualBytes=Buffer.from(signature,'hex');
-  const expectedBytes=Buffer.from(expected,'hex');
-  if(actualBytes.length!==expectedBytes.length||!timingSafeEqual(actualBytes,expectedBytes))return json({ok:false,error:'Invalid Paystack webhook signature.'},401);
+  const modernSignature=text(context.request.headers.get('paystack-signature'),2000);
+  if(modernSignature){
+    const webhookSecret=text(context.env?.PAYSTACK_WEBHOOK_SECRET,5000);
+    if(!webhookSecret)return json({ok:false,error:'PAYSTACK_WEBHOOK_SECRET is required for timestamped Paystack signatures.'},503);
+    const valid=await verifyPaystackWebhookSignature(raw,modernSignature,webhookSecret);
+    if(!valid)return json({ok:false,error:'Invalid or expired Paystack webhook signature.'},401);
+  }else{
+    const signature=text(context.request.headers.get('x-paystack-signature'),200).toLowerCase();
+    if(!signature)return json({ok:false,error:'Paystack signature is required.'},401);
+    const expected=await hmacSha512(raw,secret);
+    if(!/^[a-f0-9]{128}$/.test(signature))return json({ok:false,error:'Invalid Paystack webhook signature.'},401);
+    const actualBytes=Buffer.from(signature,'hex');
+    const expectedBytes=Buffer.from(expected,'hex');
+    if(actualBytes.length!==expectedBytes.length||!timingSafeEqual(actualBytes,expectedBytes))return json({ok:false,error:'Invalid Paystack webhook signature.'},401);
+  }
 
   let body;try{body=JSON.parse(raw)}catch{return json({ok:false,error:'Invalid webhook JSON.'},400);}
   const eventType=text(body?.event,80);
