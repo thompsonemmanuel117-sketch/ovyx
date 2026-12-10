@@ -1,11 +1,15 @@
 'use strict';
 
-const { timingSafeEqual } = require('node:crypto');
 const { hmacSha512, verifyPaystackWebhookSignature, verifyPayment, retrieveSubscription, monthlyPlanCode } = require('../_lib/payments/paystack.js');
 const { claimIdempotencyKey, completeIdempotencyKey, releaseIdempotencyKey } = require('../_lib/payments/idempotency.js');
 const { ngnProduct, internationalProduct } = require('../_lib/payments/catalog.js');
 
 function text(v,max=500){return String(v??'').trim().slice(0,max);}
+function constantTimeHexEqual(left,right){
+  if(!/^[a-f0-9]{128}$/i.test(String(left||''))||!/^[a-f0-9]{128}$/i.test(String(right||'')))return false;
+  let diff=0;for(let i=0;i<128;i++)diff|=left.toLowerCase().charCodeAt(i)^right.toLowerCase().charCodeAt(i);
+  return diff===0;
+}
 function json(body,status=200){return new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
 async function firebase(){
   return import('../../_lib/firebase-admin.js');
@@ -316,9 +320,7 @@ async function onRequest(context){
     if(!signature)return json({ok:false,error:'Paystack signature is required.'},401);
     const expected=await hmacSha512(raw,secret);
     if(!/^[a-f0-9]{128}$/.test(signature))return json({ok:false,error:'Invalid Paystack webhook signature.'},401);
-    const actualBytes=Buffer.from(signature,'hex');
-    const expectedBytes=Buffer.from(expected,'hex');
-    if(actualBytes.length!==expectedBytes.length||!timingSafeEqual(actualBytes,expectedBytes))return json({ok:false,error:'Invalid Paystack webhook signature.'},401);
+    if(!constantTimeHexEqual(signature,expected))return json({ok:false,error:'Invalid Paystack webhook signature.'},401);
   }
 
   let body;try{body=JSON.parse(raw)}catch{return json({ok:false,error:'Invalid webhook JSON.'},400);}
