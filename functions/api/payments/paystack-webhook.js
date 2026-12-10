@@ -251,6 +251,11 @@ async function processPaystackRecurringCharge(context,data,transaction,reference
     text(subscription.customer?.customer_code,160)!==text(profile.paystackCustomerCode,160)||
     text(subscription.plan?.plan_code,160)!==text(profile.paystackPlanCode,160)||
     !['active','non-renewing'].includes(text(subscription.status).toLowerCase())||
+    (text(data.subscription?.subscription_code||transaction.subscription?.subscription_code,160)&&
+      text(data.subscription?.subscription_code||transaction.subscription?.subscription_code,160)!==code)||
+    !text(transaction.authorization?.signature,160)||
+    text(transaction.authorization?.signature,160)!==text(subscription.authorization?.signature,160)||
+    text(transaction.customer?.customer_code||data.customer?.customer_code,160)!==text(profile.paystackCustomerCode,160)||
     text(profile.paymentProvider,40)!=='paystack'||text(profile.planTier,40).toLowerCase()!==tier||
     Number(transaction.amount)!==expectedMinor||text(transaction.currency,8).toUpperCase()!=='NGN'||
     Number(subscription.amount)!==expectedMinor){
