@@ -34,6 +34,8 @@ assert.match(stripeWebhook, /stripeSubscriptionId/, 'Stripe lifecycle events mus
 assert.match(paystack, /async function retrieveSubscription\(/, 'Paystack lifecycle events must retrieve the canonical provider subscription.');
 assert.match(paystack, /verifyPaystackWebhookSignature/, 'Paystack must support timestamped webhook signing secrets.');
 assert.match(paystackWebhook, /subscription\.create/, 'Paystack must bind newly created subscriptions to verified OVYX accounts.');
+assert.match(paystackWebhook, /waiting for its verified initial OVYX payment/, 'Paystack subscription creation must not bind a subscription before the first OVYX payment is verified.');
+assert.match(paystackWebhook, /expiresAt:new Date\(nextPayment\)/, 'Paystack initial subscription activation must use the provider next billing date.');
 assert.match(paystackWebhook, /invoice\.payment_failed/, 'Paystack must process failed recurring invoices.');
 assert.match(paystackWebhook, /subscription\.not_renew/, 'Paystack must preserve access while a subscription is non-renewing.');
 assert.match(paystackWebhook, /subscription\.disable/, 'Paystack must expire access when a subscription is disabled.');
