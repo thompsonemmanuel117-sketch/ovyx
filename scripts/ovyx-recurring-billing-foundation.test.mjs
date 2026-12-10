@@ -10,7 +10,7 @@ assert.match(stripe, /mode:text\(productType,40\)==='subscription'\?'subscriptio
   'Stripe plan checkout must use subscription mode while one-time purchases remain payment mode.');
 assert.match(stripe, /price_data\]\[recurring\]\[interval\].*month/,
   'Stripe subscription prices must recur monthly.');
-assert.match(stripe, /subscription_data\]\[metadata\]/,
+assert.match(stripe, /subscription_data\[metadata\]\[/,
   'Stripe subscriptions must retain OVYX account and plan metadata.');
 assert.match(paystack, /function monthlyPlanCode\(env,tier\)/,
   'Paystack must resolve a real provider plan code for each OVYX tier.');
