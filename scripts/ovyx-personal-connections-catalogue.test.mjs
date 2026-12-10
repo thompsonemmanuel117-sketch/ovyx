@@ -56,12 +56,18 @@ assert.match(brandIcons, /fill=/, 'Bundled provider marks must render a local ti
 assert.match(brandIcons, /const EXTRA=Object\.freeze/, 'Multi-path brand SVGs must be bundled locally.');
 const iconWindow = {};
 vm.runInNewContext(brandIcons, { window: iconWindow });
-for (const provider of ['Notion','Google Drive','Google Sheets','Google Calendar','Discord','Slack','Figma','Airtable','HubSpot']) {
+for (const provider of ['Notion','Google Drive','Google Sheets','Google Calendar','Discord','Slack','Figma','Airtable','HubSpot','DeepSeek']) {
   assert.equal(iconWindow.OVYXProviderBrandIcons.hasMark(provider), true, provider + ' must resolve to a bundled brand mark.');
   const svg = iconWindow.OVYXProviderBrandIcons.render(provider, 44);
   assert.equal(svg.startsWith('<svg'), true, provider + ' must render an SVG brand mark.');
   assert.equal(svg.includes('<path') || svg.includes('<rect') || svg.includes('<g'), true, provider + ' SVG must contain visible vector artwork.');
 }
+const deepseekSvg = iconWindow.OVYXProviderBrandIcons.render('DeepSeek', 44);
+assert.equal(iconWindow.OVYXProviderBrandIcons.hasMark('DeepSeek'), true, 'DeepSeek must resolve to a verified bundled brand mark.');
+assert.equal(deepseekSvg.includes('fill="#4D6BFE"'), true, 'DeepSeek must render in its registered brand blue.');
+assert.equal(deepseekSvg.includes('M11.58 18.168'), true, 'DeepSeek must include the complete lower whale silhouette, not a truncated path.');
+assert.equal(deepseekSvg.includes('m3.11 1.596'), true, 'DeepSeek must include its complete inner eye detail.');
+assert.equal(deepseekSvg.includes('wordmark'), false, 'DeepSeek must render its full vector brand mark, not a text fallback.');
 const notionSvg = iconWindow.OVYXProviderBrandIcons.render('Notion', 44);
 assert.equal(notionSvg.includes('fill="#000000"'), true, 'Notion must render its complete black app mark.');
 assert.equal(notionSvg.includes('fill="#FFFFFF"'), true, 'Notion must include the white N glyph.');
