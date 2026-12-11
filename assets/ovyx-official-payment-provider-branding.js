@@ -19,7 +19,7 @@
     const payTab=modal.querySelector('#payment-method-opay');
     const stripeTab=modal.querySelector('#payment-method-international');
     if(payTab){addLogo(payTab,'paystack');}
-    if(stripeTab){addLogo(stripeTab,'stripe');const label=stripeTab.querySelector('span:last-child');if(label)label.textContent='Stripe · Card';}
+    if(stripeTab){addLogo(stripeTab,'stripe');const label=stripeTab.querySelector('span:last-child');if(label&&label.textContent!=='Stripe · Card')label.textContent='Stripe · Card';}
     const payPanel=modal.querySelector('#payment-panel-opay .ovyx-provider-logo.paystack');
     const stripePanel=modal.querySelector('#payment-panel-international .ovyx-provider-logo.stripe');
     if(payPanel)addLogo(payPanel,'paystack');
