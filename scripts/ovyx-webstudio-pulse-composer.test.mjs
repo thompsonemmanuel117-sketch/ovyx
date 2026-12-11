@@ -21,7 +21,7 @@ assert.match(html, /id="ovyx-webstudio-chat-experience-v2"/, 'The chat experienc
 assert.match(html, /id="ovyx-webstudio-chat-experience-runtime-v2"/, 'The chat experience runtime must be installed.');
 assert.match(html, /What are we building\?/, 'The empty conversation must offer a clear welcome heading.');
 for (const starter of ['build','design','fix','feature']) {
-  assert.match(html, new RegExp('data-ws-welcome-prompt="' + starter + '"'), 'The welcome screen must include the ' + starter + ' starter.');
+  assert.match(html, new RegExp("\\['" + starter + "','"), 'The welcome runtime must define the ' + starter + ' starter.');
 }
 assert.match(html, /preserving its existing features and behavior/, 'Design starter must explicitly protect existing functionality.');
 assert.match(html, /W\.setMode\(config\.mode\)/, 'Welcome starters must use the existing mode controller.');
