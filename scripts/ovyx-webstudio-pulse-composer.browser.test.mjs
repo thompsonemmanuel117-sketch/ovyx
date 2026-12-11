@@ -827,9 +827,18 @@ try {
       input?.addEventListener('focus', () => console.log('[OVYX generated-image diagnostic] composer focus event completed'), { once: true });
     });
     console.log('[' + target.name + '] generated-image action: click dispatch starting');
+    // The attachment preview strip lives in the fixed composer at the bottom
+    // of the chat pane. Scroll the conversation viewport so the generated
+    // image action is fully above that composer before exercising its pointer
+    // interaction; otherwise the composer preview can legitimately intercept
+    // a click on a message that is still underneath it.
+    await page.locator('#ws-chat-scroll').evaluate(el => { el.scrollTop = el.scrollHeight; });
+    const useGeneratedImage = page.locator('#ws-agent-thread [data-ovyx-use-generated-image]');
+    await useGeneratedImage.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(100);
     try {
       await Promise.race([
-        page.locator('#ws-agent-thread [data-ovyx-use-generated-image]').click({ timeout: 8000, noWaitAfter: true }),
+        useGeneratedImage.click({ timeout: 8000, noWaitAfter: true }),
         new Promise((_, reject) => setTimeout(() => reject(new Error('Generated-image action did not return within 12 seconds; browser main-thread or click handler may be blocked.')), 12000))
       ]);
     } catch (error) {
