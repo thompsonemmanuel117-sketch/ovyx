@@ -116,6 +116,18 @@ try {
       { timeout: 45000 },
     );
     await page.waitForSelector('#ws-pulse-trigger', { state: 'attached', timeout: 15000 });
+    await page.waitForSelector('#ws-agent-thread .ws-chat-welcome-shell', { state: 'visible', timeout: 10000 });
+    assert.equal(await page.locator('#ws-agent-thread .ws-chat-welcome-title').innerText(), 'What are we building?',
+      '[' + target.name + '] the empty chat must show the new welcome heading.');
+    assert.equal(await page.locator('#ws-agent-thread [data-ws-welcome-prompt]').count(), 4,
+      '[' + target.name + '] the welcome screen must offer four useful starter prompts.');
+    await page.locator('#ws-agent-thread [data-ws-welcome-prompt="design"]').click();
+    assert.match(await page.locator('#ws-chat-input').inputValue(), /improve its visual design/i,
+      '[' + target.name + '] choosing a starter must prepare an editable prompt.');
+    assert.equal(await page.locator('#ws-chat-send').isDisabled(), false,
+      '[' + target.name + '] choosing a starter must activate the existing send control.');
+    await page.locator('#ws-chat-input').fill('');
+    await page.locator('#ws-chat-input').dispatchEvent('input');
 
     const pulse = page.locator('#ws-pulse-trigger');
     const mic = page.locator('#ws-composer-mic');
