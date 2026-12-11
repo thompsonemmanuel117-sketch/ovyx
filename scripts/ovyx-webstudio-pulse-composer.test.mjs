@@ -17,6 +17,15 @@ assert.ok(html.includes('grid-template-columns:minmax(0,1fr)!important'), 'Pulse
 assert.match(html, /mic\.id='ws-composer-mic'/, 'The microphone control must be created by the runtime.');
 assert.match(html, /id="ws-chat-send"/, 'The existing send control must be preserved.');
 assert.match(html, /id="ws-chat-input"/, 'The existing prompt input must be preserved.');
+assert.match(html, /id="ovyx-webstudio-chat-experience-v2"/, 'The chat experience presentation styles must be installed.');
+assert.match(html, /id="ovyx-webstudio-chat-experience-runtime-v2"/, 'The chat experience runtime must be installed.');
+assert.match(html, /What are we building\?/, 'The empty conversation must offer a clear welcome heading.');
+for (const starter of ['build','design','fix','feature']) {
+  assert.match(html, new RegExp('data-ws-welcome-prompt="' + starter + '"'), 'The welcome screen must include the ' + starter + ' starter.');
+}
+assert.match(html, /preserving its existing features and behavior/, 'Design starter must explicitly protect existing functionality.');
+assert.match(html, /W\.setMode\(config\.mode\)/, 'Welcome starters must use the existing mode controller.');
+assert.match(html, /input\.dispatchEvent\(new Event\('input',\{bubbles:true\}\)\)/, 'Welcome starters must use the existing composer input pipeline.');
 assert.match(html, /function installAttachmentPreview\(W\)/, 'Staged attachments must render in an expanded visual preview gallery.');
 assert.match(html, /function openFilePreview\(W,index\)/, 'Attachments must open in a larger, focused preview surface.');
 assert.match(html, /ws-file-preview-full-image/, 'Images must have a large full-view preview style.');
