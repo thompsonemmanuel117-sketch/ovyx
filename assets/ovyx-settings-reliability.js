@@ -1344,6 +1344,16 @@
   function bindAuthenticationRefresh() {
     // The auth runtime dispatches this event on window, not document.
     window.addEventListener('firebase-auth-state-ready', function () {
+      // Invalidate in-flight usage reads immediately on every account transition.
+      // The refresh below is intentionally deferred, but a previous account's
+      // response must become stale synchronously before that delay begins.
+      usageLoadRevision += 1;
+      const usageMeter = $('set-token-meter');
+      const usageUser = currentUser();
+      if (usageMeter) {
+        usageMeter.textContent = usageUser ? 'Loading your AI allowance…' : 'Sign in to load usage';
+        usageMeter.title = '';
+      }
       setTimeout(function () {
         const settings = window.OVYXSettings;
         if (settings) {

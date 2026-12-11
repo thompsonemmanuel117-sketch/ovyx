@@ -78,6 +78,15 @@ assert.match(client, /button\(root, 'Open Code Editor'/, 'Manage Website must pr
 assert.match(client, /Pages & Content/);
 assert.match(client, /Media Library/);
 assert.match(client, /Website Settings/);
+assert.match(client, /\['brand-identity','Brand Identity'\]/, 'Manage Website must expose an account Brand Identity entry.');
+assert.match(client, /async function renderBrandIdentity\(root\)/, 'The contextual brand entry must render the shared account profile.');
+assert.match(client, /request\('\/api\/settings\/brand-profile', \{ method: 'GET' \}\)/, 'Manage Website must read the existing account-scoped brand profile.');
+assert.match(client, /request\('\/api\/settings\/brand-profile', \{[\s\S]*?method: 'PUT'/, 'Manage Website must save through the existing authenticated brand-profile API.');
+assert.match(client, /var logoDataUrl = profile\.logoDataUrl \|\| null/, 'Saving color or rules without a replacement logo must preserve the existing account logo.');
+assert.match(client, /colors: Object\.assign\(\{\}, profile\.colors \|\| \{\}, \{ corporate: corporate \}\)/, 'Saving the corporate color must preserve other existing account brand color tokens.');
+assert.match(client, /shared across projects/, 'The UI must clearly explain that this is an account-level identity, not a project-specific override.');
+assert.match(middleware, /ovyx-website-management\.js\?v=20261211-1/, 'The Manage Website asset cache version must be refreshed for the new tab.');
+
 assert.doesNotMatch(client, /launcher\.id = ROOT \+ '-launcher'/, 'The old floating launcher must not remain as a duplicate entry point.');
 assert.match(client, /api\/projects/);
 assert.match(client, /api\/site-management/);

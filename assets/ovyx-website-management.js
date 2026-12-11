@@ -227,7 +227,7 @@
     var brand = element('div'); brand.appendChild(element('strong', '', 'Website Management')); brand.appendChild(element('div', 'ovym-muted', 'Manage your saved website'));
     head.appendChild(brand); button(head, 'Close', close); panel.appendChild(head);
     var tabs = element('nav', 'ovym-tabs'); tabs.setAttribute('aria-label', 'Website management sections');
-    [['websites','My Websites'],['content','Pages & Content'],['media','Media Library'],['downloads','Downloads'],['settings','Website Settings'],['backups','Backups'],['analytics','Analytics'],['publishing','Publishing']].forEach(function (item) {
+    [['websites','My Websites'],['content','Pages & Content'],['media','Media Library'],['downloads','Downloads'],['settings','Website Settings'],['brand-identity','Brand Identity'],['backups','Backups'],['analytics','Analytics'],['publishing','Publishing']].forEach(function (item) {
       var b = button(tabs, item[1], function () { activeTab = item[0]; render(activeTab); });
       b.dataset.tab = item[0]; b.setAttribute('aria-selected', String(item[0] === activeTab));
     });
@@ -446,6 +446,63 @@
       finally { setBusy(false); }
     }, true);
   }
+  async function renderBrandIdentity(root) {
+    root.appendChild(element('p', 'ovym-muted', 'Your account Brand Identity Lock lives in Settings. This is a convenient place to review and update that same shared profile while managing a website; it does not create a separate project-specific brand profile.'));
+    var data = await request('/api/settings/brand-profile', { method: 'GET' });
+    var profile = data.profile || {};
+    var logoLabel = element('label', 'ovym-field');
+    logoLabel.appendChild(element('span', '', 'PNG brand logo · up to 600 KB'));
+    var logo = element('input'); logo.type = 'file'; logo.accept = 'image/png'; logo.setAttribute('aria-label', 'Choose PNG brand logo');
+    logoLabel.appendChild(logo); root.appendChild(logoLabel);
+    var previewWrap = element('div', 'ovym-card');
+    previewWrap.appendChild(element('strong', '', 'Current account logo'));
+    var preview = element('img', 'ovym-image'); preview.alt = 'Saved account brand logo'; preview.hidden = true;
+    if (typeof profile.logoDataUrl === 'string' && /^data:image\/png;base64,/.test(profile.logoDataUrl)) {
+      preview.src = profile.logoDataUrl; preview.hidden = false;
+    } else {
+      previewWrap.appendChild(element('p', 'ovym-muted', 'No account logo saved yet.'));
+    }
+    previewWrap.appendChild(preview); root.appendChild(previewWrap);
+    var colorLabel = element('label', 'ovym-field'); colorLabel.appendChild(element('span', '', 'Corporate hex color'));
+    var color = element('input'); color.type = 'text'; color.maxLength = 7; color.placeholder = '#E8B64F'; color.value = String(profile.colors && (profile.colors.corporate || profile.colors.primary) || '#E8B64F');
+    colorLabel.appendChild(color); root.appendChild(colorLabel);
+    var rulesLabel = element('label', 'ovym-field'); rulesLabel.appendChild(element('span', '', 'Layout and identity rules · one rule per line'));
+    var rules = element('textarea'); rules.value = Array.isArray(profile.layoutRules) ? profile.layoutRules.join('\n') : String(profile.layoutRules || '');
+    rules.placeholder = 'Keep the logo clear and readable\nUse the corporate color for key accents';
+    rulesLabel.appendChild(rules); root.appendChild(rulesLabel);
+    var note = element('p', 'ovym-muted', 'Changes are saved to your signed-in OVYX account and remain shared across projects. The Settings Brand Identity Lock remains available as the master location.');
+    root.appendChild(note);
+    button(root, 'Save account brand identity', async function () {
+      try {
+        setBusy(true);
+        var logoDataUrl = profile.logoDataUrl || null;
+        if (logo.files && logo.files[0]) {
+          var file = logo.files[0];
+          if (file.type !== 'image/png') throw new Error('Brand logo must be a PNG.');
+          if (file.size > 600 * 1024) throw new Error('Brand logo must be 600 KB or smaller.');
+          logoDataUrl = await new Promise(function (resolve, reject) {
+            var reader = new FileReader(); reader.onload = function () { resolve(String(reader.result || '')); };
+            reader.onerror = function () { reject(new Error('The selected logo could not be read.')); };
+            reader.readAsDataURL(file);
+          });
+        }
+        var corporate = String(color.value || '').trim().toUpperCase();
+        if (!/^#[0-9A-F]{6}$/.test(corporate)) throw new Error('Corporate color must be a 6-digit hex value.');
+        var layoutRules = rules.value.split(/\r?\n/).map(function (value) { return clean(value, 500); }).filter(Boolean).slice(0, 50);
+        var saved = await request('/api/settings/brand-profile', {
+          method: 'PUT', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ logoDataUrl: logoDataUrl, colors: Object.assign({}, profile.colors || {}, { corporate: corporate }), layoutRules: layoutRules })
+        });
+        profile = saved.profile || { logoDataUrl: logoDataUrl, colors: { corporate: corporate }, layoutRules: layoutRules };
+        if (profile.logoDataUrl) { preview.src = profile.logoDataUrl; preview.hidden = false; }
+        else preview.hidden = true;
+        logo.value = '';
+        status('Account Brand Identity saved. Your Settings profile uses the same saved data.');
+      } catch (error) { status(clean(error && error.message || 'Brand identity could not be saved.', 300), true); }
+      finally { setBusy(false); }
+    }, true);
+    if (profile.updatedAt) root.appendChild(element('p', 'ovym-muted', 'Last saved: ' + clean(profile.updatedAt, 48)));
+  }
   async function renderBackups(root) {
     button(root, 'Create backup now', async function () {
       try { setBusy(true); var result = await post('backup', { label: 'Manual backup' }); status('Backup created: ' + result.backup.id); await render('backups'); }
@@ -487,6 +544,7 @@
       else if (activeTab === 'media') await renderMedia(root);
       else if (activeTab === 'downloads') await renderDownloads(root);
       else if (activeTab === 'settings') await renderSettings(root);
+      else if (activeTab === 'brand-identity') await renderBrandIdentity(root);
       else if (activeTab === 'backups') await renderBackups(root);
       else if (activeTab === 'analytics') await renderAnalytics(root);
       else if (activeTab === 'publishing') await renderPublishing(root);
