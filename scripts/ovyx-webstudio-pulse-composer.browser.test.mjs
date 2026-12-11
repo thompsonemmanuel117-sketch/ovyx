@@ -116,6 +116,18 @@ try {
       { timeout: 45000 },
     );
     await page.waitForSelector('#ws-pulse-trigger', { state: 'attached', timeout: 15000 });
+    await page.waitForSelector('#ws-agent-thread .ws-chat-welcome-shell', { state: 'visible', timeout: 10000 });
+    assert.equal(await page.locator('#ws-agent-thread .ws-chat-welcome-title').innerText(), 'What are we building?',
+      '[' + target.name + '] the empty chat must show the new welcome heading.');
+    assert.equal(await page.locator('#ws-agent-thread [data-ws-welcome-prompt]').count(), 4,
+      '[' + target.name + '] the welcome screen must offer four useful starter prompts.');
+    await page.locator('#ws-agent-thread [data-ws-welcome-prompt="design"]').click();
+    assert.match(await page.locator('#ws-chat-input').inputValue(), /improve its visual design/i,
+      '[' + target.name + '] choosing a starter must prepare an editable prompt.');
+    assert.equal(await page.locator('#ws-chat-send').isDisabled(), false,
+      '[' + target.name + '] choosing a starter must activate the existing send control.');
+    await page.locator('#ws-chat-input').fill('');
+    await page.locator('#ws-chat-input').dispatchEvent('input');
 
     const pulse = page.locator('#ws-pulse-trigger');
     const mic = page.locator('#ws-composer-mic');
@@ -815,9 +827,25 @@ try {
       input?.addEventListener('focus', () => console.log('[OVYX generated-image diagnostic] composer focus event completed'), { once: true });
     });
     console.log('[' + target.name + '] generated-image action: click dispatch starting');
+    // The composer is a fixed overlay over the conversation viewport. Give
+    // the scroll content enough temporary bottom room to move message actions
+    // completely above the composer (scrollIntoView alone cannot do that when
+    // the scroll container has no room beyond its natural scrollHeight).
+    await page.evaluate(() => {
+      const scroll = document.getElementById('ws-chat-scroll');
+      const composer = document.querySelector('#view-webstudio .ovyx-ws-composer-wrap');
+      if (scroll && composer) {
+        const composerHeight = Math.ceil(composer.getBoundingClientRect().height);
+        scroll.style.setProperty('padding-bottom', (composerHeight + 32) + 'px', 'important');
+        scroll.scrollTop = scroll.scrollHeight;
+      }
+    });
+    const useGeneratedImage = page.locator('#ws-agent-thread [data-ovyx-use-generated-image]');
+    await useGeneratedImage.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(100);
     try {
       await Promise.race([
-        page.locator('#ws-agent-thread [data-ovyx-use-generated-image]').click({ timeout: 8000, noWaitAfter: true }),
+        useGeneratedImage.click({ timeout: 8000, noWaitAfter: true }),
         new Promise((_, reject) => setTimeout(() => reject(new Error('Generated-image action did not return within 12 seconds; browser main-thread or click handler may be blocked.')), 12000))
       ]);
     } catch (error) {
