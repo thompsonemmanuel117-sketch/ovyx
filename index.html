@@ -2938,104 +2938,7 @@
 </style>
 
 
-<script id="ovyx-webstudio-chat-experience-runtime-v2">
-(function(){
-  'use strict';
-  if(window.__OVYX_WEBSTUDIO_CHAT_EXPERIENCE_V2__)return;
-  window.__OVYX_WEBSTUDIO_CHAT_EXPERIENCE_V2__=true;
-  var prompts={
-    build:{mode:'build',text:'Help me build a modern, responsive website. I’ll describe the idea and the audience next.'},
-    design:{mode:'build',text:'Review my current website and improve its visual design while preserving its existing features and behavior.'},
-    fix:{mode:'fix',text:'Inspect my project, identify the cause of the problem, and explain a safe fix before changing files.'},
-    feature:{mode:'build',text:'Help me add a useful feature to my current website while preserving its existing design and functionality.'}
-  };
-  function make(tag,className,text){
-    var node=document.createElement(tag);
-    if(className)node.className=className;
-    if(text!==undefined)node.textContent=text;
-    return node;
-  }
-  function renderWelcome(W){
-    var root=document.getElementById('ws-agent-thread');
-    if(!root)return;
-    var welcome=root.querySelector('.ovyx-ws-msg[data-ws-thread-index="-1"]');
-    if(!welcome)return;
-    if(welcome.dataset.ovyxWelcomeV2==='1')return;
-    var content=welcome.querySelector('.ovyx-ws-msg-content');
-    if(!content)return;
-    welcome.classList.add('ws-chat-welcome-message');
-    welcome.removeAttribute('tabindex');
-    welcome.removeAttribute('aria-expanded');
-    var shell=make('section','ws-chat-welcome-shell');
-    shell.setAttribute('aria-label','Start a Web Studio conversation');
-    shell.appendChild(make('p','ws-chat-welcome-eyebrow','OVYX WEB STUDIO'));
-    shell.appendChild(make('h1','ws-chat-welcome-title','What are we building?'));
-    shell.appendChild(make('p','ws-chat-welcome-copy','Describe your idea. OVYX will help bring it to life.'));
-    var grid=make('div','ws-chat-welcome-grid');
-    grid.setAttribute('aria-label','Suggested ways to get started');
-    [
-      ['build','Build a website','Start a new site from an idea.'],
-      ['design','Improve the design','Make your existing site feel more polished.'],
-      ['fix','Fix a problem','Find the cause and work toward a safe fix.'],
-      ['feature','Add a feature','Extend your project without losing what works.']
-    ].forEach(function(item){
-      var button=make('button','ws-chat-welcome-card');
-      button.type='button';
-      button.dataset.wsWelcomePrompt=item[0];
-      button.appendChild(make('strong','',item[1]));
-      button.appendChild(make('span','',item[2]));
-      grid.appendChild(button);
-    });
-    shell.appendChild(grid);
-    content.replaceChildren(shell);
-    welcome.dataset.ovyxWelcomeV2='1';
-  }
-  function bind(W){
-    if(!W||typeof W.renderThread!=='function')return false;
-    if(!W.__ovyxChatExperienceWrapped){
-      var original=W.renderThread;
-      var wrapped=function(){
-        var result=original.apply(this,arguments);
-        try{renderWelcome(this)}catch(error){console.warn('[OVYX Web Studio] Welcome presentation could not render.',error)}
-        return result;
-      };
-      wrapped.__ovyxOriginalRenderThread=original;
-      W.renderThread=wrapped;
-      W.__ovyxChatExperienceWrapped=true;
-    }
-    var root=document.getElementById('ws-agent-thread');
-    if(root&&!root.dataset.ovyxWelcomeActions){
-      root.dataset.ovyxWelcomeActions='1';
-      root.addEventListener('click',function(event){
-        var button=event.target&&event.target.closest?event.target.closest('[data-ws-welcome-prompt]'):null;
-        if(!button||!root.contains(button))return;
-        var config=prompts[button.dataset.wsWelcomePrompt];
-        var input=document.getElementById('ws-chat-input');
-        if(!config||!input)return;
-        event.preventDefault();
-        event.stopPropagation();
-        if(typeof W.setMode==='function')W.setMode(config.mode);
-        input.value=config.text;
-        input.dispatchEvent(new Event('input',{bubbles:true}));
-        input.focus();
-      });
-    }
-    renderWelcome(W);
-    return true;
-  }
-  function boot(){
-    if(bind(window.WebStudio))return;
-    var tries=0;
-    var timer=setInterval(function(){if(bind(window.WebStudio)||++tries>100)clearInterval(timer)},150);
-  }
-  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
-  window.addEventListener('ovyx:view-changed',function(event){
-    var view=String(event.detail&&event.detail.view||window.KernelState&&window.KernelState.activeView||'').replace(/^view-/,'');
-    if(view==='webstudio')setTimeout(boot,80);
-  });
-  window.addEventListener('pageshow',function(){setTimeout(boot,100)});
-})();
-</script>
+
 </body>\n</html>`;
       },
       renderSectionSource(section,index){
@@ -18333,6 +18236,104 @@ body.ovyx-webstudio-active #view-webstudio .ws-generated-image-card{margin-top:9
 <style id="ovyx-auth-route-pages-v1">#view-master-auth [hidden]{display:none!important}.ovyx-auth-verify-panel{padding:22px;border:1px solid rgba(255,255,255,.11);background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,.015));box-shadow:0 24px 80px rgba(0,0,0,.4)}.ovyx-auth-verify-status{min-height:18px;margin:-6px 0 14px;color:#a1a1aa;font:600 11px/1.5 Inter,sans-serif;overflow-wrap:anywhere}.ovyx-auth-verify-copy{margin:0 0 18px;color:#a1a1aa;font:500 13px/1.7 Inter,sans-serif;overflow-wrap:anywhere}.ovyx-auth-verify-secondary{display:block;width:100%;min-height:42px;margin-top:10px;border:1px solid rgba(255,255,255,.13);background:rgba(255,255,255,.025);color:#e5e7eb;cursor:pointer;font:800 9px/1 Inter,sans-serif;letter-spacing:.04em;text-transform:uppercase}.ovyx-auth-verify-secondary:hover{border-color:rgba(245,158,11,.4)}.ovyx-auth-primary:focus-visible,.ovyx-auth-verify-secondary:focus-visible,.ovyx-auth-provider:focus-visible,.ovyx-auth-create:focus-visible,.ovyx-auth-forgot:focus-visible{outline:2px solid #f59e0b;outline-offset:3px}html[data-ovyx-auth-page="forgot"] #ovyx-master-auth-form{gap:14px}html[data-ovyx-auth-page="verify"] .ovyx-auth-layout{grid-template-columns:minmax(0,1fr);max-width:680px}html[data-ovyx-auth-page="verify"] .ovyx-auth-intro{max-width:620px}html[data-ovyx-auth-page="verify"] .ovyx-auth-verify-panel{max-width:520px}@media(max-width:700px){.ovyx-auth-verify-panel{padding:17px}}</style>
 <script src="/assets/ovyx-auth-routes.js" defer></script>
 <script src="/assets/ovyx-official-payment-provider-branding.js" defer></script>
+<script id="ovyx-webstudio-chat-experience-runtime-v2">
+(function(){
+  'use strict';
+  if(window.__OVYX_WEBSTUDIO_CHAT_EXPERIENCE_V2__)return;
+  window.__OVYX_WEBSTUDIO_CHAT_EXPERIENCE_V2__=true;
+  var prompts={
+    build:{mode:'build',text:'Help me build a modern, responsive website. I’ll describe the idea and the audience next.'},
+    design:{mode:'build',text:'Review my current website and improve its visual design while preserving its existing features and behavior.'},
+    fix:{mode:'fix',text:'Inspect my project, identify the cause of the problem, and explain a safe fix before changing files.'},
+    feature:{mode:'build',text:'Help me add a useful feature to my current website while preserving its existing design and functionality.'}
+  };
+  function make(tag,className,text){
+    var node=document.createElement(tag);
+    if(className)node.className=className;
+    if(text!==undefined)node.textContent=text;
+    return node;
+  }
+  function renderWelcome(W){
+    var root=document.getElementById('ws-agent-thread');
+    if(!root)return;
+    var welcome=root.querySelector('.ovyx-ws-msg[data-ws-thread-index="-1"]');
+    if(!welcome)return;
+    if(welcome.dataset.ovyxWelcomeV2==='1')return;
+    var content=welcome.querySelector('.ovyx-ws-msg-content');
+    if(!content)return;
+    welcome.classList.add('ws-chat-welcome-message');
+    welcome.removeAttribute('tabindex');
+    welcome.removeAttribute('aria-expanded');
+    var shell=make('section','ws-chat-welcome-shell');
+    shell.setAttribute('aria-label','Start a Web Studio conversation');
+    shell.appendChild(make('p','ws-chat-welcome-eyebrow','OVYX WEB STUDIO'));
+    shell.appendChild(make('h1','ws-chat-welcome-title','What are we building?'));
+    shell.appendChild(make('p','ws-chat-welcome-copy','Describe your idea. OVYX will help bring it to life.'));
+    var grid=make('div','ws-chat-welcome-grid');
+    grid.setAttribute('aria-label','Suggested ways to get started');
+    [
+      ['build','Build a website','Start a new site from an idea.'],
+      ['design','Improve the design','Make your existing site feel more polished.'],
+      ['fix','Fix a problem','Find the cause and work toward a safe fix.'],
+      ['feature','Add a feature','Extend your project without losing what works.']
+    ].forEach(function(item){
+      var button=make('button','ws-chat-welcome-card');
+      button.type='button';
+      button.dataset.wsWelcomePrompt=item[0];
+      button.appendChild(make('strong','',item[1]));
+      button.appendChild(make('span','',item[2]));
+      grid.appendChild(button);
+    });
+    shell.appendChild(grid);
+    content.replaceChildren(shell);
+    welcome.dataset.ovyxWelcomeV2='1';
+  }
+  function bind(W){
+    if(!W||typeof W.renderThread!=='function')return false;
+    if(!W.__ovyxChatExperienceWrapped){
+      var original=W.renderThread;
+      var wrapped=function(){
+        var result=original.apply(this,arguments);
+        try{renderWelcome(this)}catch(error){console.warn('[OVYX Web Studio] Welcome presentation could not render.',error)}
+        return result;
+      };
+      wrapped.__ovyxOriginalRenderThread=original;
+      W.renderThread=wrapped;
+      W.__ovyxChatExperienceWrapped=true;
+    }
+    var root=document.getElementById('ws-agent-thread');
+    if(root&&!root.dataset.ovyxWelcomeActions){
+      root.dataset.ovyxWelcomeActions='1';
+      root.addEventListener('click',function(event){
+        var button=event.target&&event.target.closest?event.target.closest('[data-ws-welcome-prompt]'):null;
+        if(!button||!root.contains(button))return;
+        var config=prompts[button.dataset.wsWelcomePrompt];
+        var input=document.getElementById('ws-chat-input');
+        if(!config||!input)return;
+        event.preventDefault();
+        event.stopPropagation();
+        if(typeof W.setMode==='function')W.setMode(config.mode);
+        input.value=config.text;
+        input.dispatchEvent(new Event('input',{bubbles:true}));
+        input.focus();
+      });
+    }
+    renderWelcome(W);
+    return true;
+  }
+  function boot(){
+    if(bind(window.WebStudio))return;
+    var tries=0;
+    var timer=setInterval(function(){if(bind(window.WebStudio)||++tries>100)clearInterval(timer)},150);
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
+  window.addEventListener('ovyx:view-changed',function(event){
+    var view=String(event.detail&&event.detail.view||window.KernelState&&window.KernelState.activeView||'').replace(/^view-/,'');
+    if(view==='webstudio')setTimeout(boot,80);
+  });
+  window.addEventListener('pageshow',function(){setTimeout(boot,100)});
+})();
+</script>
 </body>
 </html>
 
