@@ -491,7 +491,7 @@
         var layoutRules = rules.value.split(/\r?\n/).map(function (value) { return clean(value, 500); }).filter(Boolean).slice(0, 50);
         var saved = await request('/api/settings/brand-profile', {
           method: 'PUT', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ logoDataUrl: logoDataUrl, colors: { corporate: corporate }, layoutRules: layoutRules })
+          body: JSON.stringify({ logoDataUrl: logoDataUrl, colors: Object.assign({}, profile.colors || {}, { corporate: corporate }), layoutRules: layoutRules })
         });
         profile = saved.profile || { logoDataUrl: logoDataUrl, colors: { corporate: corporate }, layoutRules: layoutRules };
         if (profile.logoDataUrl) { preview.src = profile.logoDataUrl; preview.hidden = false; }
