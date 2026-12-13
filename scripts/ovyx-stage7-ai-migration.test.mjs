@@ -116,8 +116,10 @@ assert.doesNotMatch(indexHtml.slice(browserNormalizerStart, browserNormalizerEnd
 assert.match(indexHtml, /id="card-provider-cloudflare-workers-ai"/,
   'The main admin UI must show the single Cloudflare Workers AI engine card.');
 assert.doesNotMatch(indexHtml, /Use for Web Studio|Use as AI Brain|Use for AI requests/);
-assert.match(indexHtml, /id="ws-brain-label">Cloudflare<\/span>/,
-  'The Web Studio composer must identify the Cloudflare engine rather than an external Brain.');
+assert.match(indexHtml, /id="ws-brain-label">AI settings<\/span>/,
+  'The Web Studio composer must label its managed AI settings without implying the engine is selectable.');
+assert.match(indexHtml, /title="OVYX AI settings · Cloudflare Workers AI only"/,
+  'The composer AI settings control must retain the Cloudflare-only engine disclosure.');
 assert.match(middleware, /ovyx-connect-ai-fallback\.js/);
 assert.match(assistantRoute, /DAILY_RATION_EXHAUSTED/);
 assert.match(gatewayRoute, /DAILY_RATION_EXHAUSTED/);
