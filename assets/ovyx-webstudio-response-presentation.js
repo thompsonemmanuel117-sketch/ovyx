@@ -52,7 +52,7 @@
     return out.join('');
   }
   function renderPresentation(W){
-    var root=document.getElementById('ws-agent-thread');if(!root)return;
+    var root=document.getElementById('ws-agent-thread');if(!root)return;root.querySelector('#ws-agent-live-spinner')?.remove();
     root.querySelectorAll('[data-ws-message-body]').forEach(function(node){
       var index=Number(node.getAttribute('data-ws-message-body')),m=W.thread&&W.thread[index];if(!m||m.role==='user'||node.dataset.ovyxRenderedText===String(m.text||''))return;
       node.innerHTML=renderMarkdown(m.text);node.dataset.ovyxRenderedText=String(m.text||'');
@@ -111,7 +111,7 @@
       }
       function wrap(name,stage){
         var fn=W[name];if(typeof fn!=='function'||fn.__ovyxStageWrapped)return;
-        var wrapped=function(){if(this.pendingBuild){this.__ovyxActivityStage=stage;this.liveAiActive=true}return fn.apply(this,arguments)};
+        var wrapped=function(){if(this.pendingBuild){this.__ovyxActivityStage=stage;this.liveAiActive=true;this.renderThread?.()}return fn.apply(this,arguments)};
         wrapped.__ovyxStageWrapped=true;W[name]=wrapped;
       }
       wrap('createPlan','planning');wrap('callAI','generating');wrap('applyAIResult','applying');wrap('runTests','checking');
