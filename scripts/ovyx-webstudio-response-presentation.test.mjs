@@ -12,7 +12,7 @@ assert.match(html,/assets\/ovyx-webstudio-response-presentation\.css/,'The respo
 assert.match(html,/assets\/ovyx-webstudio-response-presentation\.js/,'The response runtime must be loaded after Web Studio.');
 assert.match(runtime,/function renderMarkdown\(source\)/,'AI replies must use the safe Markdown renderer.');
 assert.match(runtime,/function escapeHtml\(value\)/,'All generated message markup must escape source text.');
-assert.match(runtime,/return \/\^https\?:\$\//,'External links must be restricted to HTTP(S).');
+assert.ok(runtime.includes('return /^https?:$/.test'),'External links must be restricted to HTTP(S).');
 assert.match(runtime,/data-ovyx-copy-code/,'Code blocks must expose a copy action.');
 assert.match(runtime,/data-ovyx-activity/,'The real request lifecycle must be presented as activity.');
 assert.match(runtime,/wrap\('callAI','generating'\)/,'Generation activity must begin at the AI request boundary.');
