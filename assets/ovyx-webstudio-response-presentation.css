@@ -1,0 +1,28 @@
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg.agent .ovyx-ws-msg-body{white-space:normal;overflow-wrap:anywhere}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg.agent .ovyx-ws-msg-body p{margin:0 0 12px}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg.agent .ovyx-ws-msg-body p:last-child{margin-bottom:0}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg.agent .ovyx-ws-msg-body h1,body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg.agent .ovyx-ws-msg-body h2,body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg.agent .ovyx-ws-msg-body h3{margin:20px 0 9px;color:#f7f7f8;font-weight:650;letter-spacing:-.025em;line-height:1.25}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg.agent .ovyx-ws-msg-body h1{font-size:22px}body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg.agent .ovyx-ws-msg-body h2{font-size:18px}body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg.agent .ovyx-ws-msg-body h3{font-size:15px}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg.agent .ovyx-ws-msg-body ul,body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg.agent .ovyx-ws-msg-body ol{margin:8px 0 14px;padding-left:23px;display:grid;gap:6px}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg.agent .ovyx-ws-msg-body li{padding-left:3px}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg.agent .ovyx-ws-msg-body blockquote{margin:12px 0;padding:9px 14px;border-left:2px solid #c99a45;color:#b9bec6;background:rgba(255,255,255,.035)}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg.agent .ovyx-ws-msg-body a{color:#e9bd68;text-decoration:underline;text-underline-offset:3px}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-inline-code{padding:2px 5px;border:1px solid rgba(255,255,255,.12);border-radius:5px;background:rgba(255,255,255,.07);font:12px/1.5 ui-monospace,monospace;color:#f1d59b}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-code-card{margin:14px 0;border:1px solid rgba(255,255,255,.12);border-radius:10px;overflow:hidden;background:#090b0e}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-code-head{display:flex;align-items:center;justify-content:space-between;padding:8px 11px;border-bottom:1px solid rgba(255,255,255,.09);color:#a8afb9;font:10px/1.4 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.08em}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-code-head button{padding:4px 8px;border:1px solid rgba(255,255,255,.13);border-radius:6px;color:#e4e7eb;font:11px Inter,sans-serif}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-code-card pre{max-height:440px;margin:0;padding:14px;overflow:auto;white-space:pre;font:12px/1.65 ui-monospace,SFMono-Regular,monospace;color:#e2e6eb;tab-size:2}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-table-wrap{max-width:100%;margin:12px 0;overflow:auto;border:1px solid rgba(255,255,255,.1);border-radius:9px}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-table-wrap table{width:100%;border-collapse:collapse;font-size:12px}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-table-wrap th,body.ovyx-webstudio-active #view-webstudio .ovyx-ws-table-wrap td{padding:9px 11px;text-align:left;border-bottom:1px solid rgba(255,255,255,.08);vertical-align:top}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-table-wrap th{color:#f1d59b;background:rgba(255,255,255,.04);font-weight:650}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-completion{margin-top:14px;padding:13px 14px;border:1px solid rgba(210,169,91,.25);border-radius:10px;background:rgba(210,169,91,.045)}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-completion>strong{display:block;color:#f1d59b;font-size:12px}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-completion p{margin:5px 0 0;color:#aeb5bf;font-size:11px;line-height:1.55}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-completion-label{display:block;margin-top:12px;color:#858d98;font:700 9px/1.4 ui-monospace,monospace;letter-spacing:.1em}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-completion ul{margin:6px 0 0;padding-left:18px;color:#c8cdd4;font:11px/1.6 ui-monospace,monospace}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-activity{display:flex;align-items:center;gap:10px;min-height:42px;color:#aeb5bf;font:12px/1.4 Inter,sans-serif}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-activity:after{content:"";width:5px;height:5px;border-radius:50%;background:#d5aa5a;box-shadow:0 0 12px rgba(213,170,90,.45);animation:ovyxWsActivityPulse 1.4s ease-in-out infinite}
+@keyframes ovyxWsActivityPulse{50%{opacity:.35}}
+@media(prefers-reduced-motion:reduce){body.ovyx-webstudio-active #view-webstudio .ovyx-ws-activity:after{animation:none}}
+@media(max-width:560px){body.ovyx-webstudio-active #view-webstudio .ovyx-ws-code-card pre{max-height:340px;font-size:11px}body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg.agent .ovyx-ws-msg-body h1{font-size:20px}}
