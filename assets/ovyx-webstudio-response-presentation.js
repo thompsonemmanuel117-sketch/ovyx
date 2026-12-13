@@ -81,6 +81,26 @@
       var original=W.renderThread;
       W.renderThread=function(){var r=original.apply(this,arguments);try{renderPresentation(this)}catch(e){console.warn('[OVYX response presentation]',e)}return r};
       W.__ovyxResponsePresentationBound=true;
+      var statusFn=W.status;
+      if(typeof statusFn==='function'&&!statusFn.__ovyxStatusWrapped){
+        var statusWrapped=function(text,state){if(state==='error')this.__ovyxLastError=String(text||'The request could not be completed.');return statusFn.apply(this,arguments)};
+        statusWrapped.__ovyxStatusWrapped=true;W.status=statusWrapped;
+      }
+      ['runBuildAgent','runFixAgent','askAgent','createPlan'].forEach(function(name){
+        var fn=W[name];if(typeof fn!=='function'||fn.__ovyxLifecycleWrapped)return;
+        var wrapped=function(){this.__ovyxLastError='';this.__ovyxLastVerification=null;this.__ovyxLastChangedFiles=[];return fn.apply(this,arguments)};
+        wrapped.__ovyxLifecycleWrapped=true;W[name]=wrapped;
+      });
+      var testsFn=W.runTests;
+      if(typeof testsFn==='function'&&!testsFn.__ovyxVerificationWrapped){
+        var testsWrapped=function(){var result=testsFn.apply(this,arguments);if(this.pendingBuild)this.__ovyxLastVerification={ok:result?.ok===true,summary:String(result?.summary||'')};return result};
+        testsWrapped.__ovyxVerificationWrapped=true;W.runTests=testsWrapped;
+      }
+      var diffFn=W.diffFiles;
+      if(typeof diffFn==='function'&&!diffFn.__ovyxDiffWrapped){
+        var diffWrapped=function(){var result=diffFn.apply(this,arguments);if(this.pendingBuild&&Array.isArray(result))this.__ovyxLastChangedFiles=result.slice(0,20);return result};
+        diffWrapped.__ovyxDiffWrapped=true;W.diffFiles=diffWrapped;
+      }
       function wrap(name,stage){
         var fn=W[name];if(typeof fn!=='function'||fn.__ovyxStageWrapped)return;
         var wrapped=function(){if(this.pendingBuild){this.__ovyxActivityStage=stage;this.liveAiActive=true}return fn.apply(this,arguments)};
@@ -89,7 +109,7 @@
       wrap('createPlan','planning');wrap('callAI','generating');wrap('applyAIResult','applying');wrap('runTests','checking');
       var append=W.appendMessage;
       if(typeof append==='function'&&!append.__ovyxPresentationWrapped){
-        var wrappedAppend=function(role,text,extra){return append.call(this,role,text,extra||{})};
+        var wrappedAppend=function(role,text,extra){extra=Object.assign({},extra||{});if(role!=='user'&&this.__ovyxLastError){extra.presentation=Object.assign({},extra.presentation||{},{kind:'error',message:this.__ovyxLastError});this.__ovyxLastError=''}else if(role!=='user'&&this.__ovyxLastVerification?.ok&&this.pendingBuild){extra.presentation=Object.assign({},extra.presentation||{},{kind:'completion',verified:true,files:Array.isArray(this.__ovyxLastChangedFiles)?this.__ovyxLastChangedFiles.slice(0,12):[]});this.__ovyxLastVerification=null}return append.call(this,role,text,extra)};
         wrappedAppend.__ovyxPresentationWrapped=true;W.appendMessage=wrappedAppend;
       }
       rootBindActions();
