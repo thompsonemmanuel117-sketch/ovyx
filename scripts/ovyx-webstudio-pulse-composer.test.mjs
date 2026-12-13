@@ -141,7 +141,13 @@ assert.match(html, /var max=150/, 'The composer must expand for longer prompts w
 assert.match(html, /Math\.min\(Math\.max\(contentHeight,32\),max\)/, 'The original Web Studio input handler must not force tall minimums after typing.');
 assert.match(html, /W\.pendingBuild=true;[\s\S]{0,80}W\.liveAiActive=true;/, 'Image generation must show the in-chat processing state and block overlapping tasks.');
 assert.match(html, /if\(composer\?\.dataset\.ovyxPulseComposer==='1'\)return true/, 'Composer boot retries must be idempotent instead of creating an endless retry loop.');
-assert.match(html, /compactSetMode=function\(\)[\s\S]*?field\.placeholder='Message OVYX…'/, 'Web Studio renders and mode changes must preserve the compact mobile placeholder.');
+assert.match(html, /function placeholderForMode\(mode\)/, 'The composer must provide clear, mode-aware prompt guidance.');
+assert.match(html, /mobile\?'What should OVYX build or change\?'/, 'The mobile composer must use a shorter equivalent placeholder to stay on one compact line.');
+assert.match(html, /compactSetMode=function\(\)[\s\S]*?placeholderForMode\(this\?\.mode\|\|W\.mode\)/, 'Web Studio renders and mode changes must preserve the mode-aware placeholder.');
+assert.match(html, /placeholder="Describe what you want to build or change…"/, 'The default composer prompt must clearly invite a build or change request.');
+assert.doesNotMatch(runtime[1], /You can ask for an image directly in chat/, 'The tools menu must not repeat image-generation helper copy.');
+assert.match(html, /<span id="ws-brain-label">AI settings<\/span>/, 'The tools menu should label the control by its purpose, not expose the engine as a selectable choice.');
+assert.match(html, /if\(composerLabel\)composerLabel\.textContent='AI settings'/, 'Opening AI settings must not restore the old engine-name label in the tools menu.');
 assert.match(html, /if\(event\.key==='Enter'&&!event\.shiftKey&&!event\.isComposing\)/, 'Enter sends and Shift+Enter remains available for a newline.');
 assert.match(html, /if\(launch\)launch\.remove\(\)/, 'The separate floating image-generation launcher must be removed from the Web Studio experience.');
 assert.match(packageJson.scripts.test, /ovyx-webstudio-pulse-composer\.test\.mjs/, 'The new pulse composer regression test must be included in npm test.');
