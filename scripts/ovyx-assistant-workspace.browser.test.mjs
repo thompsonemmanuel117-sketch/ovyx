@@ -582,6 +582,56 @@ try {
       ['copy', 'helpful', 'not-helpful', 'retry'],
       `[${target.name}] every native assistant response needs Copy/Helpful/Not helpful/Retry actions`,
     );
+    const formattedSource = [
+      '## Quick summary',
+      '',
+      'Use **safe output** and ' + String.fromCharCode(96) + 'npm test' + String.fromCharCode(96) + '.',
+      '',
+      String.fromCharCode(96).repeat(3) + 'js',
+      'const ok = true;',
+      String.fromCharCode(96).repeat(3),
+      '',
+      '- First item',
+      '- Second item',
+      '',
+      '[Docs](https://example.com)',
+      '',
+      '<img src=x onerror=alert(1)>',
+    ].join('\n');
+    const formattedRow = await page.evaluate(source => {
+      const row = window.WorkspaceBrainBot.pushMsg('OVYX: ' + source);
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: async value => { window.__ovyxCopiedText = value; } },
+      });
+      return {
+        heading: row?.querySelector('.ovyx-native-markdown h2')?.textContent || '',
+        strong: row?.querySelector('.ovyx-native-markdown strong')?.textContent || '',
+        inlineCode: row?.querySelector('.ovyx-native-inline-code')?.textContent || '',
+        blockCode: row?.querySelector('.ovyx-native-code-card pre code')?.textContent || '',
+        language: row?.querySelector('.ovyx-native-code-card header span')?.textContent || '',
+        listItems: row?.querySelectorAll('.ovyx-native-markdown li').length || 0,
+        link: row?.querySelector('.ovyx-native-markdown a')?.getAttribute('href') || '',
+        linkRel: row?.querySelector('.ovyx-native-markdown a')?.getAttribute('rel') || '',
+        unsafeImageCreated: !!row?.querySelector('.ovyx-native-markdown img'),
+        literalUnsafeMarkup: row?.querySelector('.ovyx-native-message-body')?.textContent.includes('<img src=x onerror=alert(1)>') || false,
+      };
+    }, formattedSource);
+    assert.equal(formattedRow.heading, 'Quick summary', '[' + target.name + '] Assistant replies must render Markdown headings.');
+    assert.equal(formattedRow.strong, 'safe output', '[' + target.name + '] Assistant replies must render emphasis safely.');
+    assert.equal(formattedRow.inlineCode, 'npm test', '[' + target.name + '] inline code must be readable.');
+    assert.equal(formattedRow.blockCode, 'const ok = true;', '[' + target.name + '] fenced code must render in a dedicated code block.');
+    assert.equal(formattedRow.language, 'js', '[' + target.name + '] code blocks must retain their language label.');
+    assert.equal(formattedRow.listItems, 2, '[' + target.name + '] Markdown lists must render as semantic lists.');
+    assert.equal(formattedRow.link, 'https://example.com/', '[' + target.name + '] safe HTTPS links must remain clickable.');
+    assert.equal(formattedRow.linkRel, 'noopener noreferrer', '[' + target.name + '] external links must be isolated from the opener.');
+    assert.equal(formattedRow.unsafeImageCreated, false, '[' + target.name + '] model output must never inject raw HTML into the Assistant.');
+    assert.equal(formattedRow.literalUnsafeMarkup, true, '[' + target.name + '] unsafe HTML must remain visible as escaped text.');
+    const formattedMessage = page.locator('#bot-chat-history .ovyx-native-message').filter({ has: page.locator('.ovyx-native-markdown h2') }).last();
+    await formattedMessage.locator('[data-ovyx-native-copy-code]').click();
+    await page.waitForFunction(() => window.__ovyxCopiedText === 'const ok = true;');
+    await formattedMessage.locator('[data-ovyx-native-response-action="copy"]').click();
+    await page.waitForFunction(source => window.__ovyxCopiedText === source, formattedSource);
     // Keep the feedback persistence boundary deterministic in this browser
     // regression. The support handoff is the behavior under test; the API
     // contract and persistence failure paths are covered by their own suites.
