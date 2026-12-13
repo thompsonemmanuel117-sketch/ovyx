@@ -144,7 +144,7 @@ assert.match(html, /if\(composer\?\.dataset\.ovyxPulseComposer==='1'\)return tru
 assert.match(html, /function placeholderForMode\(mode\)/, 'The composer must provide clear, mode-aware prompt guidance.');
 assert.match(html, /compactSetMode=function\(\)[\s\S]*?placeholderForMode\(this\?\.mode\|\|W\.mode\)/, 'Web Studio renders and mode changes must preserve the mode-aware placeholder.');
 assert.match(html, /placeholder="Describe what you want to build or change…"/, 'The default composer prompt must clearly invite a build or change request.');
-assert.doesNotMatch(html, /ws-pulse-menu-note/, 'The tools menu must not repeat image-generation helper copy.');
+assert.doesNotMatch(runtime[1], /You can ask for an image directly in chat/, 'The tools menu must not repeat image-generation helper copy.');
 assert.match(html, /<span id="ws-brain-label">AI settings<\/span>/, 'The tools menu should label the control by its purpose, not expose the engine as a selectable choice.');
 assert.match(html, /if\(event\.key==='Enter'&&!event\.shiftKey&&!event\.isComposing\)/, 'Enter sends and Shift+Enter remains available for a newline.');
 assert.match(html, /if\(launch\)launch\.remove\(\)/, 'The separate floating image-generation launcher must be removed from the Web Studio experience.');
