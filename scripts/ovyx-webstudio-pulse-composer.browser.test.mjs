@@ -137,7 +137,7 @@ try {
     assert.equal(await pulse.isVisible(), true, '[' + target.name + '] pulse button should be visible.');
     assert.equal(await mic.isVisible(), true, '[' + target.name + '] microphone should be visible.');
     assert.equal(await send.isVisible(), true, '[' + target.name + '] send arrow should be visible.');
-    assert.equal(await page.locator('#ws-brain-label').innerText(), 'Cloudflare',
+    assert.equal(await page.locator('#ws-brain-label').innerText(), 'AI settings',
       '[' + target.name + '] the composer must not advertise a selectable external AI Brain.');
     assert.match(await page.locator('#ws-brain-btn').getAttribute('title') || '', /Cloudflare Workers AI only/,
       '[' + target.name + '] Agent Settings must identify the exclusive platform model engine.');
@@ -210,6 +210,9 @@ try {
       await page.waitForFunction(expected => window.WebStudio?.mode === expected, expectedMode);
       assert.equal(await page.evaluate(() => window.WebStudio.mode), expectedMode,
         '[' + target.name + '] selecting ' + expectedMode + ' must change the real Web Studio mode.');
+      const modePlaceholders = { build: 'Describe what you want to build or change…', plan: 'Describe what you want planned before OVYX edits…', ask: 'Ask about your project, architecture, or code…', fix: 'Describe the issue you want OVYX to inspect…' };
+      assert.equal(await input.getAttribute('placeholder'), modePlaceholders[expectedMode],
+        '[' + target.name + '] selecting ' + expectedMode + ' must update concise, mode-aware prompt guidance.');
       await page.waitForFunction(() => document.getElementById('ws-pulse-popover')?.hidden === true);
     }
 
@@ -240,7 +243,7 @@ try {
       '[' + target.name + '] the only model engine must be stated clearly in Agent Settings.');
     assert.equal(await page.evaluate(() => window.WebStudio.brain), 'automatic',
       '[' + target.name + '] stale saved provider choices must be normalized to managed routing.');
-    assert.equal(await page.locator('#ws-brain-label').innerText(), 'Cloudflare',
+    assert.equal(await page.locator('#ws-brain-label').innerText(), 'AI settings',
       '[' + target.name + '] the composer must identify the actual managed Cloudflare engine.');
 
     lastCheckpoint = target.name + ': project fixture and context';
