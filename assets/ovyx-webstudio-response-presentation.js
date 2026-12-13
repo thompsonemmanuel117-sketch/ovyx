@@ -57,11 +57,19 @@
       var index=Number(node.getAttribute('data-ws-message-body')),m=W.thread&&W.thread[index];if(!m||m.role==='user'||node.dataset.ovyxRenderedText===String(m.text||''))return;
       node.innerHTML=renderMarkdown(m.text);node.dataset.ovyxRenderedText=String(m.text||'');
     });
-    root.querySelectorAll('[data-ovyx-completion]').forEach(function(n){n.remove()});
+    root.querySelectorAll('[data-ovyx-result-card]').forEach(function(n){n.remove()});
     (W.thread||[]).forEach(function(m,index){
-      var meta=m&&m.presentation;if(!meta||meta.kind!=='completion')return;
+      var meta=m&&m.presentation;if(!meta)return;
+      var bubble=root.querySelector('[data-ws-thread-index="'+index+'"]');if(!bubble||bubble.querySelector('[data-ovyx-result-card]'))return;
+      if(meta.kind==='error'){
+        var errorCard=document.createElement('section');errorCard.className='ovyx-ws-error-card';errorCard.dataset.ovyxResultCard='1';
+        var errorTitle=document.createElement('strong');errorTitle.textContent='This request needs attention';
+        var errorText=document.createElement('p');errorText.textContent=String(meta.message||'OVYX could not complete this request. Your existing project remains available.');
+        errorCard.append(errorTitle,errorText);bubble.querySelector('.ovyx-ws-msg-content')?.append(errorCard);return;
+      }
+      if(meta.kind!=='completion')return;
       var bubble=root.querySelector('[data-ws-thread-index="'+index+'"]');if(!bubble||bubble.querySelector('[data-ovyx-completion]'))return;
-      var card=document.createElement('section');card.className='ovyx-ws-completion';card.dataset.ovyxCompletion='1';
+      var card=document.createElement('section');card.className='ovyx-ws-completion';card.dataset.ovyxResultCard='1';
       var title=document.createElement('strong');title.textContent=meta.verified?'Changes applied and checks passed':'Changes applied';
       var note=document.createElement('p');note.textContent=meta.verified?'OVYX updated the project and completed its available project checks.':'OVYX applied the reported project changes.';
       card.append(title,note);
