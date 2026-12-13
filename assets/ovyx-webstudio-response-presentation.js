@@ -137,6 +137,7 @@
       event.preventDefault();event.stopPropagation();
     });
   }
+  window.OVYXWebStudioResponsePresentation={renderMarkdown:renderMarkdown,safeUrl:safeUrl};
   function boot(){if(bind(window.WebStudio))return;var n=0,t=setInterval(function(){if(bind(window.WebStudio)||++n>120)clearInterval(t)},150)}
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
   window.addEventListener('ovyx:view-changed',function(){setTimeout(boot,80)});
