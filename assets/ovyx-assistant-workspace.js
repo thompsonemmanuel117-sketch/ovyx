@@ -1478,6 +1478,104 @@
     return avatar;
   }
 
+  function escapeAssistantHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, char => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[char]));
+  }
+
+  function renderAssistantInline(value) {
+    let output = escapeAssistantHtml(value);
+    const code = [];
+    output = output.replace(/\x60([^\x60\n]+)\x60/g, (_, value) => {
+      const index = code.push('<code class="ovyx-native-inline-code">' + value + '</code>') - 1;
+      return '\u0000OVYXCODE' + index + '\u0000';
+    });
+    output = output.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, label, rawUrl) => {
+      let href = '';
+      try {
+        const url = new URL(rawUrl);
+        if (url.protocol === 'https:' || url.protocol === 'http:') href = url.href;
+      } catch (_) {}
+      return href
+        ? '<a href="' + escapeAssistantHtml(href) + '" target="_blank" rel="noopener noreferrer">' + label + '</a>'
+        : label;
+    });
+    output = output.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+    output = output.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+    return output.replace(/\u0000OVYXCODE(\d+)\u0000/g, (_, index) => code[Number(index)] || '');
+  }
+
+  function renderAssistantMarkdown(source) {
+    const lines = String(source ?? '').replace(/\r\n?/g, '\n').split('\n');
+    const output = [];
+    let index = 0;
+    while (index < lines.length) {
+      const line = lines[index];
+      const trimmed = line.trim();
+      if (!trimmed) { index++; continue; }
+      const fence = trimmed.match(/^\x60{3}\s*([\w.+-]*)/);
+      if (fence) {
+        const language = fence[1] || 'code';
+        const code = [];
+        index++;
+        while (index < lines.length && !/^\s*\x60{3}\s*$/.test(lines[index])) code.push(lines[index++]);
+        if (index < lines.length) index++;
+        output.push(
+          '<section class="ovyx-native-code-card"><header><span>' + escapeAssistantHtml(language) +
+          '</span><button type="button" data-ovyx-native-copy-code>Copy code</button></header><pre><code>' +
+          escapeAssistantHtml(code.join('\n')) + '</code></pre></section>'
+        );
+        continue;
+      }
+      const heading = trimmed.match(/^(#{1,4})\s+(.*)$/);
+      if (heading) {
+        const level = heading[1].length;
+        output.push('<h' + level + '>' + renderAssistantInline(heading[2]) + '</h' + level + '>');
+        index++;
+        continue;
+      }
+      if (/^\s*[-*+]\s+/.test(line)) {
+        const items = [];
+        while (index < lines.length && /^\s*[-*+]\s+/.test(lines[index])) {
+          items.push('<li>' + renderAssistantInline(lines[index++].replace(/^\s*[-*+]\s+/, '')) + '</li>');
+        }
+        output.push('<ul>' + items.join('') + '</ul>');
+        continue;
+      }
+      if (/^\s*\d+[.)]\s+/.test(line)) {
+        const items = [];
+        while (index < lines.length && /^\s*\d+[.)]\s+/.test(lines[index])) {
+          items.push('<li>' + renderAssistantInline(lines[index++].replace(/^\s*\d+[.)]\s+/, '')) + '</li>');
+        }
+        output.push('<ol>' + items.join('') + '</ol>');
+        continue;
+      }
+      if (/^>\s?/.test(line)) {
+        const quote = [];
+        while (index < lines.length && /^>\s?/.test(lines[index])) {
+          quote.push(renderAssistantInline(lines[index++].replace(/^>\s?/, '')));
+        }
+        output.push('<blockquote>' + quote.join('<br>') + '</blockquote>');
+        continue;
+      }
+      if (/^(?:---|\*\*\*)$/.test(trimmed)) {
+        output.push('<hr>');
+        index++;
+        continue;
+      }
+      const paragraph = [line];
+      index++;
+      while (index < lines.length && lines[index].trim() &&
+        !/^\s*(?:#{1,4}\s|[-*+]\s|\d+[.)]\s|>|\x60{3})/.test(lines[index]) &&
+        !/^(?:---|\*\*\*)$/.test(lines[index].trim())) {
+        paragraph.push(lines[index++]);
+      }
+      output.push('<p>' + paragraph.map(renderAssistantInline).join('<br>') + '</p>');
+    }
+    return '<div class="ovyx-native-markdown">' + output.join('') + '</div>';
+  }
+
   function pushMessage(raw, attachedFiles = []) {
     const root = $('bot-chat-history');
     const text = String(raw ?? '').slice(0, 30000);
@@ -1504,7 +1602,12 @@
     label.textContent = isUser ? 'You' : 'OVYX AI';
     const body = document.createElement('div');
     body.className = 'ovyx-native-message-body';
-    body.textContent = bodyText || text;
+    if (!isUser && !isError) {
+      row.dataset.ovyxNativeRawText = bodyText || text;
+      body.innerHTML = renderAssistantMarkdown(bodyText || text);
+    } else {
+      body.textContent = bodyText || text;
+    }
     content.append(label, body);
     if (isUser && Array.isArray(attachedFiles) && attachedFiles.length) {
       const filesRow = document.createElement('div');
@@ -3174,9 +3277,23 @@
     if (supportDraftPromise) await supportDraftPromise;
   }
 
+  async function copyAssistantCode(button) {
+    const code = String(button?.closest('.ovyx-native-code-card')?.querySelector('pre code')?.textContent || '');
+    if (!code) return;
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(code);
+      button.textContent = 'Copied';
+      responseToast('Code copied.', 'success');
+    } catch (_) {
+      button.textContent = 'Copy unavailable';
+      responseToast('Code could not be copied in this browser.', 'warning');
+    }
+  }
+
   async function copyAssistantResponse(row) {
     const body = row?.querySelector('.ovyx-native-message-body');
-    const text = String(body?.textContent || '').trim();
+    const text = String(row?.dataset?.ovyxNativeRawText || body?.textContent || '').trim();
     if (!text) return;
     try {
       if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
@@ -3202,6 +3319,13 @@
     if (!p || p.dataset.ovyxNativeEvents === '1') return;
     p.dataset.ovyxNativeEvents = '1';
     p.addEventListener('click', event => {
+      const codeCopy = event.target.closest('[data-ovyx-native-copy-code]');
+      if (codeCopy) {
+        event.preventDefault();
+        event.stopPropagation();
+        void copyAssistantCode(codeCopy);
+        return;
+      }
       const removeAttachment = event.target.closest('[data-ovyx-native-remove-attachment]');
       if (removeAttachment) {
         event.preventDefault();
