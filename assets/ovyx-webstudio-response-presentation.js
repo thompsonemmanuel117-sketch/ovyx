@@ -91,7 +91,7 @@
       W.__ovyxResponsePresentationBound=true;
       var statusFn=W.status;
       if(typeof statusFn==='function'&&!statusFn.__ovyxStatusWrapped){
-        var statusWrapped=function(text,state){if(state==='error')this.__ovyxLastError=String(text||'The request could not be completed.');return statusFn.apply(this,arguments)};
+        var statusWrapped=function(text,state){if(state==='error'&&String(text||'')!=='live')this.__ovyxLastError=String(text||'The request could not be completed.');return statusFn.apply(this,arguments)};
         statusWrapped.__ovyxStatusWrapped=true;W.status=statusWrapped;
       }
       ['runBuildAgent','runFixAgent','askAgent','createPlan'].forEach(function(name){
