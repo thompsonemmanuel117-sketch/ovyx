@@ -26,3 +26,7 @@ body.ovyx-webstudio-active #view-webstudio .ovyx-ws-activity:after{content:"";wi
 @keyframes ovyxWsActivityPulse{50%{opacity:.35}}
 @media(prefers-reduced-motion:reduce){body.ovyx-webstudio-active #view-webstudio .ovyx-ws-activity:after{animation:none}}
 @media(max-width:560px){body.ovyx-webstudio-active #view-webstudio .ovyx-ws-code-card pre{max-height:340px;font-size:11px}body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg.agent .ovyx-ws-msg-body h1{font-size:20px}}
+
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-error-card{margin-top:13px;padding:12px 14px;border:1px solid rgba(225,115,105,.26);border-radius:10px;background:rgba(150,55,48,.07)}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-error-card strong{display:block;color:#f0a49d;font-size:12px}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-error-card p{margin:5px 0 0;color:#c6a7a4;font-size:11px;line-height:1.6;overflow-wrap:anywhere}
