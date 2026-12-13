@@ -142,6 +142,7 @@ assert.match(html, /Math\.min\(Math\.max\(contentHeight,32\),max\)/, 'The origin
 assert.match(html, /W\.pendingBuild=true;[\s\S]{0,80}W\.liveAiActive=true;/, 'Image generation must show the in-chat processing state and block overlapping tasks.');
 assert.match(html, /if\(composer\?\.dataset\.ovyxPulseComposer==='1'\)return true/, 'Composer boot retries must be idempotent instead of creating an endless retry loop.');
 assert.match(html, /function placeholderForMode\(mode\)/, 'The composer must provide clear, mode-aware prompt guidance.');
+assert.match(html, /mobile\?'What should OVYX build or change\?'/, 'The mobile composer must use a shorter equivalent placeholder to stay on one compact line.');
 assert.match(html, /compactSetMode=function\(\)[\s\S]*?placeholderForMode\(this\?\.mode\|\|W\.mode\)/, 'Web Studio renders and mode changes must preserve the mode-aware placeholder.');
 assert.match(html, /placeholder="Describe what you want to build or change…"/, 'The default composer prompt must clearly invite a build or change request.');
 assert.doesNotMatch(runtime[1], /You can ask for an image directly in chat/, 'The tools menu must not repeat image-generation helper copy.');
