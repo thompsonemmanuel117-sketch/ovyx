@@ -12267,7 +12267,7 @@ function bindShortcutPopovers(){var composer=document.getElementById('ws-chat-co
       host.replaceChildren(label);
     }
     var composerLabel=document.getElementById('ws-brain-label');
-    if(composerLabel)composerLabel.textContent='Cloudflare';
+    if(composerLabel)composerLabel.textContent='AI settings';
   }
   function openSettings(ev){ev.preventDefault();ev.stopImmediatePropagation();closePulsePopover();closeOthers(settings);renderBrainOptions();settings.hidden=!settings.hidden;persistState('brain-settings');var input=document.getElementById('ws-chat-input');if(input&&document.activeElement===brain)setTimeout(function(){input.focus()},0)}function openMap(ev){ev.preventDefault();ev.stopImmediatePropagation();closePulsePopover();closeOthers(map);var W=window.WebStudio;try{W?.ensureProjectGraph?.()}catch(e){}var g=W?.graph||{};var files=g.files||{};var list=document.getElementById('ws-context-map-list');if(list){
     var paths=Object.keys(files);
