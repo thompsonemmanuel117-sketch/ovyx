@@ -942,7 +942,22 @@ try {
         strip.textContent.includes('Text ready') && strip.textContent.toLowerCase().includes('metadata only');
     }, null, { timeout: 10000 });
     await page.locator('[data-ovyx-native-send]').click();
-    await page.getByText(/The saved change was verified/i).waitFor({ state: 'visible', timeout: 20000 });
+    try {
+      await page.getByText(/The saved change was verified/i).waitFor({ state: 'visible', timeout: 20000 });
+    } catch (error) {
+      const diagnostic = await page.evaluate(() => ({
+        activeRoute: window.KernelState?.activeView || null,
+        status: document.getElementById('bot-context-node-type')?.textContent || '',
+        activity: document.querySelector('#kernel-brain-bot-panel .ovyx-native-activity')?.innerText || '',
+        messages: Array.from(document.querySelectorAll('#bot-chat-history .ovyx-native-message')).slice(-6).map(node => node.innerText),
+      })).catch(pageError => ({ diagnosticError: String(pageError?.message || pageError) }));
+      console.error('[' + target.name + '] workspace edit delivery diagnostic: ' + JSON.stringify({
+        diagnostic, workspaceCalls, aiCalls: aiPayloads.length,
+        aiResponses: aiPayloads.map((payload, index) => ({ index: index + 1, prompt: String(payload.prompt || '').slice(0, 160), toolResults: (payload.context?.workspaceToolResults || []).map(item => ({ type: item.type, ok: item.ok, operation: item.result?.operation, error: item.error })) })),
+        pageErrors: bootstrapErrors.slice(-20),
+      }));
+      throw error;
+    }
     const savedCopy = await page.getByText(/The saved change was verified/i).innerText();
     assert.doesNotMatch(savedCopy, /server read-back verification/i, '[' + target.name + '] user-facing save feedback must avoid implementation-level wording');
 
