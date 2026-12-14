@@ -11451,9 +11451,22 @@ window.addEventListener('pageshow',()=>setTimeout(install,0),{passive:true});
     stopPoll();let tries=0;state.poll=setInterval(async()=>{tries++;if(tries>180){stopPoll();wrap.querySelector('[data-status]').textContent='Payment is still being confirmed. You can close this window; available credits will update after confirmation.';return}try{const u=currentUser();if(!u)return;const token=await u.getIdToken(true);const r=await fetch('/api/payments/verify?reference='+encodeURIComponent(reference),{headers:{Authorization:'Bearer '+token}});const d=await r.json().catch(()=>({}));if(d.status==='success'||d.fulfilled){stopPoll();wrap.querySelector('[data-status]').textContent=`Payment confirmed. ${Number(d.tokens||0).toLocaleString()} tokens have been added.`;wrap.querySelector('[data-pay]').textContent='TOKENS ADDED';wrap.querySelector('[data-pay]').disabled=true;await syncBalance();toast('Token Booster confirmed and added to your account.','success')}}catch(e){console.warn('[OVYX runtime]',e)}}
     ,5000);
   }
+  let balanceSyncGeneration=0;
   async function syncBalance(){
-    try{const u=currentUser();if(!u)return;const token=await u.getIdToken(true);const r=await fetch('/api/tokens/balance',{headers:{Authorization:'Bearer '+token}});const d=await r.json().catch(()=>({}));if(!r.ok)return;const q=window.TokenQuotaRegistry;if(q){q.boosterTokens=Number(d.boosterTokens||0);q.serverBaseRemaining=Number(d.baseRemaining||0);q.renderMeter?.()}}
-    catch(e){console.warn('[OVYX runtime]',e)}
+    const u=currentUser(),uid=String(u&&u.uid||'');
+    if(!uid){balanceSyncGeneration+=1;return null}
+    const generation=++balanceSyncGeneration;
+    try{
+      const token=await u.getIdToken(true);
+      if(generation!==balanceSyncGeneration||String(currentUser()?.uid||'')!==uid)return null;
+      const r=await fetch('/api/tokens/balance',{cache:'no-store',credentials:'same-origin',headers:{Authorization:'Bearer '+token,Accept:'application/json'}});
+      const d=await r.json().catch(()=>({}));
+      if(generation!==balanceSyncGeneration||String(currentUser()?.uid||'')!==uid)return null;
+      if(!r.ok||d?.ok===false)return null;
+      const q=window.TokenQuotaRegistry;
+      if(q){q.boosterTokens=Number(d.boosterTokens||0);q.serverBaseRemaining=Number(d.baseRemaining??d.current_monthly_tokens??0);q.renderMeter?.()}
+      return d;
+    }catch(e){console.warn('[OVYX runtime]',e);return null}
   }
   function showQuotaPopup(){ensureModalBase().hidden=false}
   function patchQuota(){const q=window.TokenQuotaRegistry;if(!q||q.__v65)return;q.__v65=true;q.boosterTokens=Number(q.boosterTokens||0);q.serverBaseRemaining=null;const oldEx=q.isQuotaExhausted?.bind(q);q.isQuotaExhausted=function(){const local=oldEx?oldEx():false;return local && Number(this.boosterTokens||0)<=0};const oldTrack=q.trackTokenConsumption?.bind(q);q.trackTokenConsumption=function(...args){const v=oldTrack?oldTrack(...args):0;const tier=window.KernelState?.userTier||'free',limit=Number(this.tiers?.[tier]?.maxTokens||50000);if(limit&&this.tokensUsed/limit>=.9&&this.tokensUsed<limit)toast('You are close to your AI token limit. Token Booster is available separately when you reach zero.','warn');if(this.isQuotaExhausted())showQuotaPopup();return v};const oldRender=q.renderMeter?.bind(q);q.renderMeter=function(){oldRender?.();const h=$('header-token-stats');if(h&&this.boosterTokens>0)h.title=`Token Booster balance: ${this.boosterTokens.toLocaleString()} tokens`;};syncBalance();}
