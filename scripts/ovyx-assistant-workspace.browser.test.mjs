@@ -16,11 +16,7 @@ const expectedActions = [
 ];
 
 const browser = await chromium.launch({ headless: true, dumpio: true, args: ['--disable-dev-shm-usage'] });
-const browserProcess = browser.process();
-browser.on('disconnected', () => console.error('[assistant-workspace] Chromium process exit diagnostics: ' + JSON.stringify({
-  exitCode: browserProcess?.exitCode ?? null,
-  signalCode: browserProcess?.signalCode ?? null,
-})));
+browser.on('disconnected', () => console.error('[assistant-workspace] Chromium browser disconnected; Chromium stderr is captured by dumpio.'));
 try {
   for (const target of [
     { name: 'desktop', viewport: { width: 1280, height: 900 } },
