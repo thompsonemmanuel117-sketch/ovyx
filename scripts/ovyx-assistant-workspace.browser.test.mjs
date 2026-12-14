@@ -15,7 +15,12 @@ const expectedActions = [
   'open-assets', 'open-history', 'open-sections', 'open-preview',
 ];
 
-const browser = await chromium.launch({ headless: true, args: ['--disable-dev-shm-usage'] });
+const browser = await chromium.launch({ headless: true, dumpio: true, args: ['--disable-dev-shm-usage'] });
+const browserProcess = browser.process();
+browser.on('disconnected', () => console.error('[assistant-workspace] Chromium process exit diagnostics: ' + JSON.stringify({
+  exitCode: browserProcess?.exitCode ?? null,
+  signalCode: browserProcess?.signalCode ?? null,
+})));
 try {
   for (const target of [
     { name: 'desktop', viewport: { width: 1280, height: 900 } },
