@@ -796,7 +796,14 @@
       state.projects = state.projects.map(item => String(item?.id || '') === String(projectId) ? project : item);
     }
     try { window.ProjectStore?.save?.(); } catch (_) {}
-    try { window.OVYXWorkspaceCopilot?.scan?.(); } catch (_) {}
+    // Context refresh is optional after a verified server save. Its scan may be
+    // asynchronous, so consume rejected promises as well as synchronous throws;
+    // an optional local refresh must never turn a successful save into an
+    // unhandled rejection or interrupt the assistant response.
+    try {
+      const scanResult = window.OVYXWorkspaceCopilot?.scan?.();
+      if (scanResult && typeof scanResult.then === 'function') scanResult.catch(() => {});
+    } catch (_) {}
     window.dispatchEvent(new CustomEvent('ovyx:workspace-source-updated', {
       detail: { projectId, filePath, source: 'verified-server-write' },
     }));
