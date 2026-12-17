@@ -120,6 +120,7 @@ export async function readJson(
 
 export function sseResponse(run) {
   const encoder = new TextEncoder();
+  const abortController = new AbortController();
 
   const stream = new ReadableStream({
     async start(controller) {
@@ -157,7 +158,7 @@ export function sseResponse(run) {
           ts: Date.now(),
         });
 
-        await run(send);
+        await run(send, abortController.signal);
       } catch (err) {
         send('error', {
           error:
@@ -176,7 +177,9 @@ export function sseResponse(run) {
       }
     },
 
-    cancel() {},
+    cancel(reason) {
+      try { abortController.abort(reason || 'Client disconnected'); } catch {}
+    },
   });
 
   return new Response(stream, {
