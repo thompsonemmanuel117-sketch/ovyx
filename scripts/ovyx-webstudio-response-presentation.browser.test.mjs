@@ -53,8 +53,8 @@ try {
         window.__ovyxResolvePresentationRequest = resolve;
       });
     });
-    // callAI is started after the service stub is installed; invoke it once more
-    // so the request remains pending at the real wrapped request boundary.
+    // Start callAI only after the service stub is installed so no live AI request
+    // can leave the browser or consume the project's Cloudflare Workers AI quota.
     await page.evaluate(() => {
       const W = window.WebStudio;
       W.abortActiveAi?.();
