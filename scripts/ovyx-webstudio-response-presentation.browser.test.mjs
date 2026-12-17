@@ -28,14 +28,18 @@ try {
       null,
       { timeout: 45000, polling: 250 }
     );
+    await page.waitForSelector('#ws-chat-composer #ws-chat-input', { state: 'attached', timeout: 45000 });
     await page.evaluate(() => {
-      window.OVYXRouteAuthority.go('webstudio', { force: true });
+      const route = window.OVYXRouteAuthority?.go;
+      if (typeof route !== 'function') throw new Error('Final OVYX route authority is unavailable.');
+      route('webstudio', { force: true });
       document.body.classList.add('ovyx-webstudio-active');
     });
     await page.waitForFunction(() =>
       String(window.KernelState?.activeView || '').replace(/^view-/, '') === 'webstudio' &&
       !document.getElementById('view-webstudio')?.classList.contains('hidden') &&
-      !!document.getElementById('ws-agent-thread'),
+      !!document.getElementById('ws-agent-thread') &&
+      document.getElementById('ws-chat-composer')?.dataset.ovyxPulseComposer === '1',
       null,
       { timeout: 30000 }
     );
