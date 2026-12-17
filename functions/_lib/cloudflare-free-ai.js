@@ -769,7 +769,7 @@ export async function runCloudflareFreeInference(env, {
       await recordCloudflareFreeExhaustion(env, 'cloudflare-daily-free-allocation');
     }
     const safe = safeProviderError(error);
-    if (stream === true && error?.partialText) {
+    if (stream === true && typeof error?.partialText === 'string') {
       safe.partialUsage = tokenCounts(error.partialUsage, bounded, error.partialText);
       safe.quotaOutputText = String(error.partialText);
     }
