@@ -48,7 +48,6 @@ try {
       W.liveAiActive = false;
       W.aiFrozen = false;
       window.__ovyxResolvePresentationRequest = null;
-      window.__ovyxPresentationRequest = W.callAI({ mode: 'ask', prompt: 'Check response activity.' }, W.requestEpoch);
       window.OVYXAIService.generate = () => new Promise(resolve => {
         window.__ovyxResolvePresentationRequest = resolve;
       });
