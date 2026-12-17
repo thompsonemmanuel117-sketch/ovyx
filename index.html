@@ -3103,8 +3103,8 @@
           if(streamingMessage)this.updateMessage(streamingMessage.id,String(reply),{streaming:false});
           else this.appendMessage('agent',String(reply));
         }catch(e){
-          if(!this.isRequestCurrent(token))return;
           if(e?.name==='AbortError'){if(streamingMessage)this.updateMessage(streamingMessage.id,streamedText,{streaming:false,interrupted:true});return}
+          if(!this.isRequestCurrent(token))return;
           if(streamingMessage)this.updateMessage(streamingMessage.id,streamedText,{streaming:false});
           this.status(e.message||'The AI response could not be completed. Please try again.','error');
           this.appendMessage('agent','Your request could not be completed. Please try again or choose another AI option.');
