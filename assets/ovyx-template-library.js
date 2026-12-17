@@ -274,6 +274,11 @@
     const themeAction = syncThemeAccent();
     const { feed, view } = surface;
     view.classList.add('v57-templates-ready');
+    // Legacy template renderers can leave the feed hidden with an attribute,
+    // utility class or inline display rule. The catalogue owns this surface.
+    feed.hidden = false;
+    feed.classList.remove('hidden');
+    feed.style.setProperty('display', 'grid', 'important');
     feed.style.setProperty('visibility', 'visible', 'important');
     const items = visibleItems();
     const count = $('ovyx-template-result-count');

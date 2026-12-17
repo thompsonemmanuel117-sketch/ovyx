@@ -661,9 +661,16 @@
       if (button) { button.disabled = false; button.textContent = button.dataset.originalText || (reset ? 'Reset' : 'Save Notification Preferences'); delete button.dataset.originalText; }
     }
   }
+  function usagePanel() {
+    const panels = Array.from(document.querySelectorAll('[data-settings-panel="usage"]'));
+    // Settings keeps responsive desktop/mobile copies mounted. Resolve the
+    // panel whose complete ancestor chain is visible before touching its meter.
+    return panels.find(panel => isActuallyVisible(panel.querySelector('#set-token-meter')))
+      || panels.find(isActuallyVisible) || panels[0] || null;
+  }
   async function loadUsage() {
-    const panel = document.querySelector('[data-settings-panel="usage"]');
-    const meter = $('set-token-meter');
+    const panel = usagePanel();
+    const meter = panel && panel.querySelector('#set-token-meter');
     if (!panel || !meter) return;
     const revision = ++usageLoadRevision;
     const requestedUser = currentUser();
@@ -676,21 +683,22 @@
       return;
     }
     meter.textContent = 'Loading your AI allowance…';
-    // Keep the last actionable failure title while a retry is in flight. Usage
-    // can be refreshed by both Settings navigation and auth restoration; a
-    // second request must not erase the first request's visible failure detail
-    // before its own response has been validated.
     try {
       const data = await api(QUOTA_ENDPOINT, null, requestedUser);
       const activeUser = currentUser();
       if (revision !== usageLoadRevision || !activeUser || String(activeUser.uid) !== requestedUid) return;
+      // A responsive Settings render may replace the panel while the request is
+      // in flight. Never write into the detached/hidden copy captured above.
+      const activePanel = usagePanel();
+      const activeMeter = activePanel && activePanel.querySelector('#set-token-meter');
+      if (!activeMeter) return;
       const limit = Number(data.monthlyLimit || data.monthlyLimitTokens || data.monthly_limit || 0);
       const remaining = Number(data.current_monthly_tokens ?? data.baseRemaining ?? data.remainingTokens ?? 0);
       if (!Number.isFinite(limit) || limit <= 0 || !Number.isFinite(remaining)) throw new Error('Your usage details could not be verified.');
       const used = Math.max(0, limit - Math.max(0, remaining));
-      meter.textContent = used.toLocaleString() + ' used / ' + limit.toLocaleString();
-      meter.title = Math.max(0, remaining).toLocaleString() + ' monthly AI tokens remaining.';
-      const group = meter.closest('.ovyx-pref-group');
+      activeMeter.textContent = used.toLocaleString() + ' used / ' + limit.toLocaleString();
+      activeMeter.title = Math.max(0, remaining).toLocaleString() + ' monthly AI tokens remaining.';
+      const group = activeMeter.closest('.ovyx-pref-group');
       let detail = group && group.querySelector('#ovyx-usage-server-detail');
       if (group && !detail) {
         detail = document.createElement('div');
@@ -702,14 +710,14 @@
     } catch (error) {
       const activeUser = currentUser();
       if (revision !== usageLoadRevision || !activeUser || String(activeUser.uid) !== requestedUid) return;
+      const activePanel = usagePanel();
+      const activeMeter = activePanel && activePanel.querySelector('#set-token-meter');
+      if (!activeMeter) return;
       const errorMessage = String(error && error.message || '').trim() || 'Your usage balance could not be verified. Please retry.';
-      meter.textContent = 'Usage unavailable';
-      meter.title = errorMessage;
-      meter.setAttribute('title', errorMessage);
-      // Keep the failure explanation visible in the Usage panel as well as the
-      // meter tooltip. A tooltip alone is easy to miss and can be lost when a
-      // responsive Settings panel is rehydrated after the request completes.
-      const group = meter.closest('.ovyx-pref-group');
+      activeMeter.textContent = 'Usage unavailable';
+      activeMeter.title = errorMessage;
+      activeMeter.setAttribute('title', errorMessage);
+      const group = activeMeter.closest('.ovyx-pref-group');
       let detail = group && group.querySelector('#ovyx-usage-server-detail');
       if (group && !detail) {
         detail = document.createElement('div');
@@ -1348,7 +1356,8 @@
       // The refresh below is intentionally deferred, but a previous account's
       // response must become stale synchronously before that delay begins.
       usageLoadRevision += 1;
-      const usageMeter = $('set-token-meter');
+      const activeUsagePanel = usagePanel();
+      const usageMeter = activeUsagePanel && activeUsagePanel.querySelector('#set-token-meter');
       const usageUser = currentUser();
       if (usageMeter) {
         usageMeter.textContent = usageUser ? 'Loading your AI allowance…' : 'Sign in to load usage';

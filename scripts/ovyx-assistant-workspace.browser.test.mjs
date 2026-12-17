@@ -15,7 +15,8 @@ const expectedActions = [
   'open-assets', 'open-history', 'open-sections', 'open-preview',
 ];
 
-const browser = await chromium.launch({ headless: true, args: ['--disable-dev-shm-usage'] });
+const browser = await chromium.launch({ headless: true, dumpio: true, args: ['--disable-dev-shm-usage'] });
+browser.on('disconnected', () => console.error('[assistant-workspace] Chromium browser disconnected; Chromium stderr is captured by dumpio.'));
 try {
   for (const target of [
     { name: 'desktop', viewport: { width: 1280, height: 900 } },
@@ -582,6 +583,56 @@ try {
       ['copy', 'helpful', 'not-helpful', 'retry'],
       `[${target.name}] every native assistant response needs Copy/Helpful/Not helpful/Retry actions`,
     );
+    const formattedSource = [
+      '## Quick summary',
+      '',
+      'Use **safe output** and ' + String.fromCharCode(96) + 'npm test' + String.fromCharCode(96) + '.',
+      '',
+      String.fromCharCode(96).repeat(3) + 'js',
+      'const ok = true;',
+      String.fromCharCode(96).repeat(3),
+      '',
+      '- First item',
+      '- Second item',
+      '',
+      '[Docs](https://example.com)',
+      '',
+      '<img src=x onerror=alert(1)>',
+    ].join('\n');
+    const formattedRow = await page.evaluate(source => {
+      const row = window.WorkspaceBrainBot.pushMsg('OVYX: ' + source);
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: async value => { window.__ovyxCopiedText = value; } },
+      });
+      return {
+        heading: row?.querySelector('.ovyx-native-markdown h2')?.textContent || '',
+        strong: row?.querySelector('.ovyx-native-markdown strong')?.textContent || '',
+        inlineCode: row?.querySelector('.ovyx-native-inline-code')?.textContent || '',
+        blockCode: row?.querySelector('.ovyx-native-code-card pre code')?.textContent || '',
+        language: row?.querySelector('.ovyx-native-code-card header span')?.textContent || '',
+        listItems: row?.querySelectorAll('.ovyx-native-markdown li').length || 0,
+        link: row?.querySelector('.ovyx-native-markdown a')?.getAttribute('href') || '',
+        linkRel: row?.querySelector('.ovyx-native-markdown a')?.getAttribute('rel') || '',
+        unsafeImageCreated: !!row?.querySelector('.ovyx-native-markdown img'),
+        literalUnsafeMarkup: row?.querySelector('.ovyx-native-message-body')?.textContent.includes('<img src=x onerror=alert(1)>') || false,
+      };
+    }, formattedSource);
+    assert.equal(formattedRow.heading, 'Quick summary', '[' + target.name + '] Assistant replies must render Markdown headings.');
+    assert.equal(formattedRow.strong, 'safe output', '[' + target.name + '] Assistant replies must render emphasis safely.');
+    assert.equal(formattedRow.inlineCode, 'npm test', '[' + target.name + '] inline code must be readable.');
+    assert.equal(formattedRow.blockCode, 'const ok = true;', '[' + target.name + '] fenced code must render in a dedicated code block.');
+    assert.equal(formattedRow.language, 'js', '[' + target.name + '] code blocks must retain their language label.');
+    assert.equal(formattedRow.listItems, 2, '[' + target.name + '] Markdown lists must render as semantic lists.');
+    assert.equal(formattedRow.link, 'https://example.com/', '[' + target.name + '] safe HTTPS links must remain clickable.');
+    assert.equal(formattedRow.linkRel, 'noopener noreferrer', '[' + target.name + '] external links must be isolated from the opener.');
+    assert.equal(formattedRow.unsafeImageCreated, false, '[' + target.name + '] model output must never inject raw HTML into the Assistant.');
+    assert.equal(formattedRow.literalUnsafeMarkup, true, '[' + target.name + '] unsafe HTML must remain visible as escaped text.');
+    const formattedMessage = page.locator('#bot-chat-history .ovyx-native-message').filter({ has: page.locator('.ovyx-native-markdown h2') }).last();
+    await formattedMessage.locator('[data-ovyx-native-copy-code]').click();
+    await page.waitForFunction(() => window.__ovyxCopiedText === 'const ok = true;');
+    await formattedMessage.locator('[data-ovyx-native-response-action="copy"]').click();
+    await page.waitForFunction(source => window.__ovyxCopiedText === source, formattedSource);
     // Keep the feedback persistence boundary deterministic in this browser
     // regression. The support handoff is the behavior under test; the API
     // contract and persistence failure paths are covered by their own suites.
@@ -892,7 +943,22 @@ try {
         strip.textContent.includes('Text ready') && strip.textContent.toLowerCase().includes('metadata only');
     }, null, { timeout: 10000 });
     await page.locator('[data-ovyx-native-send]').click();
-    await page.getByText(/The saved change was verified/i).waitFor({ state: 'visible', timeout: 20000 });
+    try {
+      await page.getByText(/The saved change was verified/i).waitFor({ state: 'visible', timeout: 20000 });
+    } catch (error) {
+      const diagnostic = await page.evaluate(() => ({
+        activeRoute: window.KernelState?.activeView || null,
+        status: document.getElementById('bot-context-node-type')?.textContent || '',
+        activity: document.querySelector('#kernel-brain-bot-panel .ovyx-native-activity')?.innerText || '',
+        messages: Array.from(document.querySelectorAll('#bot-chat-history .ovyx-native-message')).slice(-6).map(node => node.innerText),
+      })).catch(pageError => ({ diagnosticError: String(pageError?.message || pageError) }));
+      console.error('[' + target.name + '] workspace edit delivery diagnostic: ' + JSON.stringify({
+        diagnostic, workspaceCalls, aiCalls: aiPayloads.length,
+        aiResponses: aiPayloads.map((payload, index) => ({ index: index + 1, prompt: String(payload.prompt || '').slice(0, 160), toolResults: (payload.context?.workspaceToolResults || []).map(item => ({ type: item.type, ok: item.ok, operation: item.result?.operation, error: item.error })) })),
+        pageErrors: bootstrapErrors.slice(-20),
+      }));
+      throw error;
+    }
     const savedCopy = await page.getByText(/The saved change was verified/i).innerText();
     assert.doesNotMatch(savedCopy, /server read-back verification/i, '[' + target.name + '] user-facing save feedback must avoid implementation-level wording');
 
@@ -1105,16 +1171,40 @@ try {
     assert.equal(helpEntryState.formCount, 1, '[' + target.name + '] Help navigation must preserve exactly one canonical support form.');
 
     let supportRequest = null;
+    let supportDeliveryScenario = 'sent';
     await page.route('**/api/support', async route => {
-      supportRequest = route.request();
-      await route.fulfill({
-        status: 201,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          ok: true,
-          ticket: { ticketId: 'OVYX-BROWSER123', status: 'open', notificationStatus: 'sent', attachmentCount: 1 },
-        }),
-      });
+      const request = route.request();
+      if (!supportRequest) supportRequest = request;
+      const scenario = supportDeliveryScenario;
+      const ticketId = scenario === 'sent' ? 'OVYX-BROWSER123' : 'OVYX-BROWSERFAIL';
+      console.log('[' + target.name + '] Support API fixture received ' + scenario + ' delivery request.');
+      try {
+        await Promise.race([
+          route.fulfill({
+            status: 201,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              ok: true,
+              ticket: { ticketId, status: 'open', notificationStatus: scenario, attachmentCount: scenario === 'sent' ? 1 : 0 },
+            }),
+          }),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('Support API fixture response did not complete within 10 seconds.')), 10000)),
+        ]);
+        console.log('[' + target.name + '] Support API fixture fulfilled ' + scenario + ' delivery response.');
+      } catch (error) {
+        console.error('[' + target.name + '] Support API fixture failed: ' + String(error?.message || error));
+        throw error;
+      }
+    });
+    // Keep this browser-only submission fixture independent of Firebase token refresh.
+    // The authenticated identity is already established by the owner API fixture above;
+    // a deterministic token prevents an external refresh from stalling this UI regression.
+    await page.evaluate(() => {
+      const user = window.firebase?.auth?.()?.currentUser;
+      if (!user || user.email !== 'owner@example.test') {
+        throw new Error('Support browser fixture must use the authenticated owner account.');
+      }
+      user.getIdToken = async () => 'mock-browser-loop-token';
     });
     await page.locator('#view-support #ovyx-help-support-subject').fill('Support browser regression');
     await page.locator('#view-support #ovyx-help-support-message').fill('Please review this test report and its attached evidence.');
@@ -1181,24 +1271,26 @@ try {
       return button && !button.disabled && button.getAttribute('aria-busy') !== 'true';
     }, null, { timeout: 10000 });
 
-    await page.unroute('**/api/support');
     let failureScenarioRequest = null;
-    await page.route('**/api/support', async route => {
-      failureScenarioRequest = route.request();
-      await route.fulfill({
-        status: 201,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          ok: true,
-          ticket: { ticketId: 'OVYX-BROWSERFAIL', status: 'open', notificationStatus: 'failed', attachmentCount: 0 },
-        }),
-      });
-    });
+    // The failed-delivery assertion is about the Support form's persistent status.
+    // Keep the global toast renderer out of this second response path: toast
+    // presentation is covered separately and must not block the browser test's
+    // verification of the authoritative inline delivery status.
+    await page.evaluate(() => { window.showToast = () => {}; });
+    supportDeliveryScenario = 'failed';
+    // Keep one route handler for both responses. Replacing an active route
+    // between back-to-back submissions can leave Chromium with a stale
+    // interception on slower CI runners.
+    const observeFailureRequest = page.waitForRequest(request =>
+      request.url().includes('/api/support') && request.method() === 'POST',
+      { timeout: 10000 },
+    ).then(request => { failureScenarioRequest = request; return request; });
     await page.locator('#view-support #ovyx-help-support-subject').fill('Email delivery failure check');
     await page.locator('#view-support #ovyx-help-support-message').fill('This test verifies honest email delivery failure messaging.');
     // Submit through the real button after the first request has fully released it.
     await page.locator('#view-support #ovyx-help-support-submit').evaluate(button => button.click());
     try {
+      await observeFailureRequest;
       await page.waitForFunction(() => /OVYX-BROWSERFAIL/.test(document.getElementById('ovyx-help-support-status')?.textContent || ''), null, { timeout: 15000 });
     } catch (error) {
       const diagnostic = await page.evaluate(() => ({
@@ -1212,6 +1304,8 @@ try {
       console.error('[' + target.name + '] failed-delivery support diagnostic: ' + JSON.stringify({
         ...diagnostic,
         requestObserved: !!failureScenarioRequest,
+        requestUrl: failureScenarioRequest?.url() || null,
+        requestMethod: failureScenarioRequest?.method() || null,
       }));
       throw error;
     }
