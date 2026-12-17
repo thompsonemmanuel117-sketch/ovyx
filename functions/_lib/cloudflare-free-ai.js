@@ -733,8 +733,15 @@ export async function runCloudflareFreeInference(env, {
         pending.then(value => { clearTimeout(timer); resolve(value); }, error => { clearTimeout(timer); reject(error); });
       });
       if (stream === true) {
-        const streamed = await consumeCloudflareAIStream(modelOutput, onToken, controller.signal);
-        result = { text: streamed.text, usage: streamed.usage };
+        timer = setTimeout(() => {
+          try { controller.abort('AI request timed out'); } catch {}
+        }, timeout);
+        try {
+          const streamed = await consumeCloudflareAIStream(modelOutput, onToken, controller.signal);
+          result = { text: streamed.text, usage: streamed.usage };
+        } finally {
+          clearTimeout(timer);
+        }
       } else {
         result = modelOutput;
       }
