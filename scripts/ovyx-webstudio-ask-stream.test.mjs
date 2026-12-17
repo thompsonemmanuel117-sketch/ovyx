@@ -9,7 +9,8 @@ const provider = read('functions/_lib/providers.js');
 const inference = read('functions/_lib/cloudflare-free-ai.js');
 const http = read('functions/_lib/http.js');
 
-assert.match(browser, /activeView:'webstudio'/,\n  'the server must receive an explicit Web Studio view marker so generic Ask prompts are correctly scoped.');\nassert.match(browser, /stream:payload\.mode==='ask'/,
+assert.match(browser, /activeView:'webstudio'/,
+  'the server must receive an explicit Web Studio view marker so generic Ask prompts are correctly scoped.');\nassert.match(browser, /stream:payload\.mode==='ask'/,
   'Web Studio must request streaming only for Ask mode.');
 assert.match(browser, /window\.OVYXAIService\.generate\(full,\{signal:controller\.signal,onToken\}\)/,
   'Web Studio must pass its incremental token callback to the secure AI client.');
