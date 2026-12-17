@@ -178,7 +178,8 @@ try {
       W.liveAiActive = false;
       W.aiFrozen = false;
       W.activeMessageIndex = null;
-      W.requestEpoch += 1;
+      W.requestEpoch = (Number(W.requestEpoch) || 0) + 1;
+      const streamRequestEpoch = W.requestEpoch;
       window.__ovyxReleaseStreamedAsk = null;
       window.OVYXAIService.generate = (payload, options) => new Promise(resolve => {
         if (payload.stream !== true) throw new Error('Ask mode did not request token streaming.');
@@ -188,7 +189,7 @@ try {
           resolve({ ok: true, text: 'First token second token', answer: 'First token second token' });
         };
       });
-      window.__ovyxStreamedAskPromise = W.askAgent('Show me the token stream.', W.requestEpoch, []);
+      window.__ovyxStreamedAskPromise = W.askAgent('Show me the token stream.', streamRequestEpoch, []);
     });
     await page.waitForFunction(() =>
       window.WebStudio?.thread?.some(message => message.role === 'agent' && message.text === 'First token ' && message.streaming === true),
