@@ -15,7 +15,7 @@ This stage is a verification project. It must not redesign the chat UI or replac
 | Attachments | Pulse Composer browser suite tests document/image staging, previews, removal, clear draft and attachment preservation | Covered with fixtures |
 | Image generation | Pulse Composer browser suite intercepts the image endpoint, checks rendered output and Use in website attachment handoff | UI contract covered; does not spend live AI quota |
 | Project inspection and edits | Assistant Workspace browser suite exercises search/read/prepare/apply tool loop and explicit approval | Covered with isolated API fixtures |
-| Activity, completion and errors | Response presentation runtime has static contract coverage; new browser regression exercises its rendered lifecycle | Browser coverage added in this stage |
+| Activity, completion and errors | Response presentation runtime has static contract coverage; new browser regression exercises its rendered lifecycle and restores a failed user prompt through Edit Prompt | Browser coverage added in this stage |
 | Safe response formatting | Response presentation and Assistant Workspace contracts cover escaped model HTML and formatted output | Covered by existing contract/browser checks |
 
 ## Important limits found
@@ -38,7 +38,7 @@ The Pulse Composer browser suite verifies that all four mode controls update the
 
 ## Changes in this audit
 
-- Add a desktop/mobile browser regression for the actual Web Studio response-presentation lifecycle: generating activity, applying/checking stages, verified completion, explicit error cards and safe formatted output.
+- Add a desktop/mobile browser regression for the actual Web Studio response-presentation lifecycle: generating activity, applying/checking stages, verified completion, explicit error cards, failed-prompt recovery through Edit Prompt and safe formatted output.
 - Wire the new browser regression into the Web Studio quality workflow.
 - Keep all test AI calls stubbed at the service boundary. No live AI quota is consumed and no production AI, Firebase or project-write implementation is changed.
 
