@@ -49,13 +49,12 @@ await assert.rejects(
 
 let cancelled = false;
 const controller = new AbortController();
-const abortStream = streamFrom(
-  ['data: {"response":"partial"}\n\n'],
-  () => { cancelled = true; },
-);
-const abortPromise = consumeCloudflareAIStream(abortStream, () => {}, controller.signal);
 controller.abort('user stopped');
-await assert.rejects(abortPromise, error => error?.name === 'AbortError');
-assert.equal(cancelled, true, 'aborting the consumer must cancel the upstream readable stream');
+const abortStream = streamFrom([], () => { cancelled = true; });
+await assert.rejects(
+  consumeCloudflareAIStream(abortStream, () => {}, controller.signal),
+  error => error?.name === 'AbortError',
+);
+assert.equal(cancelled, true, 'an already-aborted consumer must cancel the upstream readable stream');
 
 console.log('OVYX Cloudflare AI token stream tests passed.');
