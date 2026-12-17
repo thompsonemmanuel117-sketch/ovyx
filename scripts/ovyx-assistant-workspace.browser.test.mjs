@@ -1272,6 +1272,11 @@ try {
     }, null, { timeout: 10000 });
 
     let failureScenarioRequest = null;
+    // The failed-delivery assertion is about the Support form's persistent status.
+    // Keep the global toast renderer out of this second response path: toast
+    // presentation is covered separately and must not block the browser test's
+    // verification of the authoritative inline delivery status.
+    await page.evaluate(() => { window.showToast = () => {}; });
     supportDeliveryScenario = 'failed';
     // Keep one route handler for both responses. Replacing an active route
     // between back-to-back submissions can leave Chromium with a stale
