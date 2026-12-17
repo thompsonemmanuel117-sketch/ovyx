@@ -176,6 +176,8 @@ try {
       W.thread = [];
       W.pendingBuild = false;
       W.liveAiActive = false;
+      W.aiFrozen = false;
+      W.activeMessageIndex = null;
       W.requestEpoch += 1;
       window.__ovyxReleaseStreamedAsk = null;
       window.OVYXAIService.generate = (payload, options) => new Promise(resolve => {
