@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { consumeCloudflareAIStream } from '../functions/_lib/cloudflare-free-ai.js';
+import { sseResponse } from '../functions/_lib/http.js';
 
 function streamFrom(chunks, onCancel = () => {}) {
   let index = 0;
@@ -56,5 +57,18 @@ await assert.rejects(
   error => error?.name === 'AbortError',
 );
 assert.equal(cancelled, true, 'an already-aborted consumer must cancel the upstream readable stream');
+
+let serverAborted = false;
+const response = sseResponse(async (_send, signal) => {
+  await new Promise(resolve => signal.addEventListener('abort', () => {
+    serverAborted = true;
+    resolve();
+  }, { once: true }));
+});
+assert.match(response.headers.get('content-type'), /text\/event-stream/);
+const responseReader = response.body.getReader();
+await responseReader.read();
+await responseReader.cancel('browser stopped');
+assert.equal(serverAborted, true, 'cancelling the browser response must abort the server-side SSE task');
 
 console.log('OVYX Cloudflare AI token stream tests passed.');
