@@ -197,10 +197,21 @@ try {
       window.dispatchEvent(new CustomEvent('firebase-auth-state-ready',{detail:{user:window.firebase?.auth?.()?.currentUser||null}}));
     });
     await waitFor(() => requests.slice(beforeUsageRequests).some(item => item.path === '/api/tokens/balance' && item.account === 'B'), '[' + target.name + '] Account B Usage request');
-    const usageMeter = page.locator('#set-token-meter');
+    const usageMeter = page.locator('[data-settings-panel="usage"]:visible #set-token-meter').first();
     try {
       await page.waitForFunction(() => {
-        const text = document.getElementById('set-token-meter')?.textContent || '';
+        const visibleUsageText = () => {
+          const meters = Array.from(document.querySelectorAll('[data-settings-panel="usage"] #set-token-meter'));
+          const meter = meters.find(node => {
+            for (let current = node; current && current.nodeType === 1; current = current.parentElement) {
+              const style = getComputedStyle(current);
+              if (current.hidden || current.getAttribute('aria-hidden') === 'true' || style.display === 'none' || style.visibility === 'hidden') return false;
+            }
+            return node.getClientRects().length > 0;
+          });
+          return meter?.textContent || '';
+        };
+        const text = visibleUsageText();
         return /200 used \/ 2,000|1,800\s*\/\s*2,000\s*left/i.test(text);
       }, null, { timeout: 15000 });
     } catch (error) {
@@ -217,7 +228,17 @@ try {
     }
     if (releaseUsageA) releaseUsageA();
     holdUsageA = false;
-    await page.waitForTimeout(150);
+    await page.waitForFunction(() => {
+      const meters = Array.from(document.querySelectorAll('[data-settings-panel="usage"] #set-token-meter'));
+      const meter = meters.find(node => {
+        for (let current = node; current && current.nodeType === 1; current = current.parentElement) {
+          const style = getComputedStyle(current);
+          if (current.hidden || current.getAttribute('aria-hidden') === 'true' || style.display === 'none' || style.visibility === 'hidden') return false;
+        }
+        return node.getClientRects().length > 0;
+      });
+      return /200 used \/ 2,000|1,800\\s*\/\\s*2,000\\s*left/i.test(meter?.textContent || '');
+    }, null, { timeout: 10000 });
     const finalUsageText = await usageMeter.innerText();
     // The Usage panel may present the same server balance as either used
     // tokens (200 / 2,000) or remaining tokens (1,800 / 2,000 left).
