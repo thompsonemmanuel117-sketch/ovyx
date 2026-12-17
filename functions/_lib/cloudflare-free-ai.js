@@ -635,10 +635,9 @@ export async function consumeCloudflareAIStream(stream, onToken, signal) {
       const { value, done } = await reader.read();
       if (done) break;
       buffer += decoder.decode(value, { stream: true });
-      let boundary;
-      while ((boundary = buffer.indexOf('\n\n')) >= 0) {
-        const frame = buffer.slice(0, boundary);
-        buffer = buffer.slice(boundary + 2);
+      const frames = buffer.split(/\r?\n\r?\n/);
+      buffer = frames.pop() || '';
+      for (const frame of frames) {
         for (const line of frame.split(/\r?\n/)) {
           if (line.startsWith('data:')) await emit(line.slice(5));
         }
