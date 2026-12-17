@@ -4026,9 +4026,9 @@
         const reader=r.body.getReader(),decoder=new TextDecoder();let buffer='',eventName='message',completed=null,streamError=null;
         const handleFrame=async frame=>{
           let name='message';const dataLines=[];
-          for(const line of frame.split(/\\r?\\n/)){if(line.startsWith('event:'))name=line.slice(6).trim();else if(line.startsWith('data:'))dataLines.push(line.slice(5).trimStart());}
+          for(const line of frame.split(/\r?\n/)){if(line.startsWith('event:'))name=line.slice(6).trim();else if(line.startsWith('data:'))dataLines.push(line.slice(5).trimStart());}
           if(!dataLines.length)return;
-          let eventData;try{eventData=JSON.parse(dataLines.join('\\n'))}catch{return}
+          let eventData;try{eventData=JSON.parse(dataLines.join('\n'))}catch{return}
           if(name==='token'&&typeof options.onToken==='function'&&typeof eventData.text==='string')options.onToken(eventData.text);
           else if(name==='complete')completed=eventData;
           else if(name==='error')streamError=Object.assign(new Error(eventData.error||'The AI stream could not be completed.'),{code:eventData.code||'AI_STREAM_FAILED'});
@@ -4037,7 +4037,7 @@
           if(signal.aborted)throw abortError();
           const part=await reader.read();if(part.done)break;
           buffer+=decoder.decode(part.value,{stream:true});
-          const frames=buffer.split(/\\r?\\n\\r?\\n/);buffer=frames.pop()||'';
+          const frames=buffer.split(/\r?\n\r?\n/);buffer=frames.pop()||'';
           for(const frame of frames)await handleFrame(frame);
           if(streamError)throw streamError;
         }
@@ -16005,7 +16005,7 @@ function cleanupStrayNewlineMarkers(){
     while(n=walker.nextNode()){
       if(n.parentElement?.closest('script,style,pre,textarea,code'))continue;
       const t=String(n.nodeValue||'').trim();
-      if(t==='/n'||t==='\\n')remove.push(n);
+      if(t==='/n'||t==='\n')remove.push(n);
     }
     remove.forEach(x=>x.parentNode?.removeChild(x));
   }catch(_){}
