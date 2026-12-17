@@ -237,7 +237,7 @@ try {
         }
         return node.getClientRects().length > 0;
       });
-      return /200 used \/ 2,000|1,800\\s*\/\\s*2,000\\s*left/i.test(meter?.textContent || '');
+      return /200 used \/ 2,000|1,800\s*\/\s*2,000\s*left/i.test(meter?.textContent || '');
     }, null, { timeout: 10000 });
     const finalUsageText = await usageMeter.innerText();
     // The Usage panel may present the same server balance as either used
