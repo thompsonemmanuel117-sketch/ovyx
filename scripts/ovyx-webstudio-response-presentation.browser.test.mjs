@@ -115,6 +115,7 @@ try {
     await page.evaluate(() => {
       const W = window.WebStudio;
       W.pendingBuild = true;
+      W.appendMessage('user', 'Please preserve this request so I can recover after the failure.');
       W.status('Simulated verification failure.', 'error');
       W.appendMessage('agent', 'The requested change could not be completed.');
       W.pendingBuild = false;
@@ -125,6 +126,14 @@ try {
     assert.match(await page.locator('#ws-agent-thread .ovyx-ws-error-card').last().innerText(), /Simulated verification failure/);
     assert.equal(await page.locator('#ws-agent-thread .ovyx-ws-error-card').count(), 1,
       '[' + target.name + '] an error response must not be presented as a successful completion.');
+
+    // The failed request must remain recoverable through the existing Edit Prompt path.
+    const failedPrompt = page.locator('#ws-agent-thread .ovyx-ws-msg.user').last();
+    await failedPrompt.click();
+    await failedPrompt.locator('[data-ws-edit-msg]').click();
+    assert.equal(await page.locator('#ws-chat-input').inputValue(),
+      'Please preserve this request so I can recover after the failure.',
+      '[' + target.name + '] users must be able to restore a failed prompt for editing and retry.');
 
     // Confirm formatted code remains safe and useful in the real message DOM.
     await page.evaluate(() => {
