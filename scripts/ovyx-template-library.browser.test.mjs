@@ -143,9 +143,15 @@ try {
     assert.equal(layout.dockDisplay, 'none',
       '[' + target.name + '] the dashboard-only bottom dock must stay hidden on Templates.');
 
-    await page.evaluate(() => window.ThemeContext.preview({ mode: 'light', backgroundColor: '#F8FAFC', sidebarColor: '#F8FAFC', cardColor: '#FFFFFF', borderColor: '#CBD5E1', textColor: '#111827', mutedColor: '#475569', accentColor: '#6F5428' }));
+    await page.evaluate(() => {
+      window.ThemeContext.preview({ mode: 'light', backgroundColor: '#F8FAFC', sidebarColor: '#F8FAFC', cardColor: '#FFFFFF', borderColor: '#CBD5E1', textColor: '#111827', mutedColor: '#475569', accentColor: '#6F5428' });
+      // A legacy route renderer can replace the catalogue between the theme
+      // update and the style assertion. Re-render from the canonical library
+      // state so this check inspects the current mobile/desktop action node.
+      window.OVYXTemplateLibrary.render();
+    });
     await page.waitForFunction(() => {
-      const button = document.querySelector('[data-ovyx-template-action="use"][data-template-id="tpl-saas"]');
+      const button = document.querySelector('#templates-catalog-feed [data-ovyx-template-action="use"][data-template-id="tpl-saas"]');
       const accent = getComputedStyle(document.documentElement).getPropertyValue('--ovyx-template-action-accent').trim().toLowerCase();
       return button?.isConnected && accent === '#6f5428' && getComputedStyle(button).backgroundColor === 'rgb(111, 84, 40)';
     }, null, { timeout: 8000 });
