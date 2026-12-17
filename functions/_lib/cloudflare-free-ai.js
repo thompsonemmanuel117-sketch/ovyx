@@ -593,7 +593,7 @@ function emptyOutputFailureCode(result) {
   return 'OVYX_AI_CLOUDFLARE_RESPONSE_SHAPE_UNSUPPORTED';
 }
 
-async function consumeCloudflareAIStream(stream, onToken, signal) {
+export async function consumeCloudflareAIStream(stream, onToken, signal) {
   if (!stream || typeof stream.getReader !== 'function') {
     throw Object.assign(new Error('Cloudflare Workers AI did not return a readable token stream.'), {
       status: 503, code: 'OVYX_AI_CLOUDFLARE_STREAM_UNAVAILABLE',
