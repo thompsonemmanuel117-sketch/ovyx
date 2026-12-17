@@ -24,8 +24,11 @@ assert.match(browser, /name==='complete'.*completed=eventData/,
 
 assert.match(assistant, /payload\.stream === true && isWebStudio && mode === 'ask'/,
   'the authenticated server must restrict SSE to explicit Web Studio Ask requests.');
-assert.match(assistant, /stream: true,[\s\S]*?onToken: token => send\('token'/,
-  'the server must forward model tokens through its authenticated SSE response.');
+assert.match(assistant, /createJsonTextFieldDecoder/);
+assert.match(assistant, /visibleTextDecoder\.push\(token\)/,
+  'the server must decode the structured text field before forwarding visible tokens.');
+assert.match(assistant, /ASK STREAM OUTPUT CONTRACT/,
+  'Ask streaming must request a single text-first JSON shape so raw JSON is never shown in the chat.');
 assert.match(assistant, /send\('complete',\s*\{/,
   'the server must send the existing final response shape after accounting and history save.');
 assert.match(assistant, /finalizeAIQuota\([\s\S]*?providerError\.partialUsage/,
