@@ -655,6 +655,11 @@ export async function consumeCloudflareAIStream(stream, onToken, signal) {
       }
     }
   } catch (error) {
+    if (!cancelPromise) {
+      try { cancelPromise = reader.cancel(error).catch(() => {}); }
+      catch { cancelPromise = Promise.resolve(); }
+    }
+    if (cancelPromise) await cancelPromise;
     if (error && typeof error === 'object') {
       error.partialText = text;
       error.partialUsage = usage;
