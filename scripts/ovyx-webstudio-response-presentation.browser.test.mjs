@@ -214,7 +214,7 @@ try {
       const message = window.WebStudio.thread.find(item => item.role === 'agent' && item.text === 'First token second token');
       return message ? message.streaming : null;
     }), false, '[' + target.name + '] the final Ask message must replace its streaming state after completion.');
-    assert.equal(await page.locator('#ws-agent-thread .ovyx-ws-msg.agent').last().innerText(), 'First token second token',
+    assert.equal(await page.locator('#ws-agent-thread [data-ws-message-body]').last().innerText(), 'First token second token',
       '[' + target.name + '] streamed tokens must render in order in the existing conversation thread.');
 
     console.log('[' + target.name + '] response presentation browser checks passed: request activity, apply/check stages, verified completion, error state and safe formatted output.');
