@@ -7,6 +7,7 @@ import {
   sseResponse,
 } from '../../_lib/http.js';
 import { callModel } from '../../_lib/providers.js';
+import { createJsonTextFieldDecoder } from '../../_lib/ai-streaming.js';
 import { cloudflareOnlyModelOptions } from '../../_lib/cloudflare-routing.js';
 import { runWebsiteGeneration, buildWebsiteEnginePlan, buildWebsiteEngineInstructions, websiteEngineClientSummary, buildWebsiteEngineReadiness } from '../../_lib/website-engine.js';
 import { WEB_STUDIO_SYSTEM_PROMPT, WEB_STUDIO_EXCELLENCE, WEB_STUDIO_RESEARCH_GUIDANCE } from '../../_lib/prompts.js';
@@ -341,15 +342,19 @@ When discussing project changes, distinguish recommendations from changes actual
       return sseResponse(async (send, signal) => {
         send('start', { mode: 'ask', model: 'cloudflare-workers-ai' });
         let streamedResult;
+        const visibleTextDecoder = createJsonTextFieldDecoder();
         try {
           streamedResult = await routeCallModel(context.env, {
-            system: modelSystem,
+            system: modelSystem + '\n\nASK STREAM OUTPUT CONTRACT: Return exactly one JSON object with a single first property named "text" whose value is the complete user-facing answer as a JSON string. Start with {"text":" and do not include additional properties.',
             user: quotaInputText,
             maxTokens: Math.min(Number(payload.maxTokens || 32000), 32000),
             authUser: user,
             stream: true,
             signal,
-            onToken: token => send('token', { text: token }),
+            onToken: token => {
+              const visibleText = visibleTextDecoder.push(token);
+              if (visibleText) send('token', { text: visibleText });
+            },
           });
         } catch (providerError) {
           if (providerError?.partialUsage && quotaReservation) {
