@@ -44,6 +44,6 @@ The Pulse Composer browser suite verifies that all four mode controls update the
 
 ## Verification follow-up
 
-- Re-run the failed Owner Controls job on the audit baseline. Its first attempt failed because the Templates browser test remained in the loading state and timed out before the published catalogue became visible.
+- Re-run the failed Owner Controls job on the audit baseline. Both attempts failed because the Templates browser test reached three catalogue cards but Playwright still considered the feed hidden; the failure needs visibility diagnostics before any production change is considered.
 - Run the new response-presentation browser regression on desktop and mobile.
 - Run the full required PR checks on the final audit commit. Merge only after all required checks pass on that exact SHA.
