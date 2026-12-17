@@ -23,7 +23,8 @@ try {
       document.readyState !== 'loading' &&
       typeof window.OVYXRouteAuthority?.go === 'function' &&
       window.__OVYX_WEBSTUDIO_PULSE_COMPOSER_V1__ === true &&
-      typeof window.OVYXWebStudioResponsePresentation?.renderMarkdown === 'function',
+      typeof window.OVYXWebStudioResponsePresentation?.renderMarkdown === 'function' &&
+      window.WebStudio?.__ovyxResponsePresentationBound === true,
       null,
       { timeout: 45000, polling: 250 }
     );
@@ -129,7 +130,7 @@ try {
     await page.evaluate(() => {
       window.WebStudio.appendMessage('agent', '## Safe response\n\n```js\nconst ready = true;\n```\n\n<img src=x onerror=alert(1)>');
     });
-    const lastMessage = page.locator('#ws-agent-thread .ws-msg.agent').last();
+    const lastMessage = page.locator('#ws-agent-thread .ovyx-ws-msg.agent').last();
     await lastMessage.locator('.ovyx-ws-code-card').waitFor({ state: 'visible', timeout: 10000 });
     assert.equal(await lastMessage.locator('.ovyx-ws-code-card code').innerText(), 'const ready = true;');
     assert.equal(await lastMessage.locator('img').count(), 0,
