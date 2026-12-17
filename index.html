@@ -4073,6 +4073,7 @@
       return data;
     }catch(error){
       if(timedOut)throw Object.assign(new Error('OVYX AI request timed out after 120 seconds.'),{code:'AI_TIMEOUT'});
+      if(signal.aborted)throw abortError();
       throw error;
     }finally{
       if(timeoutId)clearTimeout(timeoutId);
