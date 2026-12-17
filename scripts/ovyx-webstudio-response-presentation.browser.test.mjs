@@ -180,8 +180,16 @@ try {
       W.activeMessageIndex = null;
       W.requestEpoch = (Number(W.requestEpoch) || 0) + 1;
       const streamRequestEpoch = W.requestEpoch;
+      if (!W.isRequestCurrent(streamRequestEpoch)) throw new Error('Ask streaming browser fixture did not establish a current request epoch.');
+      window.__ovyxStreamedAskCall = null;
       window.__ovyxReleaseStreamedAsk = null;
       window.OVYXAIService.generate = (payload, options) => new Promise(resolve => {
+        window.__ovyxStreamedAskCall = {
+          stream: payload.stream === true,
+          onTokenType: typeof options.onToken,
+          requestEpoch: W.requestEpoch,
+          aiFrozen: W.aiFrozen,
+        };
         if (payload.stream !== true) throw new Error('Ask mode did not request token streaming.');
         options.onToken?.('First token ');
         window.__ovyxReleaseStreamedAsk = () => {
@@ -191,6 +199,10 @@ try {
       });
       window.__ovyxStreamedAskPromise = W.askAgent('Show me the token stream.', streamRequestEpoch, []);
     });
+    const streamedAskCall = await page.evaluate(() => window.__ovyxStreamedAskCall);
+    assert.ok(streamedAskCall, '[' + target.name + '] Ask did not reach the AI service stub.');
+    assert.equal(streamedAskCall.stream, true, '[' + target.name + '] Ask did not enable streaming.');
+    assert.equal(streamedAskCall.onTokenType, 'function', '[' + target.name + '] Ask did not pass an incremental token callback.');
     await page.waitForFunction(() =>
       window.WebStudio?.thread?.some(message => message.role === 'agent' && message.text === 'First token ' && message.streaming === true),
       null,
