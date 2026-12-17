@@ -1182,6 +1182,16 @@ try {
         }),
       });
     });
+    // Keep this browser-only submission fixture independent of Firebase token refresh.
+    // The authenticated identity is already established by the owner API fixture above;
+    // a deterministic token prevents an external refresh from stalling this UI regression.
+    await page.evaluate(() => {
+      const user = window.firebase?.auth?.()?.currentUser;
+      if (!user || user.email !== 'owner@example.test') {
+        throw new Error('Support browser fixture must use the authenticated owner account.');
+      }
+      user.getIdToken = async () => 'mock-browser-loop-token';
+    });
     await page.locator('#view-support #ovyx-help-support-subject').fill('Support browser regression');
     await page.locator('#view-support #ovyx-help-support-message').fill('Please review this test report and its attached evidence.');
     // The account fixture is intentionally switched to owner@example.test during the assistant workflow.
