@@ -8,18 +8,20 @@ export function createJsonTextFieldDecoder() {
   let started = false;
   let complete = false;
   let escaped = false;
+  let readingUnicode = false;
   let unicode = '';
 
   function decodeBody(input) {
     let output = '';
     for (const char of input) {
       if (complete) break;
-      if (unicode) {
+      if (readingUnicode) {
         unicode += char;
         if (unicode.length === 4) {
           const code = Number.parseInt(unicode, 16);
           if (Number.isFinite(code)) output += String.fromCharCode(code);
           unicode = '';
+          readingUnicode = false;
         }
         continue;
       }
@@ -27,6 +29,7 @@ export function createJsonTextFieldDecoder() {
         escaped = false;
         if (char === 'u') {
           unicode = '';
+          readingUnicode = true;
           continue;
         }
         const escapes = { '"': '"', '\\': '\\', '/': '/', b: '\b', f: '\f', n: '\n', r: '\r', t: '\t' };
