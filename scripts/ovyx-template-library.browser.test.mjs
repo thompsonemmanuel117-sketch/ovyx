@@ -155,11 +155,13 @@ try {
       const accent = getComputedStyle(document.documentElement).getPropertyValue('--ovyx-template-action-accent').trim().toLowerCase();
       return button?.isConnected && accent === '#6f5428' && getComputedStyle(button).backgroundColor === 'rgb(111, 84, 40)';
     }, null, { timeout: 8000 });
-    const themeDiagnostics = await page.evaluate(() => ({ theme: window.ThemeContext?.get?.(), mode: document.documentElement.dataset.ovyxMode,
-      platformAccent: getComputedStyle(document.documentElement).getPropertyValue('--ovyx-platform-accent').trim(),
-      templateActionAccent: getComputedStyle(document.documentElement).getPropertyValue('--ovyx-template-action-accent').trim(),
-      actionInk: getComputedStyle(document.documentElement).getPropertyValue('--ovyx-template-action-ink').trim() }));
-    const lightThemeColors = await page.locator('[data-ovyx-template-action="use"][data-template-id="tpl-saas"]').evaluate(button => {
+    // Read the action node and theme tokens in one browser task. The legacy
+    // route observer may replace the feed between separate Playwright calls;
+    // a single evaluate prevents a transient detached node from being sampled.
+    const { themeDiagnostics, lightThemeColors } = await page.evaluate(() => {
+      const root = document.documentElement;
+      const button = document.querySelector('#templates-catalog-feed [data-ovyx-template-action="use"][data-template-id="tpl-saas"]');
+      if (!button?.isConnected) throw new Error('The canonical SaaS template action is not connected during theme verification.');
       const text = getComputedStyle(button).color;
       const background = getComputedStyle(button).backgroundColor;
       const luminance = value => {
@@ -177,7 +179,15 @@ try {
       };
       const foreground = luminance(text);
       const surface = luminance(background);
-      return { text, background, contrast: (Math.max(foreground, surface) + 0.05) / (Math.min(foreground, surface) + 0.05) };
+      return {
+        themeDiagnostics: {
+          theme: window.ThemeContext?.get?.(), mode: root.dataset.ovyxMode,
+          platformAccent: getComputedStyle(root).getPropertyValue('--ovyx-platform-accent').trim(),
+          templateActionAccent: getComputedStyle(root).getPropertyValue('--ovyx-template-action-accent').trim(),
+          actionInk: getComputedStyle(root).getPropertyValue('--ovyx-template-action-ink').trim()
+        },
+        lightThemeColors: { text, background, contrast: (Math.max(foreground, surface) + 0.05) / (Math.min(foreground, surface) + 0.05) }
+      };
     });
     console.log('[' + target.name + '] theme diagnostics ' + JSON.stringify({ ...themeDiagnostics, button: lightThemeColors }));
     assert.equal(lightThemeColors.background, 'rgb(111, 84, 40)', '[' + target.name + '] primary template actions must use the selected light-theme accent.');
