@@ -4043,18 +4043,25 @@
           else if(name==='complete')completed=eventData;
           else if(name==='error')streamError=Object.assign(new Error(eventData.error||'The AI stream could not be completed.'),{code:eventData.code||'AI_STREAM_FAILED'});
         };
-        while(true){
-          if(signal.aborted)throw abortError();
-          const part=await reader.read();if(part.done)break;
-          buffer+=decoder.decode(part.value,{stream:true});
-          const frames=buffer.split(/\r?\n\r?\n/);buffer=frames.pop()||'';
-          for(const frame of frames)await handleFrame(frame);
+        try{
+          while(true){
+            if(signal.aborted)throw abortError();
+            const part=await reader.read();if(part.done)break;
+            buffer+=decoder.decode(part.value,{stream:true});
+            const frames=buffer.split(/\r?\n\r?\n/);buffer=frames.pop()||'';
+            for(const frame of frames)await handleFrame(frame);
+            if(streamError)throw streamError;
+          }
+          buffer+=decoder.decode();if(buffer.trim())await handleFrame(buffer);
           if(streamError)throw streamError;
+          if(!completed)throw new Error('The AI stream ended before a complete response was received.');
+          data=completed;
+        }catch(streamReadError){
+          try{await reader.cancel(streamReadError)}catch(_){}
+          throw streamReadError;
+        }finally{
+          try{reader.releaseLock()}catch(_){}
         }
-        buffer+=decoder.decode();if(buffer.trim())await handleFrame(buffer);
-        if(streamError)throw streamError;
-        if(!completed)throw new Error('The AI stream ended before a complete response was received.');
-        data=completed;
       }else{
         data=await r.json().catch(error=>{if(signal.aborted)throw error;return {};});
       }
