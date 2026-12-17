@@ -605,7 +605,12 @@ export async function consumeCloudflareAIStream(stream, onToken, signal) {
   let text = '';
   let usage = null;
   let finished = false;
-  const abort = () => { try { reader.cancel(signal?.reason || 'Request cancelled'); } catch {} };
+  let cancelPromise = null;
+  const abort = () => {
+    if (cancelPromise) return;
+    try { cancelPromise = reader.cancel(signal?.reason || 'Request cancelled').catch(() => {}); }
+    catch { cancelPromise = Promise.resolve(); }
+  };
   if (signal?.aborted) abort();
   else signal?.addEventListener('abort', abort, { once: true });
   const emit = async (raw) => {
@@ -657,6 +662,7 @@ export async function consumeCloudflareAIStream(stream, onToken, signal) {
     throw error;
   } finally {
     signal?.removeEventListener('abort', abort);
+    if (signal?.aborted && cancelPromise) await cancelPromise;
     try { reader.releaseLock(); } catch {}
   }
   if (signal?.aborted) {
