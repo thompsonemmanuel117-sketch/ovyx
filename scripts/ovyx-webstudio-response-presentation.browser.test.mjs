@@ -40,6 +40,26 @@ try {
       { timeout: 30000 }
     );
 
+    // Seed a disposable browser-only project before applying edits. The real
+    // project graph synchronizes through the active project's file state, so
+    // calling applyAIResult from the shell's no-project state is not a valid
+    // representation of a user's editing session.
+    await page.evaluate(() => {
+      const K = window.KernelState;
+      const W = window.WebStudio;
+      if (!K || !W) throw new Error('Web Studio project state is unavailable for response presentation testing.');
+      let project = K.activeProject;
+      if (!project) {
+        project = { id: 'response-presentation-browser-project', name: 'Response Presentation Browser Project', pages: [{ name: 'Home', sections: [] }] };
+        K.activeProject = project;
+      }
+      if (!project.id) project.id = 'response-presentation-browser-project';
+      if (!Array.isArray(project.pages) || project.pages.length === 0) project.pages = [{ name: 'Home', sections: [] }];
+      W.graph = null;
+      W.ensureProjectGraph();
+      if (!Object.keys(W.graph?.files || {}).length) throw new Error('The response presentation project fixture did not produce source files.');
+    });
+
     // Exercise the actual lifecycle wrapper around the AI request boundary.
     await page.evaluate(() => {
       const W = window.WebStudio;
