@@ -48,6 +48,10 @@ on:
       - 'functions/api/ai/transcribe.js'
       - 'functions/api/ai/assistant.js'
       - 'scripts/ovyx-webstudio-pulse-composer.browser.test.mjs'
+      - 'scripts/ovyx-webstudio-response-presentation.browser.test.mjs'
+      - 'docs/OVYX-CHAT-STAGE4-REGRESSION-AUDIT.md'
+      - 'assets/ovyx-webstudio-response-presentation.js'
+      - 'assets/ovyx-webstudio-response-presentation.css'
       - 'scripts/ovyx-webstudio-pulse-composer.test.mjs'
       - 'assets/ovyx-webstudio-project-branding.js'
       - 'assets/ovyx-brand-mark.svg'
@@ -134,6 +138,10 @@ on:
       - 'scripts/ovyx-payment-webhook-safety.test.mjs'
       - 'functions/api/ai/assistant.js'
       - 'scripts/ovyx-webstudio-pulse-composer.browser.test.mjs'
+      - 'scripts/ovyx-webstudio-response-presentation.browser.test.mjs'
+      - 'docs/OVYX-CHAT-STAGE4-REGRESSION-AUDIT.md'
+      - 'assets/ovyx-webstudio-response-presentation.js'
+      - 'assets/ovyx-webstudio-response-presentation.css'
       - 'scripts/ovyx-webstudio-quality.test.mjs'
       - 'scripts/ovyx-webstudio-quality.browser.test.mjs'
       - 'scripts/ovyx-stage6-website-coding.test.mjs'
@@ -214,6 +222,12 @@ jobs:
         id: pulse-composer
         continue-on-error: true
         run: node scripts/ovyx-webstudio-pulse-composer.browser.test.mjs
+      - name: Test Web Studio response presentation lifecycle in Chromium
+        id: response-presentation
+        continue-on-error: true
+        env:
+          OVYX_E2E_BASE_URL: http://127.0.0.1:8789
+        run: node scripts/ovyx-webstudio-response-presentation.browser.test.mjs
       - name: Test OVYX platform motion and reduced-motion behavior in Chromium
         id: platform-motion
         continue-on-error: true
@@ -268,6 +282,7 @@ jobs:
           OUTCOME_PLATFORM_MOTION: ${{ steps.platform-motion.outcome }}
           OUTCOME_QUALITY_CONTRACT: ${{ steps.quality-contract.outcome }}
           OUTCOME_PULSE_COMPOSER: ${{ steps.pulse-composer.outcome }}
+          OUTCOME_RESPONSE_PRESENTATION: ${{ steps.response-presentation.outcome }}
           OUTCOME_APP_SHELL_FAVICON: ${{ steps.app-shell-favicon.outcome }}
           OUTCOME_CROSS_BROWSER: ${{ steps.cross-browser.outcome }}
           OUTCOME_QUALITY_BROWSER: ${{ steps.quality-browser.outcome }}
@@ -298,6 +313,7 @@ jobs:
           report "Platform motion browser" "$OUTCOME_PLATFORM_MOTION"
           report "Web Studio quality contract" "$OUTCOME_QUALITY_CONTRACT"
           report "Pulse Composer browser" "$OUTCOME_PULSE_COMPOSER"
+          report "Response presentation lifecycle browser" "$OUTCOME_RESPONSE_PRESENTATION"
           report "App shell favicon browser" "$OUTCOME_APP_SHELL_FAVICON"
           report "Generated-site cross-browser" "$OUTCOME_CROSS_BROWSER"
           report "Web Studio quality browser" "$OUTCOME_QUALITY_BROWSER"

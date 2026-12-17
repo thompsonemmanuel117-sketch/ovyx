@@ -112,7 +112,32 @@ try {
       console.error('[' + target.name + '] Template catalogue did not render ' + JSON.stringify(libraryState));
       throw error;
     }
-    await page.locator('#templates-catalog-feed').waitFor({ state: 'visible' });
+    try {
+      await page.locator('#templates-catalog-feed').waitFor({ state: 'visible', timeout: 8000 });
+    } catch (error) {
+      const visibility = await page.evaluate(() => {
+        const feed = document.getElementById('templates-catalog-feed');
+        const chain = [];
+        for (let node = feed; node && chain.length < 8; node = node.parentElement) {
+          const style = getComputedStyle(node);
+          const rect = node.getBoundingClientRect();
+          chain.push({
+            id: node.id || '',
+            className: typeof node.className === 'string' ? node.className : '',
+            hidden: node.hidden,
+            display: style.display,
+            visibility: style.visibility,
+            width: rect.width,
+            height: rect.height,
+            clientWidth: node.clientWidth,
+            clientHeight: node.clientHeight
+          });
+        }
+        return { state: window.OVYXTemplateLibrary?.state || null, chain };
+      });
+      console.error('[' + target.name + '] Template feed visibility diagnostic ' + JSON.stringify(visibility));
+      throw error;
+    }
 
     assert.equal(await page.locator('#view-templates h3').first().textContent(), 'Find your next starting point',
       '[' + target.name + '] Templates page must show the upgraded library heading.');

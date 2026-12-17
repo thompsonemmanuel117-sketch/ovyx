@@ -1,0 +1,179 @@
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { installOwnerBrowserApiFixtures } from './ovyx-owner-browser-api-fixtures.mjs';
+
+const baseURL = String(process.env.OVYX_E2E_BASE_URL || '').trim();
+if (!baseURL) throw new Error('OVYX_E2E_BASE_URL must point to the local OVYX Pages app.');
+
+const browser = await chromium.launch({ headless: true });
+try {
+  for (const target of [
+    { name: 'desktop', viewport: { width: 1280, height: 900 } },
+    { name: 'mobile', viewport: { width: 390, height: 844 } }
+  ]) {
+    const page = await browser.newPage({ viewport: target.viewport });
+    await installOwnerBrowserApiFixtures(page, {
+      initialUser: { uid: 'ovyx-response-presentation-user', email: 'builder@example.test', token: 'ovyx-response-presentation-token' }
+    });
+
+    const response = await page.goto(baseURL, { waitUntil: 'commit', timeout: 60000 });
+    assert.ok(response && response.status() < 400, '[' + target.name + '] OVYX shell returned an HTTP error.');
+
+    await page.waitForFunction(() =>
+      document.readyState !== 'loading' &&
+      typeof window.OVYXRouteAuthority?.go === 'function' &&
+      window.__OVYX_WEBSTUDIO_PULSE_COMPOSER_V1__ === true &&
+      typeof window.OVYXWebStudioResponsePresentation?.renderMarkdown === 'function' &&
+      window.WebStudio?.__ovyxResponsePresentationBound === true,
+      null,
+      { timeout: 45000, polling: 250 }
+    );
+    await page.waitForSelector('#ws-chat-composer #ws-chat-input', { state: 'attached', timeout: 45000 });
+    await page.evaluate(() => {
+      const route = window.OVYXRouteAuthority?.go;
+      if (typeof route !== 'function') throw new Error('Final OVYX route authority is unavailable.');
+      route('webstudio', { force: true });
+      document.body.classList.add('ovyx-webstudio-active');
+    });
+    await page.waitForFunction(() =>
+      String(window.KernelState?.activeView || '').replace(/^view-/, '') === 'webstudio' &&
+      !document.getElementById('view-webstudio')?.classList.contains('hidden') &&
+      !!document.getElementById('ws-agent-thread') &&
+      document.getElementById('ws-chat-composer')?.dataset.ovyxPulseComposer === '1',
+      null,
+      { timeout: 30000 }
+    );
+
+    // Seed a disposable browser-only project before applying edits. The real
+    // project graph synchronizes through the active project's file state, so
+    // calling applyAIResult from the shell's no-project state is not a valid
+    // representation of a user's editing session.
+    await page.evaluate(() => {
+      const K = window.KernelState;
+      const W = window.WebStudio;
+      if (!K || !W) throw new Error('Web Studio project state is unavailable for response presentation testing.');
+      let project = K.activeProject;
+      if (!project) {
+        project = { id: 'response-presentation-browser-project', name: 'Response Presentation Browser Project', pages: [{ name: 'Home', sections: [] }] };
+        K.activeProject = project;
+      }
+      if (!project.id) project.id = 'response-presentation-browser-project';
+      if (!Array.isArray(project.pages) || project.pages.length === 0) project.pages = [{ name: 'Home', sections: [] }];
+      W.graph = null;
+      W.ensureProjectGraph();
+      if (!Object.keys(W.graph?.files || {}).length) throw new Error('The response presentation project fixture did not produce source files.');
+    });
+
+    // Exercise the actual lifecycle wrapper around the AI request boundary.
+    await page.evaluate(() => {
+      const W = window.WebStudio;
+      if (!W || typeof W.callAI !== 'function') throw new Error('Web Studio AI request handler is unavailable.');
+      W.thread = [];
+      W.pendingBuild = true;
+      W.liveAiActive = false;
+      W.aiFrozen = false;
+      window.__ovyxResolvePresentationRequest = null;
+      window.OVYXAIService.generate = () => new Promise(resolve => {
+        window.__ovyxResolvePresentationRequest = resolve;
+      });
+    });
+    // Start callAI only after the service stub is installed so no live AI request
+    // can leave the browser or consume the project's Cloudflare Workers AI quota.
+    await page.evaluate(() => {
+      const W = window.WebStudio;
+      W.abortActiveAi?.();
+      W.requestEpoch += 1;
+      W.pendingBuild = true;
+      W.liveAiActive = false;
+      window.__ovyxPresentationRequest = W.callAI({ mode: 'ask', prompt: 'Check response activity.' }, W.requestEpoch).catch(error => { if (error?.name === 'AbortError') return { aborted: true }; throw error; });
+    });
+    await page.waitForFunction(() => {
+      const activity = document.querySelector('#ws-agent-thread [data-ovyx-activity]');
+      return activity?.textContent === 'Generating changes';
+    }, null, { timeout: 10000 });
+    await page.evaluate(() => window.__ovyxResolvePresentationRequest?.({ message: 'The request completed.' }));
+    await page.evaluate(async () => { await window.__ovyxPresentationRequest; });
+    await page.evaluate(() => {
+      window.WebStudio.pendingBuild = false;
+      window.WebStudio.liveAiActive = false;
+      window.WebStudio.renderThread();
+    });
+    assert.equal(await page.locator('#ws-agent-thread [data-ovyx-activity]').count(), 0,
+      '[' + target.name + '] completed AI requests must remove the live activity indicator.');
+
+    // Verify the real apply and local-check wrappers publish their current stage.
+    await page.evaluate(() => {
+      const W = window.WebStudio;
+      W.pendingBuild = true;
+      W.liveAiActive = false;
+      W.applyAIResult({ files: { 'index.html': '<!doctype html><html><body><main>OVYX test page</main></body></html>' } });
+    });
+    await page.waitForFunction(() =>
+      document.querySelector('#ws-agent-thread [data-ovyx-activity]')?.textContent === 'Applying project changes',
+      null,
+      { timeout: 10000 }
+    );
+
+    const verification = await page.evaluate(() => window.WebStudio.runTests(false));
+    assert.equal(verification.ok, true, '[' + target.name + '] valid fixture source should pass local project checks.');
+    await page.waitForFunction(() =>
+      document.querySelector('#ws-agent-thread [data-ovyx-activity]')?.textContent === 'Checking the project',
+      null,
+      { timeout: 10000 }
+    );
+
+    await page.evaluate(() => {
+      const W = window.WebStudio;
+      W.__ovyxLastVerification = { ok: true, summary: 'All local source checks passed.' };
+      W.__ovyxLastChangedFiles = ['index.html'];
+      W.appendMessage('agent', 'The website update is complete.');
+      W.pendingBuild = false;
+      W.liveAiActive = false;
+      W.renderThread();
+    });
+    await page.locator('#ws-agent-thread .ovyx-ws-completion').waitFor({ state: 'visible', timeout: 10000 });
+    assert.match(await page.locator('#ws-agent-thread .ovyx-ws-completion').innerText(), /Changes applied and checks passed/);
+    assert.match(await page.locator('#ws-agent-thread .ovyx-ws-completion').innerText(), /index\.html/);
+
+    // Failures must be explicit and must never be styled as verified success.
+    await page.evaluate(() => {
+      const W = window.WebStudio;
+      W.pendingBuild = true;
+      W.appendMessage('user', 'Please preserve this request so I can recover after the failure.');
+      W.status('Simulated verification failure.', 'error');
+      W.appendMessage('agent', 'The requested change could not be completed.');
+      W.pendingBuild = false;
+      W.liveAiActive = false;
+      W.renderThread();
+    });
+    await page.locator('#ws-agent-thread .ovyx-ws-error-card').last().waitFor({ state: 'visible', timeout: 10000 });
+    assert.match(await page.locator('#ws-agent-thread .ovyx-ws-error-card').last().innerText(), /Simulated verification failure/);
+    assert.equal(await page.locator('#ws-agent-thread .ovyx-ws-error-card').count(), 1,
+      '[' + target.name + '] an error response must not be presented as a successful completion.');
+
+    // The failed request must remain recoverable through the existing Edit Prompt path.
+    const failedPrompt = page.locator('#ws-agent-thread .ovyx-ws-msg.user').last();
+    await failedPrompt.click();
+    await failedPrompt.locator('[data-ws-edit-msg]').click();
+    assert.equal(await page.locator('#ws-chat-input').inputValue(),
+      'Please preserve this request so I can recover after the failure.',
+      '[' + target.name + '] users must be able to restore a failed prompt for editing and retry.');
+
+    // Confirm formatted code remains safe and useful in the real message DOM.
+    await page.evaluate(() => {
+      window.WebStudio.appendMessage('agent', '## Safe response\n\n```js\nconst ready = true;\n```\n\n<img src=x onerror=alert(1)>');
+    });
+    const lastMessage = page.locator('#ws-agent-thread .ovyx-ws-msg.agent').last();
+    await lastMessage.locator('.ovyx-ws-code-card').waitFor({ state: 'visible', timeout: 10000 });
+    assert.equal(await lastMessage.locator('.ovyx-ws-code-card code').innerText(), 'const ready = true;');
+    assert.equal(await lastMessage.locator('img').count(), 0,
+      '[' + target.name + '] model-provided HTML must remain text, never become an executable DOM node.');
+    assert.match(await lastMessage.innerText(), /<img src=x onerror=alert\(1\)>/);
+
+    console.log('[' + target.name + '] response presentation browser checks passed: request activity, apply/check stages, verified completion, error state and safe formatted output.');
+    await page.close();
+  }
+  console.log('OVYX Web Studio response presentation browser checks passed on desktop and mobile.');
+} finally {
+  await browser.close();
+}
