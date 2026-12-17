@@ -649,11 +649,22 @@ export async function consumeCloudflareAIStream(stream, onToken, signal) {
         if (line.startsWith('data:')) await emit(line.slice(5));
       }
     }
+  } catch (error) {
+    if (error && typeof error === 'object') {
+      error.partialText = text;
+      error.partialUsage = usage;
+    }
+    throw error;
   } finally {
     signal?.removeEventListener('abort', abort);
     try { reader.releaseLock(); } catch {}
   }
-  if (signal?.aborted) throw Object.assign(new Error('AI request was cancelled.'), { name: 'AbortError', status: 408 });
+  if (signal?.aborted) {
+    const error = Object.assign(new Error('AI request was cancelled.'), { name: 'AbortError', status: 408 });
+    error.partialText = text;
+    error.partialUsage = usage;
+    throw error;
+  }
   return { text, usage };
 }
 
@@ -739,7 +750,12 @@ export async function runCloudflareFreeInference(env, {
     if (isCloudflareDailyFreeLimitError(error)) {
       await recordCloudflareFreeExhaustion(env, 'cloudflare-daily-free-allocation');
     }
-    throw safeProviderError(error);
+    const safe = safeProviderError(error);
+    if (stream === true && error?.partialText) {
+      safe.partialUsage = tokenCounts(error.partialUsage, bounded, error.partialText);
+      safe.quotaOutputText = String(error.partialText);
+    }
+    throw safe;
   }
   const text = outputText(result);
   const rawUsage = result?.usage || result?.result?.usage;
