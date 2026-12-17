@@ -170,6 +170,38 @@ try {
       '[' + target.name + '] model-provided HTML must remain text, never become an executable DOM node.');
     assert.match(await lastMessage.innerText(), /<img src=x onerror=alert\(1\)>/);
 
+    // Exercise Ask-mode incremental rendering without making a live AI request.
+    await page.evaluate(() => {
+      const W = window.WebStudio;
+      W.thread = [];
+      W.pendingBuild = false;
+      W.liveAiActive = false;
+      W.requestEpoch += 1;
+      window.__ovyxReleaseStreamedAsk = null;
+      window.__ovyxStreamedAskPromise = W.askAgent('Show me the token stream.', W.requestEpoch, []);
+      window.OVYXAIService.generate = (payload, options) => new Promise(resolve => {
+        if (payload.stream !== true) throw new Error('Ask mode did not request token streaming.');
+        options.onToken?.('First token ');
+        window.__ovyxReleaseStreamedAsk = () => {
+          options.onToken?.('second token');
+          resolve({ ok: true, text: 'First token second token', answer: 'First token second token' });
+        };
+      });
+    });
+    await page.waitForFunction(() =>
+      window.WebStudio?.thread?.some(message => message.role === 'agent' && message.text === 'First token ' && message.streaming === true),
+      null,
+      { timeout: 10000 }
+    );
+    await page.evaluate(() => window.__ovyxReleaseStreamedAsk?.());
+    await page.evaluate(async () => { await window.__ovyxStreamedAskPromise; });
+    assert.equal(await page.evaluate(() => {
+      const message = window.WebStudio.thread.find(item => item.role === 'agent' && item.text === 'First token second token');
+      return message ? message.streaming : null;
+    }), false, '[' + target.name + '] the final Ask message must replace its streaming state after completion.');
+    assert.equal(await page.locator('#ws-agent-thread .ovyx-ws-msg.agent').last().innerText(), 'First token second token',
+      '[' + target.name + '] streamed tokens must render in order in the existing conversation thread.');
+
     console.log('[' + target.name + '] response presentation browser checks passed: request activity, apply/check stages, verified completion, error state and safe formatted output.');
     await page.close();
   }
