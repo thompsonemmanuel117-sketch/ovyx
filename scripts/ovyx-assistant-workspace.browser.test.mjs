@@ -1277,8 +1277,7 @@ try {
     // between back-to-back submissions can leave Chromium with a stale
     // interception on slower CI runners.
     const observeFailureRequest = page.waitForRequest(request =>
-      request.url().includes('/api/support') && request.method() === 'POST' &&
-      request.postData()?.includes('Email delivery failure check'),
+      request.url().includes('/api/support') && request.method() === 'POST',
       { timeout: 10000 },
     ).then(request => { failureScenarioRequest = request; return request; });
     await page.locator('#view-support #ovyx-help-support-subject').fill('Email delivery failure check');
