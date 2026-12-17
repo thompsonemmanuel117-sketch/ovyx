@@ -6,7 +6,8 @@ const chunks = [
   '{ "te',
   'xt" : "First ',
   'part\\nsecond ',
-  '\\u004fVYX ',
+  '\\u00',
+  '4fVYX ',
   '\\\"quoted\\\"',
   '" , "plan": ["must not appear in the chat"] }',
 ];
