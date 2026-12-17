@@ -9,7 +9,7 @@ export function createJsonTextFieldDecoder() {
   let complete = false;
   let escaped = false;
   let readingUnicode = false;
-  let unicode = '';
+  let unicode = null;
 
   function decodeBody(input) {
     let output = '';
@@ -20,7 +20,7 @@ export function createJsonTextFieldDecoder() {
         if (unicode.length === 4) {
           const code = Number.parseInt(unicode, 16);
           if (Number.isFinite(code)) output += String.fromCharCode(code);
-          unicode = '';
+          unicode = null;
           readingUnicode = false;
         }
         continue;
