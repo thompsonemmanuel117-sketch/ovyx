@@ -81,7 +81,7 @@ try {
       W.requestEpoch += 1;
       W.pendingBuild = true;
       W.liveAiActive = false;
-      window.__ovyxPresentationRequest = W.callAI({ mode: 'ask', prompt: 'Check response activity.' }, W.requestEpoch);
+      window.__ovyxPresentationRequest = W.callAI({ mode: 'ask', prompt: 'Check response activity.' }, W.requestEpoch).catch(error => { if (error?.name === 'AbortError') return { aborted: true }; throw error; });
     });
     await page.waitForFunction(() => {
       const activity = document.querySelector('#ws-agent-thread [data-ovyx-activity]');
