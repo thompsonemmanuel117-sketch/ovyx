@@ -1171,16 +1171,30 @@ try {
     assert.equal(helpEntryState.formCount, 1, '[' + target.name + '] Help navigation must preserve exactly one canonical support form.');
 
     let supportRequest = null;
+    let supportDeliveryScenario = 'sent';
     await page.route('**/api/support', async route => {
-      supportRequest = route.request();
-      await route.fulfill({
-        status: 201,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          ok: true,
-          ticket: { ticketId: 'OVYX-BROWSER123', status: 'open', notificationStatus: 'sent', attachmentCount: 1 },
-        }),
-      });
+      const request = route.request();
+      if (!supportRequest) supportRequest = request;
+      const scenario = supportDeliveryScenario;
+      const ticketId = scenario === 'sent' ? 'OVYX-BROWSER123' : 'OVYX-BROWSERFAIL';
+      console.log('[' + target.name + '] Support API fixture received ' + scenario + ' delivery request.');
+      try {
+        await Promise.race([
+          route.fulfill({
+            status: 201,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              ok: true,
+              ticket: { ticketId, status: 'open', notificationStatus: scenario, attachmentCount: scenario === 'sent' ? 1 : 0 },
+            }),
+          }),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('Support API fixture response did not complete within 10 seconds.')), 10000)),
+        ]);
+        console.log('[' + target.name + '] Support API fixture fulfilled ' + scenario + ' delivery response.');
+      } catch (error) {
+        console.error('[' + target.name + '] Support API fixture failed: ' + String(error?.message || error));
+        throw error;
+      }
     });
     // Keep this browser-only submission fixture independent of Firebase token refresh.
     // The authenticated identity is already established by the owner API fixture above;
@@ -1257,24 +1271,22 @@ try {
       return button && !button.disabled && button.getAttribute('aria-busy') !== 'true';
     }, null, { timeout: 10000 });
 
-    await page.unroute('**/api/support');
     let failureScenarioRequest = null;
-    await page.route('**/api/support', async route => {
-      failureScenarioRequest = route.request();
-      await route.fulfill({
-        status: 201,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          ok: true,
-          ticket: { ticketId: 'OVYX-BROWSERFAIL', status: 'open', notificationStatus: 'failed', attachmentCount: 0 },
-        }),
-      });
-    });
+    supportDeliveryScenario = 'failed';
+    // Keep one route handler for both responses. Replacing an active route
+    // between back-to-back submissions can leave Chromium with a stale
+    // interception on slower CI runners.
+    const observeFailureRequest = page.waitForRequest(request =>
+      request.url().includes('/api/support') && request.method() === 'POST' &&
+      request.postData()?.includes('Email delivery failure check'),
+      { timeout: 10000 },
+    ).then(request => { failureScenarioRequest = request; return request; });
     await page.locator('#view-support #ovyx-help-support-subject').fill('Email delivery failure check');
     await page.locator('#view-support #ovyx-help-support-message').fill('This test verifies honest email delivery failure messaging.');
     // Submit through the real button after the first request has fully released it.
     await page.locator('#view-support #ovyx-help-support-submit').evaluate(button => button.click());
     try {
+      await observeFailureRequest;
       await page.waitForFunction(() => /OVYX-BROWSERFAIL/.test(document.getElementById('ovyx-help-support-status')?.textContent || ''), null, { timeout: 15000 });
     } catch (error) {
       const diagnostic = await page.evaluate(() => ({
@@ -1288,6 +1300,8 @@ try {
       console.error('[' + target.name + '] failed-delivery support diagnostic: ' + JSON.stringify({
         ...diagnostic,
         requestObserved: !!failureScenarioRequest,
+        requestUrl: failureScenarioRequest?.url() || null,
+        requestMethod: failureScenarioRequest?.method() || null,
       }));
       throw error;
     }
