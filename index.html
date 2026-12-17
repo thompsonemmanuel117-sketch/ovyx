@@ -3970,12 +3970,13 @@
       if(requested==='automatic'){
         r=await fetch('/api/ai/assistant',{
           method:'POST',
-          headers:{'Content-Type':'application/json',Accept:'application/json',Authorization:'Bearer '+token},
+          headers:{'Content-Type':'application/json',Accept:payload.stream===true?'text/event-stream':'application/json',Authorization:'Bearer '+token},
           credentials:'same-origin',
           cache:'no-store',
           signal,
           body:JSON.stringify({
             mode:payload.mode||'assistant',
+            stream:payload.stream===true,
             prompt,
             preferredProvider:payload.preferredProvider||'',
             providerRouting:payload.providerRouting||'automatic',
@@ -4018,7 +4019,35 @@
           })
         });
       }
-      const data=await r.json().catch(error=>{if(signal.aborted)throw error;return {};});
+      let data={};
+      const contentType=String(r.headers.get('content-type')||'').toLowerCase();
+      if(payload.stream===true&&contentType.includes('text/event-stream')){
+        if(!r.body||typeof r.body.getReader!=='function')throw new Error('The AI stream was not available. Please try again.');
+        const reader=r.body.getReader(),decoder=new TextDecoder();let buffer='',eventName='message',completed=null,streamError=null;
+        const handleFrame=async frame=>{
+          let name='message';const dataLines=[];
+          for(const line of frame.split(/\\r?\\n/)){if(line.startsWith('event:'))name=line.slice(6).trim();else if(line.startsWith('data:'))dataLines.push(line.slice(5).trimStart());}
+          if(!dataLines.length)return;
+          let eventData;try{eventData=JSON.parse(dataLines.join('\\n'))}catch{return}
+          if(name==='token'&&typeof options.onToken==='function'&&typeof eventData.text==='string')options.onToken(eventData.text);
+          else if(name==='complete')completed=eventData;
+          else if(name==='error')streamError=Object.assign(new Error(eventData.error||'The AI stream could not be completed.'),{code:eventData.code||'AI_STREAM_FAILED'});
+        };
+        while(true){
+          if(signal.aborted)throw abortError();
+          const part=await reader.read();if(part.done)break;
+          buffer+=decoder.decode(part.value,{stream:true});
+          const frames=buffer.split(/\\r?\\n\\r?\\n/);buffer=frames.pop()||'';
+          for(const frame of frames)await handleFrame(frame);
+          if(streamError)throw streamError;
+        }
+        buffer+=decoder.decode();if(buffer.trim())await handleFrame(buffer);
+        if(streamError)throw streamError;
+        if(!completed)throw new Error('The AI stream ended before a complete response was received.');
+        data=completed;
+      }else{
+        data=await r.json().catch(error=>{if(signal.aborted)throw error;return {};});
+      }
       if(signal.aborted)throw abortError();
       if(!r.ok){
         const message=data.message||data.error||'The AI request could not be completed. Please try again.';
