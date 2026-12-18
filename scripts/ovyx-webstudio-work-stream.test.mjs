@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { runWebsiteGeneration } from '../functions/_lib/website-engine.js';
+import { createJsonTextFieldDecoder } from '../functions/_lib/ai-streaming.js';
 
 const read = path => fs.readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const assistant = read('functions/api/ai/assistant.js');
@@ -20,6 +21,10 @@ assert.match(assistant, /onProgress: sendProgress/);
 assert.match(assistant, /signal,/,
   'The SSE disconnect signal must reach the website-generation pipeline.');
 assert.match(assistant, /WEB STUDIO PLAN MODE CONTRACT/);
+assert.match(assistant, /WEB STUDIO FIX STREAM CONTRACT/);
+assert.match(assistant, /WEB STUDIO BUILD STREAM CONTRACT/);
+assert.match(assistant, /createJsonTextFieldDecoder\(visibleField\)/);
+assert.match(assistant, /stream: true,[\s\S]*?onToken: token/);
 assert.match(assistant, /normalizeWebStudioPlan\(structured, promptText\)/,
   'Plan mode must validate and normalize the AI-generated plan before returning it.');
 assert.match(assistant, /WEBSTUDIO_PLAN_INCOMPLETE/);
@@ -66,6 +71,14 @@ const ordinary = await runWebsiteGeneration({
 });
 assert.equal(ordinary.result.text, 'complete response');
 assert.ok(stages.includes('thinking'), 'Non-build work such as Plan and Fix must emit a live thinking stage.');
+
+const planTextDecoder = createJsonTextFieldDecoder('summary');
+assert.equal(['{"summary":"Your ', 'plan is ready","tasks":['].map(chunk => planTextDecoder.push(chunk)).join(''), 'Your plan is ready');
+assert.equal(planTextDecoder.complete, true, 'Plan streams only its visible summary field.');
+
+const fixTextDecoder = createJsonTextFieldDecoder('message');
+assert.equal(['{"message":"Repair ', 'is ready","files":'].map(chunk => fixTextDecoder.push(chunk)).join(''), 'Repair is ready');
+assert.equal(fixTextDecoder.complete, true, 'Fix streams only its visible message field.');
 
 const buildStages = [];
 await runWebsiteGeneration({
