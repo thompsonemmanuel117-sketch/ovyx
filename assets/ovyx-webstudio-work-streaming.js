@@ -81,7 +81,7 @@
           var result = await originalRunPlan.apply(this, arguments);
           var project = window.KernelState && window.KernelState.activeProject || {};
           var verifiedAt = Date.parse(String(project.ovyxBuildVerifiedAt || ''));
-          var verified = project.ovyxBuildState === 'verified' && Number.isFinite(verifiedAt) && verifiedAt >= startedAt - 1000;
+          var verified = project.ovyxBuildState === 'verified' && Number.isFinite(verifiedAt) && verifiedAt >= startedAt;
           window.dispatchEvent(new CustomEvent('ovyx:webstudio-build-stage', {
             detail: {
               stage: verified ? 'build-verified' : 'build-failed',
