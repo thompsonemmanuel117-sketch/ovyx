@@ -140,6 +140,10 @@ try {
     assert.equal(await completedMessage.locator('.ovyx-ws-message-time').count(), 1,
       '[' + target.name + '] assistant messages must display their existing timestamp.');
     const likeAction = completedMessage.locator('[data-ovyx-chat-feedback="up"]');
+    // The composer is a fixed bottom overlay. Scroll the completed response
+    // and its controls into the unobstructed chat viewport before interacting.
+    await completedMessage.scrollIntoViewIfNeeded();
+    await likeAction.scrollIntoViewIfNeeded();
     await likeAction.click();
     assert.equal(await likeAction.getAttribute('aria-pressed'), 'true',
       '[' + target.name + '] users must be able to give response feedback.');
