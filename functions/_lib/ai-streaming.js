@@ -6,9 +6,9 @@
 export function createJsonTextFieldDecoder(fieldName = 'text') {
   const field = ['text', 'summary', 'message'].includes(String(fieldName)) ? String(fieldName) : 'text';
   const prefixPatterns = {
-    text: /^\\s*\\{\\s*"text"\\s*:\\s*"/,
-    summary: /^\\s*\\{\\s*"summary"\\s*:\\s*"/,
-    message: /^\\s*\\{\\s*"message"\\s*:\\s*"/,
+    text: /^\s*\{\s*"text"\s*:\s*"/,
+    summary: /^\s*\{\s*"summary"\s*:\s*"/,
+    message: /^\s*\{\s*"message"\s*:\s*"/,
   };
   let prefix = '';
   let started = false;
