@@ -1183,8 +1183,19 @@ export async function runWebsiteGeneration(options = {}) {
     repairSinglePage = validateOrRepairSinglePageBuild,
     fullStackArchitecture = null,
     originalPrompt = '',
+    onProgress = null,
+    signal = null,
   } = options;
   if (typeof callModel !== 'function') throw new TypeError('Website generation requires a model caller.');
+
+  const reportProgress = (stage, title, detail) => {
+    if (typeof onProgress !== 'function') return;
+    try { onProgress({ stage, title, detail }); } catch (_) {}
+  };
+  const callModelWithSignal = (targetEnv, modelOptions = {}) => callModel(targetEnv, {
+    ...modelOptions,
+    signal: modelOptions.signal || signal || null,
+  });
 
   let result = null;
   let multiPageBuild = false;
@@ -1192,8 +1203,16 @@ export async function runWebsiteGeneration(options = {}) {
   let quotaOutputText = '';
 
   if (shouldBuild && !scopedEdit) {
-    const generated = await buildMultiPage({ ...multiPageOptions, env, callModel });
+    reportProgress('planning', 'Planning the website structure', 'Mapping requested pages, shared assets and project requirements before generating source files.');
+    const generated = await buildMultiPage({
+      ...multiPageOptions,
+      env,
+      callModel: callModelWithSignal,
+      onProgress,
+      signal,
+    });
     if (generated) {
+      reportProgress('generating', 'Combining generated pages', 'The page batches are ready. OVYX is assembling the website and checking the shared file graph.');
       result = generated;
       multiPageBuild = true;
       quotaInputText = generated.quotaInputText || quotaInputText;
@@ -1202,13 +1221,17 @@ export async function runWebsiteGeneration(options = {}) {
   }
 
   if (!result) {
-    result = await callModel(env, modelOptions);
+    reportProgress(shouldBuild ? 'generating' : 'thinking', shouldBuild ? 'Generating the website draft' : 'Preparing the AI response', shouldBuild ? 'Creating structured source output while keeping the current project unchanged until it is complete.' : 'Working through the request and preparing a complete structured response.');
+    result = await callModelWithSignal(env, modelOptions);
     quotaOutputText = result?.text || '';
     if (shouldBuild && !scopedEdit) {
+      reportProgress('repairing', 'Checking the generated website', 'Validating the first draft and preparing a focused repair only if required.');
       const repaired = await repairSinglePage({
         ...singlePageOptions,
         env,
-        callModel,
+        callModel: callModelWithSignal,
+        onProgress,
+        signal,
         result,
         quotaInputText,
         quotaOutputText,
@@ -1224,6 +1247,7 @@ export async function runWebsiteGeneration(options = {}) {
   let fullStackSourceEvidence = null;
   if (shouldBuild && !scopedEdit && fullStackArchitecture &&
       fullStackArchitecture.capabilities && fullStackArchitecture.capabilities.backend === true) {
+    reportProgress('backend', 'Generating backend source', 'Creating the requested server routes and persistence layer against the approved architecture contract.');
     let failures = [];
     let generatedFiles = {};
     let backendResponse = null;
@@ -1235,7 +1259,7 @@ export async function runWebsiteGeneration(options = {}) {
       );
       quotaInputText += (quotaInputText ? '\n\n' : '') + sourcePrompt;
       try {
-        backendResponse = await callModel(env, {
+        backendResponse = await callModelWithSignal(env, {
           ...modelOptions,
           taskPrompt: sourcePrompt,
           system: [String(modelOptions.system || ''), 'Generate complete backend source code and output only the requested JSON files object. Never simulate database writes, identity verification or provider success.'].filter(Boolean).join('\n\n'),
@@ -1344,6 +1368,7 @@ export async function runWebsiteGeneration(options = {}) {
 
   let autonomousQa = null;
   if (shouldBuild && !scopedEdit && result.files && typeof result.files === 'object' && !Array.isArray(result.files)) {
+    reportProgress('verifying', 'Running website source checks', 'Checking the generated files for structural and requirement issues before the result is returned.');
     let backendRequired = fullStackArchitecture?.capabilities?.backend === true;
     const initialStaticEvidence = evaluateGeneratedWebsiteFiles(result.files, { backendRequired });
     const repairCycle = await runAutonomousRepairCycle({
@@ -1353,7 +1378,7 @@ export async function runWebsiteGeneration(options = {}) {
       initialEvidence: [initialStaticEvidence],
       repair: async ({ prompt }) => {
         quotaInputText += (quotaInputText ? '\n\n' : '') + prompt;
-        const repairResponse = await callModel(env, {
+        const repairResponse = await callModelWithSignal(env, {
           ...modelOptions,
           taskPrompt: prompt,
           system: [
