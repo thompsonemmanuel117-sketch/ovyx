@@ -116,18 +116,21 @@ try {
       { timeout: 45000 },
     );
     await page.waitForSelector('#ws-pulse-trigger', { state: 'attached', timeout: 15000 });
-    await page.waitForSelector('#ws-agent-thread .ws-chat-welcome-shell', { state: 'visible', timeout: 10000 });
-    assert.equal(await page.locator('#ws-agent-thread .ws-chat-welcome-title').innerText(), 'What are we building?',
-      '[' + target.name + '] the empty chat must show the new welcome heading.');
-    assert.equal(await page.locator('#ws-agent-thread [data-ws-welcome-prompt]').count(), 4,
-      '[' + target.name + '] the welcome screen must offer four useful starter prompts.');
-    await page.locator('#ws-agent-thread [data-ws-welcome-prompt="design"]').click();
-    assert.match(await page.locator('#ws-chat-input').inputValue(), /improve its visual design/i,
-      '[' + target.name + '] choosing a starter must prepare an editable prompt.');
-    assert.equal(await page.locator('#ws-chat-send').isDisabled(), false,
-      '[' + target.name + '] choosing a starter must activate the existing send control.');
-    await page.locator('#ws-chat-input').fill('');
-    await page.locator('#ws-chat-input').dispatchEvent('input');
+    await page.waitForFunction(() => window.WebStudio?.__ovyxChatPreviewExperienceBound === true, null, { timeout: 10000 });
+    assert.equal(await page.locator('#ws-agent-thread [data-ws-thread-index="-1"]').count(), 0,
+      '[' + target.name + '] the duplicate dashboard onboarding bubble must not appear in Web Studio chat.');
+    assert.equal(await page.locator('#ws-agent-thread [data-ws-welcome-prompt]').count(), 0,
+      '[' + target.name + '] duplicated dashboard starter cards must be removed from the chat.');
+    assert.equal(await page.locator('#ws-chat-input').getAttribute('placeholder'), 'Describe what you want to build or change…',
+      '[' + target.name + '] the Build composer must use concise, task-focused copy.');
+    assert.equal(await page.locator('#ws-chat-send').isDisabled(), true,
+      '[' + target.name + '] the send control must remain disabled for an empty prompt.');
+    await page.locator('#ws-mode-trigger').click();
+    await page.locator('#ws-mode-menu [data-ws-mode="ask"]').click();
+    assert.equal(await page.locator('#ws-chat-input').getAttribute('placeholder'), 'Ask OVYX anything…',
+      '[' + target.name + '] Ask mode must invite normal questions and conversations.');
+    await page.locator('#ws-mode-trigger').click();
+    await page.locator('#ws-mode-menu [data-ws-mode="build"]').click();
 
     const pulse = page.locator('#ws-pulse-trigger');
     const mic = page.locator('#ws-composer-mic');
