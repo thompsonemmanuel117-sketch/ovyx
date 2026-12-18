@@ -1,9 +1,15 @@
 /**
- * Incrementally decode the first JSON string property named "text".
- * Web Studio Ask responses use the structured JSON contract; emitting raw model
- * chunks would expose JSON syntax and escape sequences in the conversation UI.
+ * Incrementally decode a known, first-position JSON string field.
+ * Only user-facing text fields are allowed; raw source/code fields are never
+ * surfaced as visible tokens while structured responses are incomplete.
  */
-export function createJsonTextFieldDecoder() {
+export function createJsonTextFieldDecoder(fieldName = 'text') {
+  const field = ['text', 'summary', 'message'].includes(String(fieldName)) ? String(fieldName) : 'text';
+  const prefixPatterns = {
+    text: /^\\s*\\{\\s*"text"\\s*:\\s*"/,
+    summary: /^\\s*\\{\\s*"summary"\\s*:\\s*"/,
+    message: /^\\s*\\{\\s*"message"\\s*:\\s*"/,
+  };
   let prefix = '';
   let started = false;
   let complete = false;
@@ -55,7 +61,7 @@ export function createJsonTextFieldDecoder() {
       const value = String(chunk);
       if (!started) {
         prefix += value;
-        const match = prefix.match(/^\s*\{\s*"text"\s*:\s*"/);
+        const match = prefix.match(prefixPatterns[field]);
         if (!match) {
           if (prefix.length > 256) prefix = prefix.slice(-256);
           return '';
