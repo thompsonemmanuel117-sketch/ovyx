@@ -78,8 +78,8 @@
           return;
         }
         message.feedback=message.feedback===action?'':action;
-        actions=bubble.querySelector('.ovyx-ws-msg-actions');
-        actions&&actions.querySelectorAll('[data-ovyx-chat-feedback="up"],[data-ovyx-chat-feedback="down"]').forEach(function(control){
+        var controls=bubble.querySelector('.ovyx-ws-msg-actions');
+        controls&&controls.querySelectorAll('[data-ovyx-chat-feedback="up"],[data-ovyx-chat-feedback="down"]').forEach(function(control){
           var selected=control.dataset.ovyxChatFeedback===message.feedback;
           control.setAttribute('aria-pressed',String(selected));
         });
