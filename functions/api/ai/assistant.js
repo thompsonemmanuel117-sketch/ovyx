@@ -288,7 +288,7 @@ export async function onRequestPost(context) {
     const experience = websiteEnginePlan?.experience || null;
     const websiteEngineInstructions = buildWebsiteEngineInstructions(websiteEnginePlan);
 
-    const buildReadiness = isWebStudio
+    const buildReadiness = isWebStudio && mode !== 'plan'
       ? buildWebsiteEngineReadiness(promptText, {
           ...modelContext,
           files: submittedFiles || modelContext.files || {},
