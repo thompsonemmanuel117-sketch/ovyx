@@ -131,9 +131,12 @@ try {
       W.liveAiActive = false;
       W.renderThread();
     });
-    await page.locator('#ws-agent-thread .ovyx-ws-completion').waitFor({ state: 'visible', timeout: 10000 });
-    assert.match(await page.locator('#ws-agent-thread .ovyx-ws-completion').innerText(), /Changes applied and checks passed/);
-    assert.match(await page.locator('#ws-agent-thread .ovyx-ws-completion').innerText(), /index\.html/);
+    assert.equal(await page.locator('#ws-agent-thread .ovyx-ws-completion').count(), 0,
+      '[' + target.name + '] the retired oversized completion card must stay removed.');
+    assert.equal(await page.evaluate(() => window.WebStudio.__ovyxLastVerification?.ok), true,
+      '[' + target.name + '] the underlying verification result must remain available.');
+    assert.deepEqual(await page.evaluate(() => window.WebStudio.__ovyxLastChangedFiles), ['index.html'],
+      '[' + target.name + '] changed-file metadata must remain available.');
     assert.equal(await page.locator('#ws-agent-thread [data-ws-thread-index="-1"]').count(), 0,
       '[' + target.name + '] duplicate onboarding content must not return after a response render.');
     const completedMessage = page.locator('#ws-agent-thread .ovyx-ws-msg.agent').filter({ hasText: 'The website update is complete.' }).last();
