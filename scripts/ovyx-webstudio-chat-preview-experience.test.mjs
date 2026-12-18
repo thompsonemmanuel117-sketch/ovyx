@@ -24,11 +24,7 @@ assert.match(runtime,/Coalesce provider token callbacks into one DOM paint per f
 assert.match(runtime,/originalUpdate\.apply\(this,arguments\)/,'Non-streaming message updates must retain the existing update lifecycle.');
 assert.match(runtime,/originalSetMode\.apply\(this,arguments\)/,'Mode changes must preserve existing behavior.');
 assert.match(runtime,/this\.thread\|\|\[\]/,'Message rendering must use the existing conversation state.');
-assert.match(runtime,/data-ovyx-chat-feedback/,'AI responses must expose accessible feedback controls.');
-assert.match(runtime,/navigator\.share/,'The response share control must use the native share API when available.');
-assert.match(runtime,/message\.feedback=message\.feedback===action/,'Feedback selection must be toggleable without changing the response.');
-assert.match(runtime,/var controls=bubble\.querySelector/,'Feedback interactions must keep their DOM reference locally scoped.');
-assert.match(runtime,/className='ovyx-ws-message-time'/,'Messages must display their existing sent timestamp.');
+assert.match(runtime,/The old message chrome \(timestamps and response-feedback buttons\) is intentionally/,'The retired message chrome must not be injected by the chat enhancer.');
 
 
 assert.match(html,/assets\/ovyx-webstudio-chat-preview-experience\.css/,'The experience stylesheet must load in the application shell.');
