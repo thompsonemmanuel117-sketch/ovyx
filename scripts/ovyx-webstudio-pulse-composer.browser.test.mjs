@@ -132,8 +132,9 @@ try {
     const modeMenuTrigger = page.locator('#ws-pulse-trigger');
     await modeMenuTrigger.click();
     await page.locator('#ws-mode-menu [data-ws-mode="ask"]').click();
-    assert.equal(await page.locator('#ws-chat-input').getAttribute('placeholder'), target.name === 'mobile' ? 'Ask about your project or code…' : 'Ask OVYX anything…',
-      '[' + target.name + '] Ask mode must preserve its current desktop and mobile prompt behaviour.');
+    await page.waitForFunction(() => document.getElementById('ws-chat-input')?.getAttribute('placeholder') === 'Ask OVYX anything…', null, { timeout: 5000 });
+    assert.equal(await page.locator('#ws-chat-input').getAttribute('placeholder'), 'Ask OVYX anything…',
+      '[' + target.name + '] Ask mode must settle on the canonical conversation placeholder.');
     await modeMenuTrigger.click();
     await page.locator('#ws-mode-menu [data-ws-mode="build"]').click();
 
