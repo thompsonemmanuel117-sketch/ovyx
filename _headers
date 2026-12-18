@@ -167,3 +167,6 @@
 
 /assets/ovyx-assistant-composer-reliability.js
   Cache-Control: no-store, no-cache, must-revalidate, max-age=0
+
+/assets/ovyx-webstudio-work-streaming.js
+  Cache-Control: no-store, no-cache, must-revalidate, max-age=0
