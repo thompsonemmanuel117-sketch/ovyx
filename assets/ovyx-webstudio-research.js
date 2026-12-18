@@ -555,6 +555,9 @@
     async function researchAwareCallAI(payload, token, onToken) {
       var prompt = promptFrom(payload);
       var mode = String(payload && payload.mode || studio.mode || 'ask').toLowerCase();
+      // Preserve the caller's streaming callback even when an upstream wrapper
+      // forwards the payload but omits the optional third callAI argument.
+      var downstreamToken = typeof onToken === 'function' ? onToken : (payload && typeof payload.__ovyxOnToken === 'function' ? payload.__ovyxOnToken : null);
       var task = activeTask;
       if (task && task.mode === 'plan' && (mode === 'build' || mode === 'fix')) {
         task.mode = mode;
@@ -630,8 +633,8 @@
           }
           return;
         }
-        if (typeof onToken === 'function') {
-          onToken(tokenText);
+        if (typeof downstreamToken === 'function') {
+          downstreamToken(tokenText);
         } else if (tokenText && task && activeTask === task && ['build', 'fix', 'plan'].indexOf(mode) >= 0) {
           task.streamedText = String(task.streamedText || '') + tokenText;
           var visiblePhase = mode === 'plan' ? 'plan' : 'apply';
