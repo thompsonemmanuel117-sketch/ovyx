@@ -149,14 +149,17 @@ body.ovyx-webstudio-active #view-webstudio .ovyx-ws-header-button{
   min-height:38px;border-radius:11px;animation:none;
 }
 body.ovyx-webstudio-active #view-webstudio .ovyx-ws-header-button::after{animation:none}
-body.ovyx-webstudio-active #view-webstudio .ovyx-ws-mobile-preview{
+body.ovyx-webstudio-active .ovyx-ws-mobile-preview{
   background:#0b0d10!important;
 }
-body.ovyx-webstudio-active #view-webstudio .ovyx-ws-mobile-preview-header{
+body.ovyx-webstudio-active .ovyx-ws-mobile-preview-header{
   background:#101216!important;border-bottom:1px solid rgba(255,255,255,.09);
 }
-body.ovyx-webstudio-active #view-webstudio .ovyx-ws-mobile-preview-stage{
+body.ovyx-webstudio-active .ovyx-ws-mobile-preview-stage{
   background:#0b0d10!important;
+}
+body.ovyx-webstudio-active .ovyx-ws-mobile-preview-stage iframe{
+  background:#fff;border:1px solid rgba(255,255,255,.13);
 }
 @media(max-width:767px){
   body.ovyx-webstudio-active #view-webstudio .ovyx-ws-chat-scroll{
