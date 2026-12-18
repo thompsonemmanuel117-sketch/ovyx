@@ -69,10 +69,10 @@
         if(follow&&root.contains(follow)){var input=document.getElementById('ws-chat-input');if(input){input.value=follow.dataset.ovyxFollowup;input.dispatchEvent(new Event('input',{bubbles:true}));W.submitPrompt?.()}return}
         var action=event.target.closest('[data-ovyx-message-action]');
         if(!action||!root.contains(action))return;
-        var message=messages[Number(action.dataset.messageIndex)];if(!message)return;
+        var currentMessages=Array.isArray(W.thread)?W.thread.filter(function(m){return m&&m.kind!=='status'}):[];var message=currentMessages[Number(action.dataset.messageIndex)];if(!message)return;
         if(action.dataset.ovyxMessageAction==='copy')W.copyMessageText?.(String(message.text||''));
         if(action.dataset.ovyxMessageAction==='like'||action.dataset.ovyxMessageAction==='dislike'){action.setAttribute('aria-pressed','true');action.closest('.ovyx-ws-msg-actions')?.querySelectorAll('[data-ovyx-message-action="like"],[data-ovyx-message-action="dislike"]').forEach(function(b){if(b!==action)b.setAttribute('aria-pressed','false')})}
-        if(action.dataset.ovyxMessageAction==='retry'){var user=messages.slice(0,Number(action.dataset.messageIndex)).reverse().find(function(m){return m.role==='user'});if(user){var input=document.getElementById('ws-chat-input');if(input){input.value=user.text;input.dispatchEvent(new Event('input',{bubbles:true}));W.submitPrompt?.()}}}
+        if(action.dataset.ovyxMessageAction==='retry'){var user=currentMessages.slice(0,Number(action.dataset.messageIndex)).reverse().find(function(m){return m.role==='user'});if(user){var input=document.getElementById('ws-chat-input');if(input){input.value=user.text;input.dispatchEvent(new Event('input',{bubbles:true}));W.submitPrompt?.()}}}
         if(action.dataset.ovyxMessageAction==='share'&&navigator.share){navigator.share({text:String(message.text||'')}).catch(function(){})}
       });
     }
