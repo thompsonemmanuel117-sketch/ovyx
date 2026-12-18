@@ -334,7 +334,7 @@ When discussing project changes, distinguish recommendations from changes actual
       ? system + '\\n\\nWhen source-inspection evidence is provided, use it as bounded evidence, cite exact paths and line numbers when useful, and never claim that unsupplied or truncated files were inspected.'
       : system;
     const planModeContract = isWebStudio && mode === 'plan'
-      ? '\\n\\nWEB STUDIO PLAN MODE CONTRACT: Do not generate or edit website source code. Produce a practical implementation plan for the user to review before any changes are made. Return one strict JSON object with goal (string), summary (string), tasks (array of 3–10 concise ordered strings), files (array of relevant existing or proposed project paths), dependencies (string or array), and impact (array of concise areas). Inspect supplied project context when available. Do not claim files were changed or tests were run. Do not invent integrations or project files.'
+      ? '\n\nWEB STUDIO PLAN MODE CONTRACT: Do not generate or edit website source code. Produce a practical implementation plan for the user to review before any changes are made. Return one strict JSON object with goal (string), summary (string), tasks (array of 3–10 concise ordered strings), files (array of relevant existing or proposed project paths), dependencies (string or array), and impact (array of concise areas). Inspect supplied project context when available. Do not claim files were changed or tests were run. Do not invent integrations or project files.'
       : '';
     const modelSystem = modelSystemBase + planModeContract;
 
@@ -527,9 +527,9 @@ When discussing project changes, distinguish recommendations from changes actual
                   attachments: modelContext.attachments || [],
                   websiteEngine: websiteEngineClientSummary(websiteEnginePlan),
                 }),
-              ].filter(Boolean).join('\\n\\n'),
-              qualityContract: WEB_STUDIO_EXCELLENCE + '\\n\\n' +
-                websiteEngineInstructions + '\\n\\n' + globalAIIdentityDirective,
+              ].filter(Boolean).join('\n\n'),
+              qualityContract: WEB_STUDIO_EXCELLENCE + '\n\n' +
+                websiteEngineInstructions + '\n\n' + globalAIIdentityDirective,
             },
             modelOptions: {
               provider: String(payload.provider || 'automatic').toLowerCase(),
@@ -543,8 +543,8 @@ When discussing project changes, distinguish recommendations from changes actual
                 combined,
                 sourceInspectionContext,
                 attachmentContextText,
-                isWebStudio && projectContext ? 'PROJECT CONTEXT:\\n' + projectContext : '',
-              ].filter(Boolean).join('\\n\\n'),
+                isWebStudio && projectContext ? 'PROJECT CONTEXT:\n' + projectContext : '',
+              ].filter(Boolean).join('\n\n'),
               maxTokens: isWebStudio
                 ? Math.min(Number(payload.maxTokens || 32000), 32000)
                 : Math.min(Number(payload.maxTokens || 4096), 8192),
