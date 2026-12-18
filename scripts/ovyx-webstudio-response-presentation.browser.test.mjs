@@ -263,6 +263,7 @@ try {
         pendingBuild: window.WebStudio?.pendingBuild,
         streamedAskCall: window.__ovyxStreamedAskCall,
         callbackProbe: window.__ovyxAskCallbackProbe || null,
+        runtimeProbe: window.__ovyxAskTokenRuntimeProbe || null,
         appendMessageType: window.__ovyxAskAppendMessageType || null,
         expectedToken: window.__ovyxStreamedAskPromise ? 'promise-started' : 'promise-missing',
       }));
