@@ -19,17 +19,63 @@
   function enhanceThread(W){
     var root=document.getElementById('ws-agent-thread');
     if(!root)return;
-    // Keep the existing conversation content and streaming lifecycle. The old
-    // message chrome (timestamps and response-feedback buttons) is intentionally
-    // no longer injected; the next chat redesign will own their replacement.
+    var messages=Array.isArray(W.thread)?W.thread.filter(function(m){return m&&m.kind!=='status'}):[];
+    var ask=String(W.mode||'').toLowerCase()==='ask';
     var welcome=root.querySelector('.ovyx-ws-msg[data-ws-thread-index="-1"]');
     if(welcome)welcome.remove();
-    root.querySelectorAll('[data-ws-edit-msg],[data-ws-copy-msg]').forEach(function(node){node.remove()});
-    root.querySelectorAll('.ovyx-ws-message-time,[data-ovyx-chat-feedback]').forEach(function(node){
-      var parent=node.closest('.ovyx-ws-msg-actions');
-      node.remove();
-      if(parent&&!parent.querySelector('button'))parent.remove();
+    root.querySelectorAll('.ovyx-ws-msg').forEach(function(node){
+      var index=Number(node.dataset.wsThreadIndex);
+      var message=messages[index];
+      if(!message)return;
+      var body=node.querySelector('.ovyx-ws-msg-body');
+      var content=node.querySelector('.ovyx-ws-msg-content');
+      if(!body||!content)return;
+      var role=message.role==='user'?'user':'agent';
+      node.classList.toggle('ovyx-ws-ask-message',ask);
+      var time=content.querySelector('.ovyx-ws-message-time');
+      if(!time){time=document.createElement('time');time.className='ovyx-ws-message-time';content.appendChild(time)}
+      time.dateTime=new Date(Number(message.at)||Date.now()).toISOString();
+      time.textContent=clock(message.at);
+      if(role==='user')time.classList.add('ovyx-ws-user-time');
+      else time.classList.remove('ovyx-ws-user-time');
+      if(role==='agent'&&ask){
+        var actions=content.querySelector('.ovyx-ws-msg-actions');
+        if(!actions){actions=document.createElement('div');actions.className='ovyx-ws-msg-actions';content.appendChild(actions)}
+        actions.replaceChildren();
+        if(message.streaming){
+          var cursor=document.createElement('span');cursor.className='ovyx-ws-stream-cursor';cursor.setAttribute('aria-label','Response streaming');cursor.textContent='▍';body.appendChild(cursor);
+        }else{
+          [['copy','Copy response'],['like','Helpful'],['dislike','Not helpful'],['retry','Regenerate'],['share','Share']].forEach(function(item){
+            var button=document.createElement('button');button.type='button';button.className='ovyx-ws-msg-action';button.dataset.ovyxMessageAction=item[0];button.dataset.messageIndex=String(index);button.setAttribute('aria-label',item[1]);button.title=item[1];
+            var icons={copy:'copy',like:'thumbs-up',dislike:'thumbs-down',retry:'refresh-cw',share:'share-2'};
+            button.innerHTML='<i class="fa-solid fa-'+icons[item[0]]+'" aria-hidden="true"></i>';
+            actions.appendChild(button);
+          });
+          var suggestions=content.querySelector('.ovyx-ws-suggested-followups');
+          if(!suggestions){
+            suggestions=document.createElement('div');suggestions.className='ovyx-ws-suggested-followups';suggestions.setAttribute('aria-label','Suggested follow-up questions');
+            ['Add food recommendations','Add a budget estimate','Make it shorter'].forEach(function(label){var b=document.createElement('button');b.type='button';b.className='ovyx-ws-followup';b.textContent=label;b.dataset.ovyxFollowup=label;suggestions.appendChild(b)});
+            content.appendChild(suggestions);
+          }
+        }
+      }
     });
+    var live=root.querySelector('#ws-agent-live-spinner');
+    if(live&&ask)live.remove();
+    if(!root.dataset.ovyxConversationActions){
+      root.dataset.ovyxConversationActions='1';
+      root.addEventListener('click',function(event){
+        var follow=event.target.closest('[data-ovyx-followup]');
+        if(follow&&root.contains(follow)){var input=document.getElementById('ws-chat-input');if(input){input.value=follow.dataset.ovyxFollowup;input.dispatchEvent(new Event('input',{bubbles:true}));W.submitPrompt?.()}return}
+        var action=event.target.closest('[data-ovyx-message-action]');
+        if(!action||!root.contains(action))return;
+        var message=messages[Number(action.dataset.messageIndex)];if(!message)return;
+        if(action.dataset.ovyxMessageAction==='copy')W.copyMessageText?.(String(message.text||''));
+        if(action.dataset.ovyxMessageAction==='like'||action.dataset.ovyxMessageAction==='dislike'){action.setAttribute('aria-pressed','true');action.closest('.ovyx-ws-msg-actions')?.querySelectorAll('[data-ovyx-message-action="like"],[data-ovyx-message-action="dislike"]').forEach(function(b){if(b!==action)b.setAttribute('aria-pressed','false')})}
+        if(action.dataset.ovyxMessageAction==='retry'){var user=messages.slice(0,Number(action.dataset.messageIndex)).reverse().find(function(m){return m.role==='user'});if(user){var input=document.getElementById('ws-chat-input');if(input){input.value=user.text;input.dispatchEvent(new Event('input',{bubbles:true}));W.submitPrompt?.()}}}
+        if(action.dataset.ovyxMessageAction==='share'&&navigator.share){navigator.share({text:String(message.text||'')}).catch(function(){})}
+      });
+    }
   }
   function syncPlaceholder(W){
     var input=document.getElementById('ws-chat-input');
