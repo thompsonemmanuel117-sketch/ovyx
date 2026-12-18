@@ -64,8 +64,9 @@ body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg-action{
   border-radius:8px;background:transparent;color:#9da3ad;
   font:500 10px/1 Inter,ui-sans-serif,system-ui,sans-serif;
 }
-body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg-action:hover{
-  color:#f4f5f6;background:rgba(255,255,255,.055);border-color:rgba(255,255,255,.16);
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg-action:hover,
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg-action[aria-pressed=true]{
+  color:#f4f5f6;background:rgba(214,169,76,.12);border-color:rgba(214,169,76,.34);
 }
 body.ovyx-webstudio-active #view-webstudio .ovyx-ws-live-agent{
   width:calc(100% - 39px);margin-left:39px;min-height:32px;
