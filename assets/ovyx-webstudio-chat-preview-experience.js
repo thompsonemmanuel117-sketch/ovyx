@@ -24,6 +24,7 @@
     // no longer injected; the next chat redesign will own their replacement.
     var welcome=root.querySelector('.ovyx-ws-msg[data-ws-thread-index="-1"]');
     if(welcome)welcome.remove();
+    root.querySelectorAll('[data-ws-edit-msg],[data-ws-copy-msg]').forEach(function(node){node.remove()});
     root.querySelectorAll('.ovyx-ws-message-time,[data-ovyx-chat-feedback]').forEach(function(node){
       var parent=node.closest('.ovyx-ws-msg-actions');
       node.remove();
