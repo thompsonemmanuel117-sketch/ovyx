@@ -23,7 +23,7 @@ assert.equal(wrongField.complete, false);
 const summaryDecoder = createJsonTextFieldDecoder('summary');
 assert.equal(
   ['{"sum', 'mary":"Planning ', 'the site\\n', 'safely","goal":"', 'not visible"}'].map(chunk => summaryDecoder.push(chunk)).join(''),
-  'Planning the site\\nsafely',
+  'Planning the site\nsafely',
   'Plan mode may stream only its first user-facing summary field.',
 );
 assert.equal(summaryDecoder.complete, true);
