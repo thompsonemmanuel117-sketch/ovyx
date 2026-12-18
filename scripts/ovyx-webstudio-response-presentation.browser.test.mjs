@@ -229,8 +229,14 @@ try {
             isCurrent: W.isRequestCurrent(streamRequestEpoch),
             threadBefore: W.thread.length,
           };
-          return originalOnToken?.(value);
+          try {
+            return originalOnToken?.(value);
+          } catch (error) {
+            window.__ovyxAskCallbackProbe.error = String(error?.stack || error);
+            throw error;
+          }
         };
+        window.__ovyxAskAppendMessageType = typeof W.appendMessage;
         options.onToken?.('First token ');
         window.__ovyxReleaseStreamedAsk = () => {
           options.onToken?.('second token');
@@ -257,6 +263,7 @@ try {
         pendingBuild: window.WebStudio?.pendingBuild,
         streamedAskCall: window.__ovyxStreamedAskCall,
         callbackProbe: window.__ovyxAskCallbackProbe || null,
+        appendMessageType: window.__ovyxAskAppendMessageType || null,
         expectedToken: window.__ovyxStreamedAskPromise ? 'promise-started' : 'promise-missing',
       }));
       throw new Error('Ask streaming token did not reach the conversation thread: ' + JSON.stringify(state) + ' (' + error.message + ')');
