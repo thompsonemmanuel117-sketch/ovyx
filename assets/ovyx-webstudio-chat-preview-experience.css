@@ -195,3 +195,35 @@ body.ovyx-webstudio-active #view-webstudio .ovyx-ws-attachment-sent{display:none
 body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg.user .ovyx-ws-msg-body,
 body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg.agent .ovyx-ws-msg-body{display:block!important;padding:0!important;margin:0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;color:inherit!important;max-width:100%!important}
 body.ovyx-webstudio-active #view-webstudio .ovyx-ws-agent-thread{gap:18px!important}
+
+
+/* Professional, low-noise Ask conversation presentation. */
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-agent-thread{width:min(750px,100%);margin-inline:auto;gap:30px!important}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg.ovyx-ws-ask-message{display:flex!important;align-items:flex-start;width:100%;max-width:100%;margin:0!important;padding:0!important;gap:12px!important;background:transparent!important;border:0!important;box-shadow:none!important}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg.ovyx-ws-ask-message.user{display:flex!important;justify-content:flex-end}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg.ovyx-ws-ask-message.user .ovyx-ws-msg-content{flex:0 1 auto;max-width:min(78%,570px)}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg.ovyx-ws-ask-message.user .ovyx-ws-msg-body{padding:12px 17px!important;border:1px solid rgba(255,255,255,.07)!important;border-radius:20px 20px 6px 20px!important;background:#1b1d21!important;color:#f3f4f6!important;font:450 14px/1.65 Inter,system-ui,sans-serif!important}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg.ovyx-ws-ask-message.agent .ovyx-ws-msg-content{min-width:0;flex:1}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg.ovyx-ws-ask-message.agent .ovyx-ws-msg-body{padding:0!important;margin:0!important;background:transparent!important;border:0!important;color:#e7e9ed!important;font:400 15px/1.78 Inter,system-ui,sans-serif!important}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg.ovyx-ws-ask-message .ovyx-ws-agent-avatar{display:grid!important;flex:0 0 27px;width:27px;height:27px;border-radius:50%;background:#f1f2f3;border:1px solid rgba(255,255,255,.16);place-items:center}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg.ovyx-ws-ask-message .ovyx-ws-agent-avatar .ovyx-ws-agent-logo{width:17px!important;height:17px!important;filter:grayscale(1) brightness(.15)}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-message-time{display:block;margin-top:6px;color:#858b95;font:500 10px/1.4 Inter,system-ui,sans-serif}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-user-time{text-align:right}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg.ovyx-ws-ask-message .ovyx-ws-msg-actions{display:flex!important;gap:5px;margin-top:12px;opacity:.8}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg.ovyx-ws-ask-message .ovyx-ws-msg-action{display:grid;place-items:center;width:29px;height:29px;min-height:29px;padding:0;border:0;border-radius:8px;background:transparent;color:#858b95;font-size:11px}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg.ovyx-ws-ask-message .ovyx-ws-msg-action:hover{background:rgba(255,255,255,.07);color:#f3f4f6}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-stream-cursor{display:inline-block;margin-left:2px;color:#d7b36a;animation:ovyxAskCursorBlink 1s steps(2,start) infinite}
+@keyframes ovyxAskCursorBlink{to{visibility:hidden}}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-suggested-followups{display:flex;flex-wrap:wrap;gap:8px;margin-top:15px}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-followup{min-height:31px;padding:6px 11px;border:1px solid rgba(255,255,255,.11);border-radius:999px;background:rgba(255,255,255,.035);color:#b9bec7;font:500 11px/1.3 Inter,system-ui,sans-serif;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-followup:hover{background:rgba(215,179,106,.09);border-color:rgba(215,179,106,.32);color:#f5f2eb}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg.ovyx-ws-ask-message.agent .ovyx-ws-msg-body ol{padding-left:23px;display:grid;gap:8px}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg.ovyx-ws-ask-message.agent .ovyx-ws-msg-body strong{color:#f7f7f8;font-weight:650}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-live-agent{display:none!important}
+@media(max-width:767px){
+ body.ovyx-webstudio-active #view-webstudio .ovyx-ws-agent-thread{gap:25px!important}
+ body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg.ovyx-ws-ask-message.user .ovyx-ws-msg-content{max-width:88%}
+ body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg.ovyx-ws-ask-message.agent .ovyx-ws-msg-body{font-size:14px!important;line-height:1.75!important}
+ body.ovyx-webstudio-active #view-webstudio .ovyx-ws-followup{font-size:10px}
+}
+@media(prefers-reduced-motion:reduce){body.ovyx-webstudio-active #view-webstudio .ovyx-ws-stream-cursor{animation:none}}
