@@ -1001,6 +1001,11 @@ function projectPages(project, siteMap) {
   });
 }
 
+function reportGenerationProgress(options, stage, title, detail) {
+  if (typeof options?.onProgress !== 'function') return;
+  try { options.onProgress({ stage, title, detail }); } catch (_) {}
+}
+
 async function buildStudioMultiPageOnce(options) {
   const env = options.env;
   const callModel = options.callModel;
@@ -1016,6 +1021,7 @@ async function buildStudioMultiPageOnce(options) {
   const mode = String(options.mode || 'build').toLowerCase();
   if (mode !== 'build' || singlePage(prompt)) return null;
 
+  reportGenerationProgress(options, 'planning', 'Planning the website structure', 'Reviewing the requested pages, project files and feature requirements.');
   const existingFiles = cleanFiles(options.files);
   const pageLimit = cap(env, 'OVYX_WEBSTUDIO_MAX_PAGES', 250);
   const fileLimit = Math.max(3, Math.min(10, cap(env, 'OVYX_WEBSTUDIO_MAX_BATCH_FILES', 6)));
@@ -1127,6 +1133,7 @@ async function buildStudioMultiPageOnce(options) {
   }
   if (siteMap.pages.length < 2) return null;
 
+  reportGenerationProgress(options, 'generating', 'Generating website files', 'The page structure is ready. Creating the shared assets and requested pages in bounded batches.');
   // Cloudflare free-only inference is capped at a bounded response size.
   // Keep each generation response to one required file. The free-only inference
   // path has a strict output-token cap, and even two complete files can produce
@@ -1139,7 +1146,8 @@ async function buildStudioMultiPageOnce(options) {
   let staged = [];
   let sharedAssetPagesRepaired = 0;
   let lastResult = planResult;
-  for (const batch of batches) {
+  for (const [batchIndex, batch] of batches.entries()) {
+    reportGenerationProgress(options, 'generating', 'Generating page ' + (batchIndex + 1) + ' of ' + batches.length, 'Building ' + batch.targetPaths.join(', ') + ' while keeping each structured file response bounded.');
     const input = makeBatchPrompt(prompt, plan, siteMap, batch, staged, existingFiles, extraContext, promptContract, env?.OVYX_WEBSTUDIO_EXPLICIT_PAGE_MANIFEST_ONLY === 'true');
     inputs.push(input);
     let result;
@@ -1241,6 +1249,7 @@ async function buildStudioMultiPageOnce(options) {
   };
 
   if (!checks.requirementVerification.ok) {
+    reportGenerationProgress(options, 'repairing', 'Repairing requirement gaps', 'The first validation found missing requirements. Selecting only safe, relevant files for a focused repair.');
     const initialChecks = checks;
     const repairEnabled = String(env && env.OVYX_WEBSTUDIO_REQUIREMENT_REPAIR_ENABLED || 'true').trim().toLowerCase() !== 'false';
     const repairLimit = Math.max(1, Math.min(8, cap(env, 'OVYX_WEBSTUDIO_REQUIREMENT_REPAIR_MAX_FILES', 6)));
@@ -1377,6 +1386,7 @@ async function buildStudioMultiPageOnce(options) {
   const polishEnabled = String(env && env.OVYX_WEBSTUDIO_POLISH_ENABLED || 'true').trim().toLowerCase() !== 'false';
 
   if (polishEnabled && polishTargets.length) {
+    reportGenerationProgress(options, 'polishing', 'Polishing generated pages', 'Reviewing layout consistency, shared styles and cross-page links without replacing unrelated files.');
     const polishInput = makePolishPrompt(prompt, plan, siteMap, polishTargets, extraContext, promptContract, integrityBefore);
     inputs.push(polishInput);
     try {
@@ -1577,6 +1587,7 @@ export async function buildStudioMultiPage(options = {}) {
       failureCode === 'WEBSTUDIO_BATCH_EMPTY'
       ? 'STAGE 4 SMOKE RECOVERY: the previous single-file HTML response could not be extracted, most likely because the JSON-wrapped document was too long or truncated. On this one bounded smoke only, keep the requested HTML page under 2,800 characters, use the existing shared stylesheet and script instead of inline code, simplify decorative content, keep all required controls functional, and explicitly close body and html. Return exactly one complete target file in valid JSON. Do not weaken any validators.'
       : '';
+    reportGenerationProgress(options, 'recovering', 'Recovering from a generation issue', 'A structured output check needs one bounded retry. The original brief and validation requirements remain in force.');
     const recoveryInstruction = [
       'BOUNDED WEBSITE-GENERATION RECOVERY: the previous model output failed a deterministic build or quality check.',
       'Retry the full build once. Preserve the complete original user brief and every explicitly requested page, feature, language, market and interaction.',

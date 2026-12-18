@@ -80,6 +80,14 @@
     } catch (_) { return ''; }
   }
   function activityPlan(task) {
+    if (task && task.mode === 'plan') {
+      return [
+        { id: 'understand', label: 'Understand your goal' },
+        { id: 'inspect', label: 'Review the current project' },
+        { id: 'plan', label: 'Prepare implementation steps' },
+        { id: 'complete', label: 'Review your plan' }
+      ];
+    }
     var plan = [{ id: 'understand', label: 'Understand your request' }];
     if (task && task.hasResearch) {
       plan.push({ id: 'search', label: 'Search and read web sources' });
@@ -413,19 +421,22 @@
     return /\b(?:apply|use|adapt|implement|add|change|build|make|based on|from|follow|the suggestion|those findings|what you found|the research|the second option|that approach|those examples)\b/i.test(String(prompt || ''));
   }
   function qualityStage(task, detail) {
-    if (!task || activeTask !== task || !task.isEdit) return;
+    if (!task || activeTask !== task || (!task.isEdit && task.mode !== 'plan')) return;
     var event = detail || {};
     var phase = 'verify';
     var status = String(event.status || 'running');
-    if (event.stage === 'planning') phase = 'inspect';
-    else if (/^(?:ai-generation|artifact-received|files-applied)$/.test(String(event.stage || ''))) {
+    if (/^(?:planning|inspecting)$/.test(String(event.stage || ''))) phase = task.mode === 'plan' ? 'inspect' : 'inspect';
+    else if (/^(?:ai-generation|artifact-received|files-applied|generating|repairing|backend|polishing|recovering|generated|repair-ready)$/.test(String(event.stage || ''))) {
       phase = 'apply';
       if (event.stage === 'files-applied') task.changedPaths = changedPaths(task.baselineFiles, currentFiles(studioRef));
     }
     else if (event.stage === 'build-failed') { phase = 'verify'; task.qualityFailed = true; }
     else if (event.stage === 'build-verified' || status === 'success' && /verified|quality gate/i.test(String(event.stage || '') + ' ' + String(event.message || ''))) task.qualityVerified = true;
     task.qualityEvents.push({ stage: clean(event.stage || '', 80), status: clean(status, 24), message: clean(event.message || '', 220) });
-    stage(task, phase, event.message || 'Checking the website build', event.message || 'The Web Studio quality checks are running.', status === 'error' || status === 'failure' ? 'warning' : 'running');
+    var verifiedSuccess = event.stage === 'build-verified' ||
+      status === 'success' && /verified|quality gate/i.test(String(event.stage || '') + ' ' + String(event.message || ''));
+    stage(task, phase, event.message || 'Checking the website build', event.message || 'The Web Studio quality checks are running.',
+      verifiedSuccess ? 'success' : status === 'error' || status === 'failure' || status === 'warning' ? 'warning' : 'running');
   }
   function installBuildStageListener() {
     if (document.documentElement.dataset.ovyxWsResearchStageBound === '1') return;
@@ -444,7 +455,9 @@
   async function finishTask(task, studio, submitResult) {
     if (!task || activeTask !== task) return;
     if (!task.isEdit) {
-      if (task.hasResearch && task.research && task.research.status === 'complete') {
+      if (task.mode === 'plan') {
+        stage(task, 'complete', 'Plan ready for review', 'OVYX prepared an AI-generated implementation plan. Review its tasks, files and dependencies before starting the build.', 'success');
+      } else if (task.hasResearch && task.research && task.research.status === 'complete') {
         stage(task, 'complete', 'Web research complete', 'Compared public sources and opened ' + Number(task.research.sourcesRead || 0) + ' of the selected source pages. Review the linked sources above and ask to apply any suggestion.', 'success');
       } else if (task.hasResearch) {
         stage(task, 'complete', 'Answer prepared without verified web sources', 'Live web research did not complete, so this answer was not based on verified online sources. Retry the search before relying on source-specific claims.', 'warning');
@@ -539,10 +552,17 @@
   function installCallAIResearch(studio) {
     if (!studio || typeof studio.callAI !== 'function' || studio.callAI.__ovyxResearchWrapper) return;
     var originalCallAI = studio.callAI;
-    async function researchAwareCallAI(payload, token) {
+    async function researchAwareCallAI(payload, token, onToken) {
       var prompt = promptFrom(payload);
       var mode = String(payload && payload.mode || studio.mode || 'ask').toLowerCase();
+      // Preserve the caller's streaming callback even when an upstream wrapper
+      // forwards the payload but omits the optional third callAI argument.
+      var downstreamToken = typeof onToken === 'function' ? onToken : (payload && typeof payload.__ovyxOnToken === 'function' ? payload.__ovyxOnToken : null);
       var task = activeTask;
+      if (task && task.mode === 'plan' && (mode === 'build' || mode === 'fix')) {
+        task.mode = mode;
+        task.isEdit = true;
+      }
       var standalone = false;
       if ((!task || !prompt || task.prompt !== prompt) && shouldSearchWeb(prompt)) {
         task = startTask(prompt, mode, studio, true);
@@ -573,6 +593,8 @@
         task.research = studio.__ovyxLastWebResearch;
         task.sources = (studio.__ovyxLastWebResearch.sources || []).map(function (source) { return Object.assign({}, source); });
         stage(task, 'compare', 'Using your earlier research', 'Reusing the sources gathered earlier in this Web Studio chat to apply the chosen direction to your site.');
+      } else if (task && task.mode === 'plan') {
+        stage(task, 'inspect', 'Reviewing your project for the plan', 'Checking the current files and dependencies before proposing an implementation sequence.');
       } else if (task && task.isEdit) {
         stage(task, 'inspect', 'Inspecting your existing website', 'Preparing the current project files and matching the requested change without rebuilding unrelated pages.');
       } else if (task) {
@@ -584,8 +606,44 @@
       }
       if (task) await waitForPaint();
       var result;
+      var progressAwareToken = function (value) {
+        var tokenText = String(value || '');
+        var marker = '\\u001eOVYX_PROGRESS:';
+        if (tokenText.indexOf(marker) === 0) {
+          var progress = null;
+          try { progress = JSON.parse(tokenText.slice(marker.length)); } catch (_) {}
+          if (progress && task && activeTask === task) {
+            var stageMap = {
+              planning: task.mode === 'plan' ? 'inspect' : 'inspect',
+              inspecting: 'inspect',
+              thinking: task.mode === 'plan' ? 'plan' : task.isEdit ? 'inspect' : 'answer',
+              generating: 'apply',
+              repairing: 'apply',
+              backend: 'apply',
+              polishing: 'apply',
+              recovering: 'apply',
+              verifying: 'verify',
+              generated: 'apply',
+              'repair-ready': 'apply',
+              complete: 'complete'
+            };
+            stage(task, stageMap[progress.stage] || (task.isEdit ? 'apply' : 'answer'),
+              progress.title || 'Working on your request',
+              progress.detail || 'OVYX is completing the next step.');
+          }
+          return;
+        }
+        if (typeof downstreamToken === 'function') {
+          downstreamToken(tokenText);
+        } else if (tokenText && task && activeTask === task && ['build', 'fix', 'plan'].indexOf(mode) >= 0) {
+          task.streamedText = String(task.streamedText || '') + tokenText;
+          var visiblePhase = mode === 'plan' ? 'plan' : 'apply';
+          var visibleTitle = mode === 'plan' ? 'Preparing your implementation plan' : mode === 'fix' ? 'Preparing the repair' : 'Preparing the website draft';
+          stage(task, visiblePhase, visibleTitle, task.streamedText.slice(-620));
+        }
+      };
       try {
-        result = await originalCallAI.call(this, requestPayload, token);
+        result = await originalCallAI.call(this, requestPayload, token, progressAwareToken);
       } catch (error) {
         if (task && activeTask === task) stage(task, 'verify', 'The request needs attention', clean(error && error.message || 'Web Studio could not finish this step.', 500), 'error');
         throw error;

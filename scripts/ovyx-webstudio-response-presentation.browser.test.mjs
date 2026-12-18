@@ -216,9 +216,27 @@ try {
           stream: payload.stream === true,
           onTokenType: typeof options.onToken,
           requestEpoch: W.requestEpoch,
+          requestToken: streamRequestEpoch,
+          isCurrent: W.isRequestCurrent(streamRequestEpoch),
           aiFrozen: W.aiFrozen,
         };
         if (payload.stream !== true) throw new Error('Ask mode did not request token streaming.');
+        const originalOnToken = options.onToken;
+        options.onToken = value => {
+          window.__ovyxAskCallbackProbe = {
+            value: String(value || ''),
+            requestEpoch: W.requestEpoch,
+            isCurrent: W.isRequestCurrent(streamRequestEpoch),
+            threadBefore: W.thread.length,
+          };
+          try {
+            return originalOnToken?.(value);
+          } catch (error) {
+            window.__ovyxAskCallbackProbe.error = String(error?.stack || error);
+            throw error;
+          }
+        };
+        window.__ovyxAskAppendMessageType = typeof W.appendMessage;
         options.onToken?.('First token ');
         window.__ovyxReleaseStreamedAsk = () => {
           options.onToken?.('second token');
@@ -231,11 +249,26 @@ try {
     assert.ok(streamedAskCall, '[' + target.name + '] Ask did not reach the AI service stub.');
     assert.equal(streamedAskCall.stream, true, '[' + target.name + '] Ask did not enable streaming.');
     assert.equal(streamedAskCall.onTokenType, 'function', '[' + target.name + '] Ask did not pass an incremental token callback.');
-    await page.waitForFunction(() =>
-      window.WebStudio?.thread?.some(message => message.role === 'agent' && message.text === 'First token ' && message.streaming === true),
-      null,
-      { timeout: 10000 }
-    );
+    try {
+      await page.waitForFunction(() =>
+        window.WebStudio?.thread?.some(message => message.role === 'agent' && String(message.text || '').startsWith('First token') && message.streaming === true),
+        null,
+        { timeout: 10000 }
+      );
+    } catch (error) {
+      const state = await page.evaluate(() => ({
+        thread: (window.WebStudio?.thread || []).map(message => ({ role: message.role, text: message.text, streaming: message.streaming })),
+        requestEpoch: window.WebStudio?.requestEpoch,
+        aiFrozen: window.WebStudio?.aiFrozen,
+        pendingBuild: window.WebStudio?.pendingBuild,
+        streamedAskCall: window.__ovyxStreamedAskCall,
+        callbackProbe: window.__ovyxAskCallbackProbe || null,
+        runtimeProbe: window.__ovyxAskTokenRuntimeProbe || null,
+        appendMessageType: window.__ovyxAskAppendMessageType || null,
+        expectedToken: window.__ovyxStreamedAskPromise ? 'promise-started' : 'promise-missing',
+      }));
+      throw new Error('Ask streaming token did not reach the conversation thread: ' + JSON.stringify(state) + ' (' + error.message + ')');
+    }
     await page.evaluate(() => window.__ovyxReleaseStreamedAsk?.());
     await page.evaluate(async () => { await window.__ovyxStreamedAskPromise; });
     assert.equal(await page.evaluate(() => {
