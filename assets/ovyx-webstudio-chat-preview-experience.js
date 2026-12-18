@@ -49,7 +49,7 @@
               button.dataset.ovyxChatFeedback=item[0];
               button.setAttribute('aria-label',item[1]);
               button.title=item[1];
-              button.textContent=item[0]==='up'?'＋':item[0]==='down'?'−':'↗';
+              button.textContent=item[0]==='up'?'👍':item[0]==='down'?'👎':'↗';
               if(message.feedback===item[0])button.setAttribute('aria-pressed','true');
               actions.appendChild(button);
             });
