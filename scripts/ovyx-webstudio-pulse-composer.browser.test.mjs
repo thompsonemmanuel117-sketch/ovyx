@@ -125,11 +125,14 @@ try {
       '[' + target.name + '] the Build composer must use concise, task-focused copy.');
     assert.equal(await page.locator('#ws-chat-send').isDisabled(), true,
       '[' + target.name + '] the send control must remain disabled for an empty prompt.');
-    await page.locator('#ws-mode-trigger').click();
+    // The current composer intentionally hides the legacy mode header and
+    // places all four modes inside the compact Pulse (+) menu.
+    const modeMenuTrigger = page.locator('#ws-pulse-trigger');
+    await modeMenuTrigger.click();
     await page.locator('#ws-mode-menu [data-ws-mode="ask"]').click();
     assert.equal(await page.locator('#ws-chat-input').getAttribute('placeholder'), 'Ask OVYX anything…',
       '[' + target.name + '] Ask mode must invite normal questions and conversations.');
-    await page.locator('#ws-mode-trigger').click();
+    await modeMenuTrigger.click();
     await page.locator('#ws-mode-menu [data-ws-mode="build"]').click();
 
     const pulse = page.locator('#ws-pulse-trigger');
