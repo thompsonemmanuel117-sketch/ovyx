@@ -1,0 +1,91 @@
+(function () {
+  'use strict';
+  if (window.__OVYX_WEBSTUDIO_WORK_STREAMING_V1__) return;
+  window.__OVYX_WEBSTUDIO_WORK_STREAMING_V1__ = true;
+
+  function installServiceStreaming() {
+    var service = window.OVYXAIService;
+    if (!service || typeof service.generate !== 'function' || service.generate.__ovyxWorkStreaming) return false;
+    var originalGenerate = service.generate;
+    function generateWithWorkStreaming(payload, options) {
+      var request = payload && typeof payload === 'object' ? payload : {};
+      var context = request.context && typeof request.context === 'object' ? request.context : {};
+      var mode = String(request.mode || '').toLowerCase();
+      var isWebStudioWork = context.activeView === 'webstudio' && ['build', 'fix', 'plan'].indexOf(mode) >= 0;
+      if (isWebStudioWork && request.stream !== true) {
+        request = Object.assign({}, request, { stream: true });
+      }
+      return originalGenerate.call(this, request, options || {});
+    }
+    generateWithWorkStreaming.__ovyxWorkStreaming = true;
+    service.generate = generateWithWorkStreaming;
+    return true;
+  }
+
+  function installPlanMode() {
+    var studio = window.WebStudio;
+    if (!studio || typeof studio.createPlan !== 'function' || studio.createPlan.__ovyxAIPlanMode) return false;
+
+    async function createAIPlan(prompt, attachments) {
+      var text = String(prompt || '').trim();
+      if (!text) return false;
+      var requestAttachments = Array.isArray(attachments) ? attachments.slice() : [];
+      this.pendingPlanAttachments = requestAttachments;
+      var token = this.requestEpoch;
+      this.pendingBuild = true;
+      this.status('live');
+      try {
+        var result = await this.callAI({
+          mode: 'plan',
+          prompt: text,
+          project: this.compactProject(),
+          files: this.serializeGraphForAI(),
+          attachments: requestAttachments
+        }, token);
+        if (typeof this.isRequestCurrent === 'function' && !this.isRequestCurrent(token)) return false;
+        var plan = result && (result.plan || result.data && (result.data.plan || result.data));
+        if (!plan || typeof plan.goal !== 'string' || !Array.isArray(plan.tasks) || plan.tasks.length < 2) {
+          throw new Error('OVYX could not prepare a complete plan. Please try again with a little more detail.');
+        }
+        this.openPlan({
+          goal: String(plan.goal).slice(0, 1200),
+          tasks: plan.tasks.slice(0, 12).map(function (item) { return String(item || '').trim(); }).filter(Boolean),
+          files: Array.isArray(plan.files) ? plan.files.slice(0, 16) : [],
+          dependencies: Array.isArray(plan.dependencies) ? plan.dependencies.join(', ') : String(plan.dependencies || ''),
+          impact: Array.isArray(plan.impact) ? plan.impact.slice(0, 8) : [],
+          summary: String(plan.summary || '').slice(0, 700),
+          status: 'review'
+        });
+        return this.plan;
+      } catch (error) {
+        if (error && error.name === 'AbortError') return false;
+        throw error;
+      } finally {
+        if (typeof this.isRequestCurrent !== 'function' || this.isRequestCurrent(token)) {
+          this.pendingBuild = false;
+          this.liveAiActive = false;
+          this.renderThread && this.renderThread();
+        }
+      }
+    }
+    createAIPlan.__ovyxAIPlanMode = true;
+    studio.createPlan = createAIPlan;
+    return true;
+  }
+
+  function boot() {
+    var serviceReady = installServiceStreaming();
+    var planReady = installPlanMode();
+    if (serviceReady && planReady) return true;
+    return false;
+  }
+
+  if (boot()) return;
+  var attempts = 0;
+  var timer = window.setInterval(function () {
+    attempts += 1;
+    if (boot() || attempts >= 120) window.clearInterval(timer);
+  }, 150);
+  window.addEventListener('ovyx:view-changed', function () { boot(); });
+  window.addEventListener('pageshow', function () { boot(); });
+})();
