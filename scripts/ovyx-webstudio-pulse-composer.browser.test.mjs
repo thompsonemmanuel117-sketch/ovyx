@@ -103,9 +103,11 @@ try {
     }
     await page.waitForSelector('#ws-chat-composer #ws-chat-input', { state: 'attached', timeout: 45000 });
     await page.evaluate(() => {
-      const route = window.OVYXRouteAuthority?.go;
-      if (typeof route !== 'function') throw new Error('Final OVYX route authority is unavailable.');
-      route('webstudio', { force: true });
+      // Use the stable public navigation entry point used by the app shell.
+      // The private route authority is a lower-level guard, not the view switch.
+      const navigate = window.switchView || window.Router?.go;
+      if (typeof navigate !== 'function') throw new Error('OVYX workspace navigation is unavailable.');
+      navigate('webstudio');
       document.body.classList.add('ovyx-webstudio-active');
     });
     await page.waitForFunction(
