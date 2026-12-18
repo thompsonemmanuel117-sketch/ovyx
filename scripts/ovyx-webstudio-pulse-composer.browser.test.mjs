@@ -132,7 +132,7 @@ try {
     const modeMenuTrigger = page.locator('#ws-pulse-trigger');
     await modeMenuTrigger.click();
     await page.locator('#ws-mode-menu [data-ws-mode="ask"]').click();
-    assert.equal(await page.locator('#ws-chat-input').getAttribute('placeholder'), 'Ask about your project, architecture, or code…',
+    assert.equal(await page.locator('#ws-chat-input').getAttribute('placeholder'), target.viewport.width <= 767 ? 'Ask about your project or code…' : 'Ask about your project, architecture, or code…',
       '[' + target.name + '] Ask mode must invite normal questions and conversations.');
     await modeMenuTrigger.click();
     await page.locator('#ws-mode-menu [data-ws-mode="build"]').click();
