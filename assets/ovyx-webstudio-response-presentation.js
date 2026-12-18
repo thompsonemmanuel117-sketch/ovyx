@@ -100,7 +100,7 @@
       wrap('createPlan','planning');wrap('callAI','generating');wrap('applyAIResult','applying');wrap('runTests','checking');
       var append=W.appendMessage;
       if(typeof append==='function'&&!append.__ovyxPresentationWrapped){
-        var wrappedAppend=function(role,text,extra){extra=Object.assign({},extra||{});if(role!=='user'&&this.__ovyxLastError){extra.presentation=Object.assign({},extra.presentation||{},{kind:'error',message:this.__ovyxLastError});this.__ovyxLastError=''}else if(role!=='user'&&this.__ovyxLastVerification?.ok&&this.pendingBuild){extra.presentation=Object.assign({},extra.presentation||{},{kind:'completion',verified:true,files:Array.isArray(this.__ovyxLastChangedFiles)?this.__ovyxLastChangedFiles.slice(0,12):[]});this.__ovyxLastVerification=null}return append.call(this,role,text,extra)};
+        var wrappedAppend=function(role,text,extra){extra=Object.assign({},extra||{});if(role!=='user'&&this.__ovyxLastError){extra.presentation=Object.assign({},extra.presentation||{},{kind:'error',message:this.__ovyxLastError});this.__ovyxLastError=''}else if(role!=='user'&&this.__ovyxLastVerification?.ok&&this.pendingBuild){extra.presentation=Object.assign({},extra.presentation||{},{kind:'completion',verified:true,files:Array.isArray(this.__ovyxLastChangedFiles)?this.__ovyxLastChangedFiles.slice(0,12):[]});}return append.call(this,role,text,extra)};
         wrappedAppend.__ovyxPresentationWrapped=true;W.appendMessage=wrappedAppend;
       }
       rootBindActions();
