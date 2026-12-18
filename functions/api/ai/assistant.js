@@ -4,8 +4,10 @@ import {
   json,
   errorResponse,
   requestId,
+  sseResponse,
 } from '../../_lib/http.js';
 import { callModel } from '../../_lib/providers.js';
+import { createJsonTextFieldDecoder } from '../../_lib/ai-streaming.js';
 import { cloudflareOnlyModelOptions } from '../../_lib/cloudflare-routing.js';
 import { runWebsiteGeneration, buildWebsiteEnginePlan, buildWebsiteEngineInstructions, websiteEngineClientSummary, buildWebsiteEngineReadiness } from '../../_lib/website-engine.js';
 import { WEB_STUDIO_SYSTEM_PROMPT, WEB_STUDIO_EXCELLENCE, WEB_STUDIO_RESEARCH_GUIDANCE } from '../../_lib/prompts.js';
@@ -331,6 +333,100 @@ When discussing project changes, distinguish recommendations from changes actual
       isWebStudio && projectContext ? 'PROJECT CONTEXT:\n' + projectContext : '',
     ].filter(Boolean).join('\n\n');
     let quotaOutputText = '';
+
+    // Token streaming is intentionally limited to Web Studio Ask. Build/Fix and
+    // structured website generation retain their existing complete-response
+    // contract until their multi-call JSON pipeline has its own event protocol.
+    const streamAsk = payload.stream === true && isWebStudio && mode === 'ask' && !personalAIConnectionActive;
+    if (streamAsk) {
+      return sseResponse(async (send, signal) => {
+        send('start', { mode: 'ask', model: 'cloudflare-workers-ai' });
+        let streamedResult;
+        const visibleTextDecoder = createJsonTextFieldDecoder();
+        try {
+          streamedResult = await routeCallModel(context.env, {
+            system: modelSystem + '\n\nASK STREAM OUTPUT CONTRACT: Return exactly one JSON object with a single first property named "text" whose value is the complete user-facing answer as a JSON string. Start with {"text":" and do not include additional properties.',
+            user: quotaInputText,
+            maxTokens: Math.min(Number(payload.maxTokens || 32000), 32000),
+            authUser: user,
+            stream: true,
+            signal,
+            onToken: token => {
+              const visibleText = visibleTextDecoder.push(token);
+              if (visibleText) send('token', { text: visibleText });
+            },
+          });
+        } catch (providerError) {
+          if (providerError?.partialUsage && quotaReservation) {
+            await finalizeAIQuota(
+              context.env,
+              quotaReservation,
+              providerError.partialUsage,
+              quotaInputText,
+              providerError.quotaOutputText || '',
+            ).catch(quotaError => {
+              console.error('[OVYX PARTIAL AI USAGE]', quotaError?.message || quotaError);
+            });
+          } else if (quotaReservation) {
+            await refundDailyPrompt(context.env, quotaReservation);
+          }
+          throw providerError;
+        }
+
+        const quota = await finalizeAIQuota(
+          context.env,
+          quotaReservation,
+          streamedResult.rawUsage || null,
+          quotaInputText,
+          streamedResult.text || '',
+        );
+        let historySaved = false;
+        try {
+          await saveChatTurn({
+            env: context.env,
+            userId: user.sub,
+            conversationId,
+            messages,
+            result: streamedResult,
+            requestId: currentRequestId,
+            requestedProvider: streamedResult.requestedProvider,
+          });
+          historySaved = true;
+        } catch (historyError) {
+          console.error('[OVYX CHAT HISTORY]', historyError?.message || historyError);
+        }
+
+        const structured = parseStructured(streamedResult.text);
+        const structuredFields = {};
+        if (structured && typeof structured === 'object') {
+          for (const key of ['project', 'updatedProject', 'files', 'fileEdits', 'patch', 'html', 'code', 'text', 'summary', 'message', 'answer']) {
+            if (Object.prototype.hasOwnProperty.call(structured, key)) structuredFields[key] = structured[key];
+          }
+        }
+        if (structured && typeof structured.text === 'string') {
+          if (!structuredFields.message) structuredFields.message = structured.text;
+          if (!structuredFields.answer) structuredFields.answer = structured.text;
+        }
+        send('complete', {
+          ok: true,
+          text: streamedResult.text,
+          answer: streamedResult.text,
+          ...structuredFields,
+          data: structured,
+          provider: streamedResult.provider,
+          model: streamedResult.model,
+          usage: streamedResult.rawUsage || null,
+          quota,
+          requestedProvider: streamedResult.requestedProvider,
+          routedProvider: streamedResult.routedProvider,
+          scopedWebStudioEdit,
+          conversationId,
+          experience,
+          websiteEngine: websiteEngineClientSummary(websiteEnginePlan),
+          history: { saved: historySaved },
+        });
+      });
+    }
 
     try {
       const generation = await runWebsiteGeneration({

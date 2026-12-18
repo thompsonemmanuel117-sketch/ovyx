@@ -91,6 +91,9 @@ async function callCloudflareWorkersAI(env, options = {}) {
     maxTokens: options.maxTokens,
     timeoutMs: options.timeoutMs,
     disableThinking: options.disableThinking === true,
+    stream: options.stream === true,
+    onToken: typeof options.onToken === 'function' ? options.onToken : null,
+    signal: options.signal || null,
   });
   const text = String(guarded?.text || '').trim();
   if (!text) {

@@ -593,8 +593,94 @@ function emptyOutputFailureCode(result) {
   return 'OVYX_AI_CLOUDFLARE_RESPONSE_SHAPE_UNSUPPORTED';
 }
 
+export async function consumeCloudflareAIStream(stream, onToken, signal) {
+  if (!stream || typeof stream.getReader !== 'function') {
+    throw Object.assign(new Error('Cloudflare Workers AI did not return a readable token stream.'), {
+      status: 503, code: 'OVYX_AI_CLOUDFLARE_STREAM_UNAVAILABLE',
+    });
+  }
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let text = '';
+  let usage = null;
+  let finished = false;
+  let cancelPromise = null;
+  const abort = () => {
+    if (cancelPromise) return;
+    try { cancelPromise = reader.cancel(signal?.reason || 'Request cancelled').catch(() => {}); }
+    catch { cancelPromise = Promise.resolve(); }
+  };
+  if (signal?.aborted) abort();
+  else signal?.addEventListener('abort', abort, { once: true });
+  const emit = async (raw) => {
+    const data = String(raw || '').trim();
+    if (!data || data === '[DONE]') return;
+    let event;
+    try { event = JSON.parse(data); } catch { return; }
+    const delta = typeof event.response === 'string'
+      ? event.response
+      : typeof event.token === 'string'
+        ? event.token
+        : typeof event.choices?.[0]?.delta?.content === 'string'
+          ? event.choices[0].delta.content
+          : typeof event.choices?.[0]?.text === 'string'
+            ? event.choices[0].text
+            : '';
+    if (delta) {
+      text += delta;
+      if (typeof onToken === 'function') await onToken(delta);
+    }
+    const reportedUsage = event.usage || event.result?.usage;
+    if (reportedUsage && typeof reportedUsage === 'object') usage = reportedUsage;
+  };
+  try {
+    while (!finished) {
+      if (signal?.aborted) throw Object.assign(new Error('AI request was cancelled.'), { name: 'AbortError', status: 408 });
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const frames = buffer.split(/\r?\n\r?\n/);
+      buffer = frames.pop() || '';
+      for (const frame of frames) {
+        for (const line of frame.split(/\r?\n/)) {
+          if (line.startsWith('data:')) await emit(line.slice(5));
+        }
+      }
+    }
+    buffer += decoder.decode();
+    if (buffer.trim()) {
+      for (const line of buffer.split(/\r?\n/)) {
+        if (line.startsWith('data:')) await emit(line.slice(5));
+      }
+    }
+  } catch (error) {
+    if (!cancelPromise) {
+      try { cancelPromise = reader.cancel(error).catch(() => {}); }
+      catch { cancelPromise = Promise.resolve(); }
+    }
+    if (cancelPromise) await cancelPromise;
+    if (error && typeof error === 'object') {
+      error.partialText = text;
+      error.partialUsage = usage;
+    }
+    throw error;
+  } finally {
+    signal?.removeEventListener('abort', abort);
+    if (signal?.aborted && cancelPromise) await cancelPromise;
+    try { reader.releaseLock(); } catch {}
+  }
+  if (signal?.aborted) {
+    const error = Object.assign(new Error('AI request was cancelled.'), { name: 'AbortError', status: 408 });
+    error.partialText = text;
+    error.partialUsage = usage;
+    throw error;
+  }
+  return { text, usage };
+}
+
 export async function runCloudflareFreeInference(env, {
-  authUser = null, messages = null, system = '', user = '', maxTokens = 1024, timeoutMs = 45000, disableThinking = false,
+  authUser = null, messages = null, system = '', user = '', maxTokens = 1024, timeoutMs = 45000, disableThinking = false, stream = false, onToken = null, signal = null,
 } = {}) {
   if (!isCloudflareWorkersAIGuardedMode(env)) throw fail(503, 'OVYX_AI_ENGINE_MODE_NOT_CONFIGURED', 'OVYX guarded Cloudflare AI mode is not enabled.');
   if (!env?.AI || typeof env.AI.run !== 'function') throw fail(503, 'OVYX_NATIVE_AI_NOT_CONFIGURED', 'OVYX AI is not connected yet. Please try again later.');
@@ -634,20 +720,46 @@ export async function runCloudflareFreeInference(env, {
     const usesQwen3ReasoningControls =
       disableThinking && OVYX_CLOUDFLARE_FREE_MODEL === '@cf/qwen/qwen3-30b-a3b-fp8';
     inferenceDispatched = true;
+    const controller = new AbortController();
+    const forwardAbort = () => { try { controller.abort(signal?.reason || 'Request cancelled'); } catch {} };
+    if (signal?.aborted) forwardAbort();
+    else signal?.addEventListener('abort', forwardAbort, { once: true });
     const pending = Promise.resolve(env.AI.run(OVYX_CLOUDFLARE_FREE_MODEL, {
       messages: bounded,
       max_tokens: outputTokens,
       temperature: disableThinking ? 0 : 0.2,
-      stream: false,
+      stream: stream === true,
       ...(usesQwen3ReasoningControls ? {
         chat_template_kwargs: { enable_thinking: false },
         reasoning_effort: null,
       } : {}),
-    }));
-    result = await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(Object.assign(new Error('AI request timed out.'), { name: 'TimeoutError', status: 504 })), timeout);
-      pending.then(value => { clearTimeout(timer); resolve(value); }, error => { clearTimeout(timer); reject(error); });
-    });
+    }, { signal: controller.signal }));
+    let timer;
+    try {
+      const modelOutput = await new Promise((resolve, reject) => {
+        timer = setTimeout(() => {
+          try { controller.abort('AI request timed out'); } catch {}
+          reject(Object.assign(new Error('AI request timed out.'), { name: 'TimeoutError', status: 504 }));
+        }, timeout);
+        pending.then(value => { clearTimeout(timer); resolve(value); }, error => { clearTimeout(timer); reject(error); });
+      });
+      if (stream === true) {
+        timer = setTimeout(() => {
+          try { controller.abort('AI request timed out'); } catch {}
+        }, timeout);
+        try {
+          const streamed = await consumeCloudflareAIStream(modelOutput, onToken, controller.signal);
+          result = { text: streamed.text, usage: streamed.usage };
+        } finally {
+          clearTimeout(timer);
+        }
+      } else {
+        result = modelOutput;
+      }
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', forwardAbort);
+    }
   } catch (error) {
     // A dispatched request can consume inference even when it errors or times
     // out. Convert the reservation to a conservative consumed amount so it does
@@ -656,7 +768,12 @@ export async function runCloudflareFreeInference(env, {
     if (isCloudflareDailyFreeLimitError(error)) {
       await recordCloudflareFreeExhaustion(env, 'cloudflare-daily-free-allocation');
     }
-    throw safeProviderError(error);
+    const safe = safeProviderError(error);
+    if (stream === true && typeof error?.partialText === 'string') {
+      safe.partialUsage = tokenCounts(error.partialUsage, bounded, error.partialText);
+      safe.quotaOutputText = String(error.partialText);
+    }
+    throw safe;
   }
   const text = outputText(result);
   const rawUsage = result?.usage || result?.result?.usage;

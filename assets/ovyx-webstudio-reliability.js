@@ -418,7 +418,7 @@
   function installBuildArtifactGuard(studio) {
     if (typeof studio.callAI !== 'function' || studio.callAI.__ovyxBuildArtifactGuard) return;
     var originalCallAI = studio.callAI;
-    async function guardedCallAI(payload, token) {
+    async function guardedCallAI(payload, token, onToken) {
       var isBuild = String(payload && payload.mode || '').toLowerCase() === 'build';
       var baseProject = clone(window.KernelState && window.KernelState.activeProject || {});
       var baselineFiles = {};
@@ -433,7 +433,7 @@
         project: requestPayload.project || priorContext.project || window.KernelState && window.KernelState.activeProject || null,
         files: requestPayload.files || priorContext.files || (studio.graph && studio.graph.files) || null
       });
-      var result = await originalCallAI.call(this, requestPayload, token);
+      var result = await originalCallAI.call(this, requestPayload, token, onToken);
       if (!isBuild) return result;
       if (result && result.scopedWebStudioEdit === true) {
         var edits = result.files || result.fileEdits || result.patch && result.patch.files || {};

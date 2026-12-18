@@ -120,10 +120,11 @@ export async function readJson(
 
 export function sseResponse(run) {
   const encoder = new TextEncoder();
+  const abortController = new AbortController();
+  let closed = false;
 
   const stream = new ReadableStream({
     async start(controller) {
-      let closed = false;
 
       const close = () => {
         if (!closed) {
@@ -145,11 +146,16 @@ export function sseResponse(run) {
             ? data
             : JSON.stringify(data);
 
-        controller.enqueue(
-          encoder.encode(
-            `event: ${event}\ndata: ${payload}\n\n`
-          )
-        );
+        try {
+          controller.enqueue(
+            encoder.encode(
+              `event: ${event}\ndata: ${payload}\n\n`
+            )
+          );
+        } catch {
+          closed = true;
+          try { abortController.abort('Client disconnected'); } catch {}
+        }
       };
 
       try {
@@ -157,7 +163,7 @@ export function sseResponse(run) {
           ts: Date.now(),
         });
 
-        await run(send);
+        await run(send, abortController.signal);
       } catch (err) {
         send('error', {
           error:
@@ -176,7 +182,10 @@ export function sseResponse(run) {
       }
     },
 
-    cancel() {},
+    cancel(reason) {
+      closed = true;
+      try { abortController.abort(reason || 'Client disconnected'); } catch {}
+    },
   });
 
   return new Response(stream, {

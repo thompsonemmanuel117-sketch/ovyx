@@ -100,7 +100,18 @@ try {
       const state = window.OVYXTemplateLibrary?.state;
       return state && state.loading === false && state.count === 3;
     }, null, { timeout: 20000 });
-    await page.evaluate(() => window.OVYXTemplateLibrary.render());
+    await page.evaluate(() => {
+      window.OVYXTemplateLibrary.render();
+      // Reassert the destination after authenticated catalogue loading completes.
+      window.Router?.go?.('templates');
+    });
+    await page.waitForFunction(() => {
+      const view = document.getElementById('view-templates');
+      const feed = document.getElementById('templates-catalog-feed');
+      return window.KernelState?.activeView === 'templates'
+        && view && !view.classList.contains('hidden')
+        && feed && getComputedStyle(feed).visibility === 'visible';
+    }, null, { timeout: 10000 });
     try {
       await page.waitForFunction(() => document.querySelectorAll('#templates-catalog-feed [data-template-card]').length === 3, null, { timeout: 20000 });
     } catch (error) {

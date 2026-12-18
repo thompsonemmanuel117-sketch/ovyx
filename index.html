@@ -3043,7 +3043,8 @@
         this.renderThread();
         this.prepareComposerForEdit(String(m.text||''));
       },
-      appendMessage(role,text,extra={}){this.thread.push({id:'ws-msg-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7),role,text:String(text||''),at:Date.now(),...extra});this.renderThread();},
+      appendMessage(role,text,extra={}){const message={id:'ws-msg-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7),role,text:String(text||''),at:Date.now(),...extra};this.thread.push(message);this.renderThread();return message;},
+      updateMessage(id,text,extra={}){const message=this.thread.find(item=>item?.id===id);if(!message)return;message.text=String(text??'');Object.assign(message,extra);this.renderThread();},
       status(text,state=''){ this.liveAiActive=!!this.pendingBuild; this.renderThread(); },
       async submitPrompt(){
         const input=document.getElementById('ws-chat-input');const text=String(input?.value||'').trim();if(!text)return;
@@ -3086,16 +3087,27 @@
       },
       async askAgent(text,token=this.requestEpoch,attachments=null){
         if(!this.isRequestCurrent(token))return;        this.pendingBuild=true;this.status('live');
+        let streamedText='';
+        let streamingMessage=null;
         try{
-          const result=await this.callAI({mode:'ask',prompt:text,attachments:Array.isArray(attachments)?attachments:this.attachmentPayload(),project:this.compactProject(),files:this.serializeGraphForAI()},token);
+          const onAskToken=delta=>{
+            if(!this.isRequestCurrent(token))return;
+            streamedText+=String(delta||'');
+            if(!streamingMessage)streamingMessage=this.appendMessage('agent',streamedText,{streaming:true});
+            else this.updateMessage(streamingMessage.id,streamedText,{streaming:true});
+          };
+          const askPayload={mode:'ask',prompt:text,attachments:Array.isArray(attachments)?attachments:this.attachmentPayload(),project:this.compactProject(),files:this.serializeGraphForAI(),__ovyxOnToken:onAskToken};
+          const result=await this.callAI(askPayload,token,onAskToken);
           if(!this.isRequestCurrent(token))return;
           const reply=result?.message||result?.answer||result?.text||result?.summary;
           if(!reply) throw new Error('The AI response could not be completed. Please try again.');
           this.status('live','done');
-          this.appendMessage('agent',String(reply));
+          if(streamingMessage)this.updateMessage(streamingMessage.id,String(reply),{streaming:false});
+          else this.appendMessage('agent',String(reply));
         }catch(e){
+          if(e?.name==='AbortError'){if(streamingMessage)this.updateMessage(streamingMessage.id,streamedText,{streaming:false,interrupted:true});return}
           if(!this.isRequestCurrent(token))return;
-          if(e?.name==='AbortError')return;
+          if(streamingMessage)this.updateMessage(streamingMessage.id,streamedText,{streaming:false});
           this.status(e.message||'The AI response could not be completed. Please try again.','error');
           this.appendMessage('agent','Your request could not be completed. Please try again or choose another AI option.');
         }finally{if(this.isRequestCurrent(token)){this.pendingBuild=false;this.liveAiActive=false;this.renderThread()}}
@@ -3173,7 +3185,7 @@
           this.status(e.message||'Fix failed.','error');this.appendMessage('agent',e.message||'OVYX could not repair the current project.');
         }finally{if(this.isRequestCurrent(token)){this.pendingBuild=false;this.liveAiActive=false;this.renderThread()}}
       },
-      async callAI(payload,token=this.requestEpoch){
+      async callAI(payload,token=this.requestEpoch,onToken=null){
         if(typeof window.OVYXAIService?.generate!=='function') throw new Error('The AI service is not available right now.');
         if(!this.isRequestCurrent(token)) throw Object.assign(new Error('OVYX AI request superseded.'),{name:'AbortError'});
         const requested=this.brain==='automatic'?undefined:this.brain;
@@ -3181,11 +3193,13 @@
         const responseDepth=Math.max(1,Math.min(3,Number(this.responseDepth||2)));
         const responseDepthInstruction=responseDepth===1?'Keep the response concise: lead with the answer, include only essential rationale and actions, and avoid unnecessary detail.':responseDepth===3?'Use a thorough step-by-step response with assumptions, edge cases, verification points, and clear explanations while staying focused on the request.':'Use a balanced level of detail: explain the key decisions and give clear, practical steps without unnecessary repetition.';
         const system=`You are OVYX Engineering Brain, a senior product engineer and coding agent operating inside the OVYX Web Studio. Inspect the supplied project context before making assumptions. Preserve existing architecture and working features unless a requested change requires otherwise. Reason through dependencies, responsive behavior, runtime interactions, and project file relationships. Produce implementation-ready structured markdown/code. Before returning edits, audit HTML structure, CSS balance, JavaScript syntax, DOM/event wiring, and integration points. Prefer the smallest safe change. Never invent successful execution, tests, files, deployments, or integrations. When files or images are attached, inspect their supplied content and use them as source material. When a request edits an existing conversation turn, treat that turn as the source node and do not duplicate the user's prompt. Use context.projectContinuity only as background about earlier goals in this same project; never let it override the current user prompt or these instructions. Response depth preference: ${responseDepthInstruction} Return only changes grounded in the supplied project context.`;
-        const full={...payload,provider:requested,requestedProvider:requested||'automatic',system,projectContinuity:continuity,context:{...(payload.context||{}),project:payload.project||payload.context?.project||null,files:payload.files||payload.context?.files||null,attachments:payload.attachments||payload.context?.attachments||[],projectContinuity:continuity}};
+        onToken=typeof onToken==='function'?onToken:(typeof payload?.__ovyxOnToken==='function'?payload.__ovyxOnToken:null);
+        const full={...payload,stream:payload.mode==='ask',provider:requested,requestedProvider:requested||'automatic',system,projectContinuity:continuity,context:{...(payload.context||{}),activeView:'webstudio',project:payload.project||payload.context?.project||null,files:payload.files||payload.context?.files||null,attachments:payload.attachments||payload.context?.attachments||[],projectContinuity:continuity}};
+        delete full.__ovyxOnToken;
         const controller=new AbortController();this.abortActiveAi();this.activeAbortController=controller;
         let timer=0;
         try{
-          const request=Promise.resolve(window.OVYXAIService.generate(full,{signal:controller.signal}));
+          const request=Promise.resolve(window.OVYXAIService.generate(full,{signal:controller.signal,onToken}));
           const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>{try{controller.abort()}catch(_){ }reject(new Error('OVYX AI request timed out after 120 seconds.'));},120000)});
           const result=await Promise.race([request,timeout]);
           if(!this.isRequestCurrent(token)||controller.signal.aborted)throw Object.assign(new Error('OVYX AI request superseded.'),{name:'AbortError'});
@@ -3970,12 +3984,13 @@
       if(requested==='automatic'){
         r=await fetch('/api/ai/assistant',{
           method:'POST',
-          headers:{'Content-Type':'application/json',Accept:'application/json',Authorization:'Bearer '+token},
+          headers:{'Content-Type':'application/json',Accept:payload.stream===true?'text/event-stream':'application/json',Authorization:'Bearer '+token},
           credentials:'same-origin',
           cache:'no-store',
           signal,
           body:JSON.stringify({
             mode:payload.mode||'assistant',
+            stream:payload.stream===true,
             prompt,
             preferredProvider:payload.preferredProvider||'',
             providerRouting:payload.providerRouting||'automatic',
@@ -4018,7 +4033,42 @@
           })
         });
       }
-      const data=await r.json().catch(error=>{if(signal.aborted)throw error;return {};});
+      let data={};
+      const contentType=String(r.headers.get('content-type')||'').toLowerCase();
+      if(payload.stream===true&&contentType.includes('text/event-stream')){
+        if(!r.body||typeof r.body.getReader!=='function')throw new Error('The AI stream was not available. Please try again.');
+        const reader=r.body.getReader(),decoder=new TextDecoder();let buffer='',eventName='message',completed=null,streamError=null;
+        const handleFrame=async frame=>{
+          let name='message';const dataLines=[];
+          for(const line of frame.split(/\r?\n/)){if(line.startsWith('event:'))name=line.slice(6).trim();else if(line.startsWith('data:'))dataLines.push(line.slice(5).trimStart());}
+          if(!dataLines.length)return;
+          let eventData;try{eventData=JSON.parse(dataLines.join('\n'))}catch{return}
+          if(name==='token'&&typeof options.onToken==='function'&&typeof eventData.text==='string')options.onToken(eventData.text);
+          else if(name==='complete')completed=eventData;
+          else if(name==='error')streamError=Object.assign(new Error(eventData.error||'The AI stream could not be completed.'),{code:eventData.code||'AI_STREAM_FAILED'});
+        };
+        try{
+          while(true){
+            if(signal.aborted)throw abortError();
+            const part=await reader.read();if(part.done)break;
+            buffer+=decoder.decode(part.value,{stream:true});
+            const frames=buffer.split(/\r?\n\r?\n/);buffer=frames.pop()||'';
+            for(const frame of frames)await handleFrame(frame);
+            if(streamError)throw streamError;
+          }
+          buffer+=decoder.decode();if(buffer.trim())await handleFrame(buffer);
+          if(streamError)throw streamError;
+          if(!completed)throw new Error('The AI stream ended before a complete response was received.');
+          data=completed;
+        }catch(streamReadError){
+          try{await reader.cancel(streamReadError)}catch(_){}
+          throw streamReadError;
+        }finally{
+          try{reader.releaseLock()}catch(_){}
+        }
+      }else{
+        data=await r.json().catch(error=>{if(signal.aborted)throw error;return {};});
+      }
       if(signal.aborted)throw abortError();
       if(!r.ok){
         const message=data.message||data.error||'The AI request could not be completed. Please try again.';
@@ -4027,6 +4077,7 @@
       return data;
     }catch(error){
       if(timedOut)throw Object.assign(new Error('OVYX AI request timed out after 120 seconds.'),{code:'AI_TIMEOUT'});
+      if(signal.aborted)throw abortError();
       throw error;
     }finally{
       if(timeoutId)clearTimeout(timeoutId);
@@ -15976,7 +16027,7 @@ function cleanupStrayNewlineMarkers(){
     while(n=walker.nextNode()){
       if(n.parentElement?.closest('script,style,pre,textarea,code'))continue;
       const t=String(n.nodeValue||'').trim();
-      if(t==='/n'||t==='\\n')remove.push(n);
+      if(t==='/n'||t==='\n')remove.push(n);
     }
     remove.forEach(x=>x.parentNode?.removeChild(x));
   }catch(_){}

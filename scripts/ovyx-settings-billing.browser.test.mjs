@@ -63,33 +63,41 @@ try {
       return authorization === 'Bearer billing-token-a' ? 'A'
         : authorization === 'Bearer billing-token-b' ? 'B' : 'unknown';
     };
+    let pendingUsageRequests = 0;
+    let lastUsageRequestAt = Date.now();
     const respond = async (route, path, hold) => {
       const request = route.request();
       const account = accountFrom(request);
+      const isUsageRequest = path === '/api/tokens/balance';
       requests.push({ path, account, method: request.method() });
-      if (hold) await hold();
-      let body;
-      if (path === '/api/payments/status') {
-        body = { ok: true, subscription: { planTier: account === 'A' ? 'free' : 'pro', status: 'active' }, serverAuthoritative: true };
-      } else if (path === '/api/payments/history') {
-        body = { ok: true, payments: [{ reference: 'payment-account-' + account, plan: account === 'A' ? 'free' : 'pro', amount: account === 'A' ? 0 : 20, currency: 'USD', status: 'success', createdAt: '2026-12-01T12:00:00.000Z' }], checkedAt: new Date().toISOString() };
-      } else {
-        body = {
-          ok: true,
-          plan: account === 'A' ? 'free' : 'pro',
-          monthlyLimit: account === 'A' ? 50000 : 2000,
-          current_monthly_tokens: account === 'A' ? 0 : 1800,
-          daily_prompts_allowance: account === 'A' ? 0 : 12,
-          boosterTokens: account === 'A' ? 0 : 300,
-          checkedAt: new Date().toISOString(),
-        };
+      if (isUsageRequest) { pendingUsageRequests += 1; lastUsageRequestAt = Date.now(); }
+      try {
+        if (hold) await hold();
+        let body;
+        if (path === '/api/payments/status') {
+          body = { ok: true, subscription: { planTier: account === 'A' ? 'free' : 'pro', status: 'active' }, serverAuthoritative: true };
+        } else if (path === '/api/payments/history') {
+          body = { ok: true, payments: [{ reference: 'payment-account-' + account, plan: account === 'A' ? 'free' : 'pro', amount: account === 'A' ? 0 : 20, currency: 'USD', status: 'success', createdAt: '2026-12-01T12:00:00.000Z' }], checkedAt: new Date().toISOString() };
+        } else {
+          body = {
+            ok: true,
+            plan: account === 'A' ? 'free' : 'pro',
+            monthlyLimit: account === 'A' ? 50000 : 2000,
+            current_monthly_tokens: account === 'A' ? 0 : 1800,
+            daily_prompts_allowance: account === 'A' ? 0 : 12,
+            boosterTokens: account === 'A' ? 0 : 300,
+            checkedAt: new Date().toISOString(),
+          };
+        }
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json; charset=utf-8',
+          headers: { 'cache-control': 'no-store' },
+          body: JSON.stringify(body),
+        });
+      } finally {
+        if (isUsageRequest) { pendingUsageRequests = Math.max(0, pendingUsageRequests - 1); lastUsageRequestAt = Date.now(); }
       }
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json; charset=utf-8',
-        headers: { 'cache-control': 'no-store' },
-        body: JSON.stringify(body),
-      });
     };
     await page.route('**/api/payments/status', route => respond(route, '/api/payments/status', accountFrom(route.request()) === 'A' ? () => billingAGate : null));
     await page.route('**/api/payments/history', route => respond(route, '/api/payments/history', accountFrom(route.request()) === 'A' ? () => billingAGate : null));
@@ -197,10 +205,21 @@ try {
       window.dispatchEvent(new CustomEvent('firebase-auth-state-ready',{detail:{user:window.firebase?.auth?.()?.currentUser||null}}));
     });
     await waitFor(() => requests.slice(beforeUsageRequests).some(item => item.path === '/api/tokens/balance' && item.account === 'B'), '[' + target.name + '] Account B Usage request');
-    const usageMeter = page.locator('#set-token-meter');
+    const usageMeter = page.locator('[data-settings-panel="usage"]:visible #set-token-meter').first();
     try {
       await page.waitForFunction(() => {
-        const text = document.getElementById('set-token-meter')?.textContent || '';
+        const visibleUsageText = () => {
+          const meters = Array.from(document.querySelectorAll('[data-settings-panel="usage"] #set-token-meter'));
+          const meter = meters.find(node => {
+            for (let current = node; current && current.nodeType === 1; current = current.parentElement) {
+              const style = getComputedStyle(current);
+              if (current.hidden || current.getAttribute('aria-hidden') === 'true' || style.display === 'none' || style.visibility === 'hidden') return false;
+            }
+            return node.getClientRects().length > 0;
+          });
+          return meter?.textContent || '';
+        };
+        const text = visibleUsageText();
         return /200 used \/ 2,000|1,800\s*\/\s*2,000\s*left/i.test(text);
       }, null, { timeout: 15000 });
     } catch (error) {
@@ -217,8 +236,23 @@ try {
     }
     if (releaseUsageA) releaseUsageA();
     holdUsageA = false;
-    await page.waitForTimeout(150);
-    const finalUsageText = await usageMeter.innerText();
+    // Wait until every Account A/B quota response has actually completed and
+    // no delayed auth-refresh request is still entering the fixture. Otherwise
+    // the test can read the brief Loading state between two valid Account B
+    // refreshes and mistake that transient state for a stale Account A write.
+    await waitFor(() => pendingUsageRequests === 0 && Date.now() - lastUsageRequestAt >= 200,
+      '[' + target.name + '] all account quota responses to settle', 15000);
+    const finalUsageText = await page.evaluate(() => {
+      const meters = Array.from(document.querySelectorAll('[data-settings-panel="usage"] #set-token-meter'));
+      const meter = meters.find(node => {
+        for (let current = node; current && current.nodeType === 1; current = current.parentElement) {
+          const style = getComputedStyle(current);
+          if (current.hidden || current.getAttribute('aria-hidden') === 'true' || style.display === 'none' || style.visibility === 'hidden') return false;
+        }
+        return node.getClientRects().length > 0;
+      });
+      return meter?.textContent || '';
+    });
     // The Usage panel may present the same server balance as either used
     // tokens (200 / 2,000) or remaining tokens (1,800 / 2,000 left).
     // Both represent Account B's fixture balance; Account A's 50,000-token
