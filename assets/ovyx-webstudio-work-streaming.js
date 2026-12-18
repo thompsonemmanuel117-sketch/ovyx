@@ -70,6 +70,36 @@
     }
     createAIPlan.__ovyxAIPlanMode = true;
     studio.createPlan = createAIPlan;
+
+    if (typeof studio.runPlan === 'function' && !studio.runPlan.__ovyxPlanBuildProgress) {
+      var originalRunPlan = studio.runPlan;
+      async function runPlanWithProgress() {
+        var startedAt = Date.now();
+        try {
+          var result = await originalRunPlan.apply(this, arguments);
+          var project = window.KernelState && window.KernelState.activeProject || {};
+          var verifiedAt = Date.parse(String(project.ovyxBuildVerifiedAt || ''));
+          var verified = project.ovyxBuildState === 'verified' && Number.isFinite(verifiedAt) && verifiedAt >= startedAt - 1000;
+          window.dispatchEvent(new CustomEvent('ovyx:webstudio-build-stage', {
+            detail: {
+              stage: verified ? 'build-verified' : 'build-failed',
+              status: verified ? 'success' : 'warning',
+              message: verified
+                ? 'The approved plan was implemented and the project checks passed.'
+                : 'The plan was submitted, but a verified build was not recorded. Review the latest Web Studio result before treating it as complete.'
+            }
+          }));
+          return result;
+        } catch (error) {
+          window.dispatchEvent(new CustomEvent('ovyx:webstudio-build-stage', {
+            detail: { stage: 'build-failed', status: 'error', message: 'The approved plan could not be completed.' }
+          }));
+          throw error;
+        }
+      }
+      runPlanWithProgress.__ovyxPlanBuildProgress = true;
+      studio.runPlan = runPlanWithProgress;
+    }
     return true;
   }
 
