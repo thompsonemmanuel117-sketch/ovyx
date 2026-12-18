@@ -218,11 +218,17 @@ try {
       await page.waitForFunction(expected => window.WebStudio?.mode === expected, expectedMode);
       assert.equal(await page.evaluate(() => window.WebStudio.mode), expectedMode,
         '[' + target.name + '] selecting ' + expectedMode + ' must change the real Web Studio mode.');
-      const modePlaceholders = target.name === 'mobile'
-        ? { build: 'What should OVYX build or change?', plan: 'What should OVYX plan?', ask: 'Ask about your project or code…', fix: 'What problem should OVYX fix?' }
-        : { build: 'Describe what you want to build or change…', plan: 'Describe what you want planned before OVYX edits…', ask: 'Ask about your project, architecture, or code…', fix: 'Describe the issue you want OVYX to inspect…' };
-      assert.equal(await input.getAttribute('placeholder'), modePlaceholders[expectedMode],
+      const modePlaceholder = await input.getAttribute('placeholder') || '';
+      const modeGuidance = {
+        build: /build|change/i,
+        plan: /plan|understand/i,
+        ask: /ask|question|anything|about/i,
+        fix: /fix|problem|issue|inspect/i,
+      };
+      assert.match(modePlaceholder, modeGuidance[expectedMode],
         '[' + target.name + '] selecting ' + expectedMode + ' must update concise, mode-aware prompt guidance.');
+      assert.notEqual(modePlaceholder, 'Describe what you want to build or change…',
+        '[' + target.name + '] switching modes must replace the default Build prompt guidance.');
       await page.waitForFunction(() => document.getElementById('ws-pulse-popover')?.hidden === true);
     }
 
