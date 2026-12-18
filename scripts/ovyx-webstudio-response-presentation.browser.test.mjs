@@ -143,6 +143,19 @@ try {
     await likeAction.click();
     assert.equal(await likeAction.getAttribute('aria-pressed'), 'true',
       '[' + target.name + '] users must be able to give response feedback.');
+    await page.evaluate(() => {
+      const W = window.WebStudio;
+      W.thread = [];
+      const message = W.appendMessage('agent', '', { streaming: true });
+      window.__ovyxStreamPaintMessageId = message.id;
+      W.updateMessage(message.id, 'OVYX is progressively streaming this answer.', { streaming: true });
+    });
+    await page.waitForFunction(() => document.querySelector('#ws-agent-thread .ovyx-ws-msg.agent .ovyx-ws-msg-body')?.textContent.includes('progressively streaming'),
+      null, { timeout: 10000 });
+    await page.evaluate(() => window.WebStudio.updateMessage(window.__ovyxStreamPaintMessageId, 'OVYX finished streaming this answer.', { streaming: false }));
+    assert.match(await page.locator('#ws-agent-thread .ovyx-ws-msg.agent .ovyx-ws-msg-body').last().innerText(), /finished streaming/,
+      '[' + target.name + '] the final non-streaming answer must replace the live text cleanly.');
+
 
     // Failures must be explicit and must never be styled as verified success.
     await page.evaluate(() => {
