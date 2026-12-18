@@ -5,7 +5,8 @@
 
   function installServiceStreaming() {
     var service = window.OVYXAIService;
-    if (!service || typeof service.generate !== 'function' || service.generate.__ovyxWorkStreaming) return false;
+    if (!service || typeof service.generate !== 'function') return false;
+    if (service.generate.__ovyxWorkStreaming) return true;
     var originalGenerate = service.generate;
     function generateWithWorkStreaming(payload, options) {
       var request = payload && typeof payload === 'object' ? payload : {};
@@ -24,8 +25,9 @@
 
   function installPlanMode() {
     var studio = window.WebStudio;
-    if (!studio || typeof studio.createPlan !== 'function' || studio.createPlan.__ovyxAIPlanMode) return false;
+    if (!studio || typeof studio.createPlan !== 'function') return false;
 
+    if (!studio.createPlan.__ovyxAIPlanMode) {
     async function createAIPlan(prompt, attachments) {
       var text = String(prompt || '').trim();
       if (!text) return false;
@@ -72,6 +74,7 @@
     }
     createAIPlan.__ovyxAIPlanMode = true;
     studio.createPlan = createAIPlan;
+    }
 
     if (typeof studio.runPlan === 'function' && !studio.runPlan.__ovyxPlanBuildProgress) {
       var originalRunPlan = studio.runPlan;
