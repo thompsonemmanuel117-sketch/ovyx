@@ -382,9 +382,9 @@ When discussing project changes, distinguish recommendations from changes actual
     ].filter(Boolean).join('\n\n');
     let quotaOutputText = '';
 
-    // Token streaming is intentionally limited to Web Studio Ask. Build/Fix and
-    // structured website generation retain their existing complete-response
-    // contract until their multi-call JSON pipeline has its own event protocol.
+    // Ask streams conversational text. Build/Fix/Plan stream only validated
+    // user-facing text fields and server progress events; generated source remains
+    // atomic until the structured response is complete and safe to apply.
     const streamAsk = payload.stream === true && isWebStudio && mode === 'ask' && !personalAIConnectionActive;
     if (streamAsk) {
       return sseResponse(async (send, signal) => {
