@@ -134,6 +134,34 @@ try {
     await page.locator('#ws-agent-thread .ovyx-ws-completion').waitFor({ state: 'visible', timeout: 10000 });
     assert.match(await page.locator('#ws-agent-thread .ovyx-ws-completion').innerText(), /Changes applied and checks passed/);
     assert.match(await page.locator('#ws-agent-thread .ovyx-ws-completion').innerText(), /index\.html/);
+    assert.equal(await page.locator('#ws-agent-thread [data-ws-thread-index="-1"]').count(), 0,
+      '[' + target.name + '] duplicate onboarding content must not return after a response render.');
+    const completedMessage = page.locator('#ws-agent-thread .ovyx-ws-msg.agent').filter({ hasText: 'The website update is complete.' }).last();
+    assert.equal(await completedMessage.locator('.ovyx-ws-message-time').count(), 1,
+      '[' + target.name + '] assistant messages must display their existing timestamp.');
+    // Existing message actions are revealed by selecting the message bubble.
+    // Verify the real Copy Text action instead of assuming unimplemented
+    // thumbs-up/down controls exist in this version of the chat UI.
+    await completedMessage.scrollIntoViewIfNeeded();
+    await completedMessage.click();
+    const messageActions = completedMessage.locator('.ovyx-ws-msg-actions');
+    await messageActions.waitFor({ state: 'visible', timeout: 10000 });
+    const copyAction = messageActions.locator('[data-ws-copy-msg]');
+    assert.equal(await copyAction.isVisible(), true,
+      '[' + target.name + '] the existing message Copy Text action must remain available.');
+    await page.evaluate(() => {
+      const W = window.WebStudio;
+      W.thread = [];
+      const message = W.appendMessage('agent', '', { streaming: true });
+      window.__ovyxStreamPaintMessageId = message.id;
+      W.updateMessage(message.id, 'OVYX is progressively streaming this answer.', { streaming: true });
+    });
+    await page.waitForFunction(() => document.querySelector('#ws-agent-thread .ovyx-ws-msg.agent .ovyx-ws-msg-body')?.textContent.includes('progressively streaming'),
+      null, { timeout: 10000 });
+    await page.evaluate(() => window.WebStudio.updateMessage(window.__ovyxStreamPaintMessageId, 'OVYX finished streaming this answer.', { streaming: false }));
+    assert.match(await page.locator('#ws-agent-thread .ovyx-ws-msg.agent .ovyx-ws-msg-body').last().innerText(), /finished streaming/,
+      '[' + target.name + '] the final non-streaming answer must replace the live text cleanly.');
+
 
     // Failures must be explicit and must never be styled as verified success.
     await page.evaluate(() => {

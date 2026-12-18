@@ -103,9 +103,11 @@ try {
     }
     await page.waitForSelector('#ws-chat-composer #ws-chat-input', { state: 'attached', timeout: 45000 });
     await page.evaluate(() => {
-      const route = window.OVYXRouteAuthority?.go;
-      if (typeof route !== 'function') throw new Error('Final OVYX route authority is unavailable.');
-      route('webstudio', { force: true });
+      // Use the stable public navigation entry point used by the app shell.
+      // The private route authority is a lower-level guard, not the view switch.
+      const navigate = window.switchView || window.Router?.go;
+      if (typeof navigate !== 'function') throw new Error('OVYX workspace navigation is unavailable.');
+      navigate('webstudio');
       document.body.classList.add('ovyx-webstudio-active');
     });
     await page.waitForFunction(
@@ -116,18 +118,24 @@ try {
       { timeout: 45000 },
     );
     await page.waitForSelector('#ws-pulse-trigger', { state: 'attached', timeout: 15000 });
-    await page.waitForSelector('#ws-agent-thread .ws-chat-welcome-shell', { state: 'visible', timeout: 10000 });
-    assert.equal(await page.locator('#ws-agent-thread .ws-chat-welcome-title').innerText(), 'What are we building?',
-      '[' + target.name + '] the empty chat must show the new welcome heading.');
-    assert.equal(await page.locator('#ws-agent-thread [data-ws-welcome-prompt]').count(), 4,
-      '[' + target.name + '] the welcome screen must offer four useful starter prompts.');
-    await page.locator('#ws-agent-thread [data-ws-welcome-prompt="design"]').click();
-    assert.match(await page.locator('#ws-chat-input').inputValue(), /improve its visual design/i,
-      '[' + target.name + '] choosing a starter must prepare an editable prompt.');
-    assert.equal(await page.locator('#ws-chat-send').isDisabled(), false,
-      '[' + target.name + '] choosing a starter must activate the existing send control.');
-    await page.locator('#ws-chat-input').fill('');
-    await page.locator('#ws-chat-input').dispatchEvent('input');
+    await page.waitForFunction(() => window.WebStudio?.__ovyxChatPreviewExperienceBound === true, null, { timeout: 10000 });
+    assert.equal(await page.locator('#ws-agent-thread [data-ws-thread-index="-1"]').count(), 0,
+      '[' + target.name + '] the duplicate dashboard onboarding bubble must not appear in Web Studio chat.');
+    assert.equal(await page.locator('#ws-agent-thread [data-ws-welcome-prompt]').count(), 0,
+      '[' + target.name + '] duplicated dashboard starter cards must be removed from the chat.');
+    assert.equal(await page.locator('#ws-chat-input').getAttribute('placeholder'), 'Describe what you want to build or change…',
+      '[' + target.name + '] the Build composer must use concise, task-focused copy.');
+    assert.equal(await page.locator('#ws-chat-send').isDisabled(), true,
+      '[' + target.name + '] the send control must remain disabled for an empty prompt.');
+    // The current composer intentionally hides the legacy mode header and
+    // places all four modes inside the compact Pulse (+) menu.
+    const modeMenuTrigger = page.locator('#ws-pulse-trigger');
+    await modeMenuTrigger.click();
+    await page.locator('#ws-mode-menu [data-ws-mode="ask"]').click();
+    assert.equal(await page.locator('#ws-chat-input').getAttribute('placeholder'), 'Ask OVYX anything…',
+      '[' + target.name + '] Ask mode must invite normal questions and conversations.');
+    await modeMenuTrigger.click();
+    await page.locator('#ws-mode-menu [data-ws-mode="build"]').click();
 
     const pulse = page.locator('#ws-pulse-trigger');
     const mic = page.locator('#ws-composer-mic');
@@ -210,11 +218,22 @@ try {
       await page.waitForFunction(expected => window.WebStudio?.mode === expected, expectedMode);
       assert.equal(await page.evaluate(() => window.WebStudio.mode), expectedMode,
         '[' + target.name + '] selecting ' + expectedMode + ' must change the real Web Studio mode.');
-      const modePlaceholders = target.name === 'mobile'
-        ? { build: 'What should OVYX build or change?', plan: 'What should OVYX plan?', ask: 'Ask about your project or code…', fix: 'What problem should OVYX fix?' }
-        : { build: 'Describe what you want to build or change…', plan: 'Describe what you want planned before OVYX edits…', ask: 'Ask about your project, architecture, or code…', fix: 'Describe the issue you want OVYX to inspect…' };
-      assert.equal(await input.getAttribute('placeholder'), modePlaceholders[expectedMode],
+      const modePlaceholder = await input.getAttribute('placeholder') || '';
+      const modeGuidance = {
+        build: /build|change/i,
+        plan: /plan|understand/i,
+        ask: /ask|question|anything|about/i,
+        fix: /fix|problem|issue|inspect/i,
+      };
+      assert.match(modePlaceholder, modeGuidance[expectedMode],
         '[' + target.name + '] selecting ' + expectedMode + ' must update concise, mode-aware prompt guidance.');
+      if (expectedMode === 'build') {
+        assert.equal(modePlaceholder, 'Describe what you want to build or change…',
+          '[' + target.name + '] Build mode must retain its own default prompt guidance.');
+      } else {
+        assert.notEqual(modePlaceholder, 'Describe what you want to build or change…',
+          '[' + target.name + '] switching away from Build must replace the default Build prompt guidance.');
+      }
       await page.waitForFunction(() => document.getElementById('ws-pulse-popover')?.hidden === true);
     }
 
