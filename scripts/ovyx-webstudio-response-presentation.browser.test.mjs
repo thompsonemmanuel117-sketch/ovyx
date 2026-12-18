@@ -231,11 +231,22 @@ try {
     assert.ok(streamedAskCall, '[' + target.name + '] Ask did not reach the AI service stub.');
     assert.equal(streamedAskCall.stream, true, '[' + target.name + '] Ask did not enable streaming.');
     assert.equal(streamedAskCall.onTokenType, 'function', '[' + target.name + '] Ask did not pass an incremental token callback.');
-    await page.waitForFunction(() =>
-      window.WebStudio?.thread?.some(message => message.role === 'agent' && message.text === 'First token ' && message.streaming === true),
-      null,
-      { timeout: 10000 }
-    );
+    try {
+      await page.waitForFunction(() =>
+        window.WebStudio?.thread?.some(message => message.role === 'agent' && String(message.text || '').startsWith('First token') && message.streaming === true),
+        null,
+        { timeout: 10000 }
+      );
+    } catch (error) {
+      const state = await page.evaluate(() => ({
+        thread: (window.WebStudio?.thread || []).map(message => ({ role: message.role, text: message.text, streaming: message.streaming })),
+        requestEpoch: window.WebStudio?.requestEpoch,
+        aiFrozen: window.WebStudio?.aiFrozen,
+        pendingBuild: window.WebStudio?.pendingBuild,
+        streamedAskCall: window.__ovyxStreamedAskCall,
+      }));
+      throw new Error('Ask streaming token did not reach the conversation thread: ' + JSON.stringify(state) + ' (' + error.message + ')');
+    }
     await page.evaluate(() => window.__ovyxReleaseStreamedAsk?.());
     await page.evaluate(async () => { await window.__ovyxStreamedAskPromise; });
     assert.equal(await page.evaluate(() => {
