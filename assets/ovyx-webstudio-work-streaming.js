@@ -30,6 +30,8 @@
       var text = String(prompt || '').trim();
       if (!text) return false;
       var requestAttachments = Array.isArray(attachments) ? attachments.slice() : [];
+      this.ensureProjectGraph && this.ensureProjectGraph();
+      this.analyzeImpact && this.analyzeImpact(text);
       this.pendingPlanAttachments = requestAttachments;
       var token = this.requestEpoch;
       this.pendingBuild = true;
