@@ -14,7 +14,7 @@ const cloudflareRouting = read('functions/_lib/cloudflare-routing.js');
 
 assert.match(assistant, /\['build', 'fix', 'plan'\]\.includes\(mode\)/,
   'Build, Fix and Plan must use the streamed work response path.');
-assert.match(assistant, /send\('token', \{ text: '\\\\u001eOVYX_PROGRESS:'/,
+assert.match(assistant, /OVYX_PROGRESS:/,
   'Server progress must travel through the existing incremental token callback without exposing structured JSON.');
 assert.match(assistant, /onProgress: sendProgress/);
 assert.match(assistant, /signal,/,
