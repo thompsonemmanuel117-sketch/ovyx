@@ -3092,7 +3092,9 @@
         let streamingMessage=null;
         try{
           const onAskToken=delta=>{
-            if(!this.isRequestCurrent(token))return;
+            const current= this.isRequestCurrent(token);
+            window.__ovyxAskTokenRuntimeProbe={token,requestEpoch:this.requestEpoch,current,aiFrozen:this.aiFrozen,threadLength:this.thread.length,appendMessageType:typeof this.appendMessage};
+            if(!current)return;
             streamedText+=String(delta||'');
             if(!streamingMessage)streamingMessage=this.appendMessage('agent',streamedText,{streaming:true});
             else this.updateMessage(streamingMessage.id,streamedText,{streaming:true});
