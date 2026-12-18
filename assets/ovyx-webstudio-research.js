@@ -433,7 +433,8 @@
     else if (event.stage === 'build-failed') { phase = 'verify'; task.qualityFailed = true; }
     else if (event.stage === 'build-verified' || status === 'success' && /verified|quality gate/i.test(String(event.stage || '') + ' ' + String(event.message || ''))) task.qualityVerified = true;
     task.qualityEvents.push({ stage: clean(event.stage || '', 80), status: clean(status, 24), message: clean(event.message || '', 220) });
-    stage(task, phase, event.message || 'Checking the website build', event.message || 'The Web Studio quality checks are running.', status === 'error' || status === 'failure' ? 'warning' : 'running');
+    stage(task, phase, event.message || 'Checking the website build', event.message || 'The Web Studio quality checks are running.',
+      status === 'success' ? 'success' : status === 'error' || status === 'failure' || status === 'warning' ? 'warning' : 'running');
   }
   function installBuildStageListener() {
     if (document.documentElement.dataset.ovyxWsResearchStageBound === '1') return;
@@ -553,6 +554,10 @@
       var prompt = promptFrom(payload);
       var mode = String(payload && payload.mode || studio.mode || 'ask').toLowerCase();
       var task = activeTask;
+      if (task && task.mode === 'plan' && (mode === 'build' || mode === 'fix')) {
+        task.mode = mode;
+        task.isEdit = true;
+      }
       var standalone = false;
       if ((!task || !prompt || task.prompt !== prompt) && shouldSearchWeb(prompt)) {
         task = startTask(prompt, mode, studio, true);
