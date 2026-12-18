@@ -68,22 +68,17 @@ assert.equal(ordinary.result.text, 'complete response');
 assert.ok(stages.includes('thinking'), 'Non-build work such as Plan and Fix must emit a live thinking stage.');
 
 const buildStages = [];
-let multiPageSignal;
 await runWebsiteGeneration({
   shouldBuild: true,
-  callModel: async () => ({ text: '{}' }),
-  buildMultiPage: async options => {
-    multiPageSignal = options.signal;
-    options.onProgress({ stage: 'generating', title: 'Generating page 1', detail: 'Page batch in progress.' });
-    return { text: '{}', files: {}, quotaInputText: 'brief', quotaOutputText: 'generated' };
+  scopedEdit: true,
+  callModel: async (_env, options) => {
+    assert.equal(options.signal, signal, 'The streamed single-page generation must receive the cancellation signal.');
+    return { text: 'complete structured build' };
   },
-  multiPageOptions: { prompt: 'Build a multi-page website.' },
-  modelOptions: { user: 'Build a multi-page website.' },
+  modelOptions: { user: 'Build a new website.' },
   signal,
   onProgress: event => buildStages.push(event.stage),
 });
-assert.equal(multiPageSignal, signal, 'The multi-page builder must receive the same cancellation signal.');
-assert.ok(buildStages.includes('planning'));
-assert.ok(buildStages.includes('generating'), 'Real generation stages must flow back from the multi-page builder.');
+assert.ok(buildStages.includes('generating'), 'Build mode must emit a live generation stage even for a focused edit.');
 
 console.log('OVYX Web Studio Build, Plan and Fix streaming contracts passed.');
