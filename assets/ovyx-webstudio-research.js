@@ -628,7 +628,14 @@
           }
           return;
         }
-        if (typeof onToken === 'function') onToken(tokenText);
+        if (typeof onToken === 'function') {
+          onToken(tokenText);
+        } else if (tokenText && task && activeTask === task && ['build', 'fix', 'plan'].indexOf(mode) >= 0) {
+          task.streamedText = String(task.streamedText || '') + tokenText;
+          var visiblePhase = mode === 'plan' ? 'plan' : 'apply';
+          var visibleTitle = mode === 'plan' ? 'Preparing your implementation plan' : mode === 'fix' ? 'Preparing the repair' : 'Preparing the website draft';
+          stage(task, visiblePhase, visibleTitle, task.streamedText.slice(-620));
+        }
       };
       try {
         result = await originalCallAI.call(this, requestPayload, token, progressAwareToken);
