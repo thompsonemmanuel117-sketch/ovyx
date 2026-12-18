@@ -134,6 +134,15 @@ try {
     await page.locator('#ws-agent-thread .ovyx-ws-completion').waitFor({ state: 'visible', timeout: 10000 });
     assert.match(await page.locator('#ws-agent-thread .ovyx-ws-completion').innerText(), /Changes applied and checks passed/);
     assert.match(await page.locator('#ws-agent-thread .ovyx-ws-completion').innerText(), /index\.html/);
+    assert.equal(await page.locator('#ws-agent-thread [data-ws-thread-index="-1"]').count(), 0,
+      '[' + target.name + '] duplicate onboarding content must not return after a response render.');
+    const completedMessage = page.locator('#ws-agent-thread .ovyx-ws-msg.agent').filter({ hasText: 'The website update is complete.' }).last();
+    assert.equal(await completedMessage.locator('.ovyx-ws-message-time').count(), 1,
+      '[' + target.name + '] assistant messages must display their existing timestamp.');
+    const likeAction = completedMessage.locator('[data-ovyx-chat-feedback="up"]');
+    await likeAction.click();
+    assert.equal(await likeAction.getAttribute('aria-pressed'), 'true',
+      '[' + target.name + '] users must be able to give response feedback.');
 
     // Failures must be explicit and must never be styled as verified success.
     await page.evaluate(() => {
