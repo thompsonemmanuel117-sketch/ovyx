@@ -113,6 +113,45 @@ function parseStructured(text) {
   return null;
 }
 
+function normalizeWebStudioPlan(value, prompt) {
+  const source = value && typeof value === 'object'
+    ? (value.plan && typeof value.plan === 'object' ? value.plan
+      : value.data?.plan && typeof value.data.plan === 'object' ? value.data.plan
+        : value)
+    : {};
+  const cleanText = (item, limit = 320) => String(item == null ? '' : item)
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, limit);
+  const goal = cleanText(source.goal || source.title || prompt, 1200);
+  const tasks = (Array.isArray(source.tasks) ? source.tasks : [])
+    .map(item => cleanText(typeof item === 'string' ? item : item?.description || item?.title || item?.task, 500))
+    .filter(Boolean)
+    .slice(0, 12);
+  if (!goal || tasks.length < 2) return null;
+  const files = (Array.isArray(source.files) ? source.files : [])
+    .map(item => cleanText(typeof item === 'string' ? item : item?.path || item?.name, 180))
+    .filter(item => item && !item.startsWith('/') && !item.split('/').some(part => part === '..' || part === '.'))
+    .slice(0, 16);
+  const impact = (Array.isArray(source.impact) ? source.impact : [])
+    .map(item => cleanText(typeof item === 'string' ? item : item?.label || item?.description, 180))
+    .filter(Boolean)
+    .slice(0, 8);
+  const dependencies = Array.isArray(source.dependencies)
+    ? source.dependencies.map(item => cleanText(item, 160)).filter(Boolean).slice(0, 8).join(', ')
+    : cleanText(source.dependencies || source.prerequisites || '', 600);
+  return {
+    goal,
+    tasks,
+    files,
+    dependencies,
+    impact,
+    summary: cleanText(source.summary || source.message || '', 700),
+    status: 'review',
+  };
+}
+
 function cleanMessages(payload) {
   if (Array.isArray(payload.messages) && payload.messages.length) {
     return payload.messages
@@ -291,9 +330,13 @@ Never reveal server secrets.
 Do not invent repository state.
 When discussing project changes, distinguish recommendations from changes actually performed.`
     ).slice(0, isWebStudio ? 40_000 : 20_000) + '\n\n' + globalAIIdentityDirective;
-    const modelSystem = isWebStudio && sourceInspectionContext
+    const modelSystemBase = isWebStudio && sourceInspectionContext
       ? system + '\\n\\nWhen source-inspection evidence is provided, use it as bounded evidence, cite exact paths and line numbers when useful, and never claim that unsupplied or truncated files were inspected.'
       : system;
+    const planModeContract = isWebStudio && mode === 'plan'
+      ? '\\n\\nWEB STUDIO PLAN MODE CONTRACT: Do not generate or edit website source code. Produce a practical implementation plan for the user to review before any changes are made. Return one strict JSON object with goal (string), summary (string), tasks (array of 3–10 concise ordered strings), files (array of relevant existing or proposed project paths), dependencies (string or array), and impact (array of concise areas). Inspect supplied project context when available. Do not claim files were changed or tests were run. Do not invent integrations or project files.'
+      : '';
+    const modelSystem = modelSystemBase + planModeContract;
 
     const provider = String(
       payload.provider || 'automatic'
@@ -425,6 +468,219 @@ When discussing project changes, distinguish recommendations from changes actual
           websiteEngine: websiteEngineClientSummary(websiteEnginePlan),
           history: { saved: historySaved },
         });
+      });
+    }
+
+    const streamStudioWork = payload.stream === true && isWebStudio &&
+      ['build', 'fix', 'plan'].includes(mode) && !personalAIConnectionActive;
+    if (streamStudioWork) {
+      return sseResponse(async (send, signal) => {
+        const sendProgress = (stage, title, detail) => {
+          const safe = {
+            stage: String(stage || 'working').slice(0, 48),
+            title: String(title || 'Working on your request').slice(0, 140),
+            detail: String(detail || '').slice(0, 700),
+          };
+          send('token', { text: '\\u001eOVYX_PROGRESS:' + JSON.stringify(safe) });
+        };
+        send('start', { mode, model: 'cloudflare-workers-ai' });
+        sendProgress(
+          mode === 'plan' ? 'planning' : mode === 'fix' ? 'inspecting' : 'planning',
+          mode === 'plan' ? 'Preparing your implementation plan' : mode === 'fix' ? 'Reviewing the reported issue' : 'Reviewing your project',
+          mode === 'plan' ? 'Reading the request and current project context before preparing a reviewable plan.' :
+            mode === 'fix' ? 'Using the submitted diagnostics and project files to identify a focused repair.' :
+              'Checking the existing project context before generating or changing files.',
+        );
+
+        try {
+          const generation = await runWebsiteGeneration({
+            env: context.env,
+            callModel: routeCallModel,
+            shouldBuild: isWebStudio && mode === 'build',
+            scopedEdit: scopedWebStudioEdit,
+            fullStackArchitecture: websiteEnginePlan && websiteEnginePlan.fullStackArchitecture || null,
+            originalPrompt: promptText,
+            initialQuotaInputText: quotaInputText,
+            onProgress: sendProgress,
+            signal,
+            multiPageOptions: {
+              provider: String(payload.provider || 'automatic').toLowerCase(),
+              preferredProvider: String(payload.preferredProvider || ''),
+              providerRouting: String(payload.providerRouting || 'automatic'),
+              fallback: String(payload.fallback || 'automatic'),
+              model: payload.model,
+              authUser: user,
+              prompt: promptText,
+              project: payload.context?.project || payload.project || {},
+              files: payload.context?.files || payload.files || {},
+              mode,
+              context: [
+                attachmentContextText,
+                JSON.stringify({
+                  activeView: payload.context?.activeView || '',
+                  brandProfile: payload.context?.brandProfile || payload.context?.brand || null,
+                  theme: payload.context?.theme || null,
+                  viewport: payload.context?.viewport || null,
+                  marketContext: experience?.marketContext || null,
+                  visualAssetPlan: experience?.visualAssetPlan || null,
+                  designIntelligence: experience?.designIntelligence || null,
+                  attachments: modelContext.attachments || [],
+                  websiteEngine: websiteEngineClientSummary(websiteEnginePlan),
+                }),
+              ].filter(Boolean).join('\\n\\n'),
+              qualityContract: WEB_STUDIO_EXCELLENCE + '\\n\\n' +
+                websiteEngineInstructions + '\\n\\n' + globalAIIdentityDirective,
+            },
+            modelOptions: {
+              provider: String(payload.provider || 'automatic').toLowerCase(),
+              preferredProvider: String(payload.preferredProvider || ''),
+              providerRouting: String(payload.providerRouting || 'automatic'),
+              fallback: String(payload.fallback || 'automatic'),
+              taskPrompt: payload.prompt || payload.message || messages[messages.length - 1]?.content || '',
+              model: payload.model,
+              system: modelSystem,
+              user: [
+                combined,
+                sourceInspectionContext,
+                attachmentContextText,
+                isWebStudio && projectContext ? 'PROJECT CONTEXT:\\n' + projectContext : '',
+              ].filter(Boolean).join('\\n\\n'),
+              maxTokens: isWebStudio
+                ? Math.min(Number(payload.maxTokens || 32000), 32000)
+                : Math.min(Number(payload.maxTokens || 4096), 8192),
+              authUser: user,
+              signal,
+            },
+            singlePageOptions: {
+              provider: String(payload.provider || 'automatic').toLowerCase(),
+              preferredProvider: String(payload.preferredProvider || ''),
+              providerRouting: String(payload.providerRouting || 'automatic'),
+              fallback: String(payload.fallback || 'automatic'),
+              model: payload.model,
+              authUser: user,
+              prompt: promptText,
+              system: modelSystem,
+              projectContext,
+            },
+          });
+          result = generation.result;
+          multiPageBuild = generation.multiPageBuild;
+          quotaInputText = generation.quotaInputText;
+          quotaOutputText = generation.quotaOutputText;
+
+          if (!result) throw new Error('The AI request returned no complete result.');
+          const structured = isWebStudio ? parseStructured(result.text) : null;
+          const structuredFields = {};
+          if (structured && typeof structured === 'object') {
+            for (const key of ['project', 'updatedProject', 'files', 'fileEdits', 'patch', 'html', 'code', 'text', 'summary', 'message', 'answer', 'qualityVerification', 'siteIntegrity', 'requirementRepair', 'tasks', 'goal', 'dependencies', 'impact']) {
+              if (Object.prototype.hasOwnProperty.call(structured, key)) structuredFields[key] = structured[key];
+            }
+          }
+          if (scopedWebStudioEdit) {
+            const proposedFiles = structured && (
+              structured.files || structured.fileEdits || (structured.patch && structured.patch.files)
+            ) || result.files || result.fileEdits || (result.patch && result.patch.files);
+            if (proposedFiles && typeof proposedFiles === 'object') {
+              structuredFields.files = normalizeScopedWebStudioFiles(proposedFiles);
+            }
+          }
+          if (mode === 'plan') {
+            const plan = normalizeWebStudioPlan(structured, promptText);
+            if (!plan) {
+              const planError = new Error('OVYX could not prepare a complete structured plan. Please try again with a little more detail.');
+              planError.code = 'WEBSTUDIO_PLAN_INCOMPLETE';
+              planError.partialUsage = result.rawUsage || null;
+              planError.quotaInputText = quotaInputText;
+              planError.quotaOutputText = quotaOutputText || result.text || '';
+              throw planError;
+            }
+            structuredFields.plan = plan;
+            structuredFields.message = plan.summary || 'Your implementation plan is ready to review.';
+            structuredFields.answer = structuredFields.message;
+          }
+          if (isWebStudio && mode === 'ask' && structured && typeof structured.text === 'string') {
+            if (!structuredFields.message) structuredFields.message = structured.text;
+            if (!structuredFields.answer) structuredFields.answer = structured.text;
+          }
+          for (const key of ['qualityVerification', 'siteIntegrity', 'requirementRepair']) {
+            if (Object.prototype.hasOwnProperty.call(result || {}, key)) structuredFields[key] = result[key];
+          }
+          if (result.fullStackGeneration) structuredFields.fullStackGeneration = result.fullStackGeneration;
+          if (result.autonomousQa) structuredFields.autonomousQa = result.autonomousQa;
+          if (result.fullStackSourceEvidence) structuredFields.fullStackSourceEvidence = result.fullStackSourceEvidence;
+          if (multiPageBuild) {
+            structuredFields.files = result.files || {};
+            if (result.project) structuredFields.project = result.project;
+            structuredFields.summary = result.summary || structuredFields.summary;
+            structuredFields.message = result.message || structuredFields.message;
+            structuredFields.siteMap = result.siteMap || null;
+          }
+
+          sendProgress(
+            mode === 'plan' ? 'complete' : mode === 'fix' ? 'repair-ready' : 'generated',
+            mode === 'plan' ? 'Plan ready for review' : mode === 'fix' ? 'Repair proposal ready' : 'Website draft generated',
+            mode === 'plan' ? 'Review the proposed steps and files. No project files have been changed.' :
+              mode === 'fix' ? 'The structured repair is ready. Web Studio will apply it and run the existing project checks.' :
+                'The complete structured website response is ready for the existing apply and verification flow.',
+          );
+
+          const quota = await finalizeAIQuota(
+            context.env,
+            quotaReservation,
+            result.rawUsage || null,
+            quotaInputText,
+            quotaOutputText || result.text || '',
+          );
+          let historySaved = false;
+          try {
+            await saveChatTurn({
+              env: context.env,
+              userId: user.sub,
+              conversationId,
+              messages,
+              result,
+              requestId: currentRequestId,
+              requestedProvider: result.requestedProvider,
+            });
+            historySaved = true;
+          } catch (historyError) {
+            console.error('[OVYX CHAT HISTORY]', historyError?.message || historyError);
+          }
+
+          send('complete', {
+            ok: true,
+            text: result.text,
+            answer: result.text,
+            ...structuredFields,
+            data: structured,
+            provider: result.provider,
+            model: result.model,
+            usage: result.rawUsage || null,
+            quota,
+            requestedProvider: result.requestedProvider,
+            routedProvider: result.routedProvider,
+            scopedWebStudioEdit,
+            conversationId,
+            experience,
+            websiteEngine: websiteEngineClientSummary(websiteEnginePlan),
+            history: { saved: historySaved },
+          });
+        } catch (providerError) {
+          if (providerError?.partialUsage && quotaReservation) {
+            await finalizeAIQuota(
+              context.env,
+              quotaReservation,
+              providerError.partialUsage,
+              providerError.quotaInputText || quotaInputText,
+              providerError.quotaOutputText || '',
+            ).catch(quotaError => {
+              console.error('[OVYX PARTIAL AI USAGE]', quotaError?.message || quotaError);
+            });
+          } else if (quotaReservation) {
+            await refundDailyPrompt(context.env, quotaReservation);
+          }
+          throw providerError;
+        }
       });
     }
 
