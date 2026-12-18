@@ -433,8 +433,10 @@
     else if (event.stage === 'build-failed') { phase = 'verify'; task.qualityFailed = true; }
     else if (event.stage === 'build-verified' || status === 'success' && /verified|quality gate/i.test(String(event.stage || '') + ' ' + String(event.message || ''))) task.qualityVerified = true;
     task.qualityEvents.push({ stage: clean(event.stage || '', 80), status: clean(status, 24), message: clean(event.message || '', 220) });
+    var verifiedSuccess = event.stage === 'build-verified' ||
+      status === 'success' && /verified|quality gate/i.test(String(event.stage || '') + ' ' + String(event.message || ''));
     stage(task, phase, event.message || 'Checking the website build', event.message || 'The Web Studio quality checks are running.',
-      status === 'success' ? 'success' : status === 'error' || status === 'failure' || status === 'warning' ? 'warning' : 'running');
+      verifiedSuccess ? 'success' : status === 'error' || status === 'failure' || status === 'warning' ? 'warning' : 'running');
   }
   function installBuildStageListener() {
     if (document.documentElement.dataset.ovyxWsResearchStageBound === '1') return;
