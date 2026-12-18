@@ -38,6 +38,7 @@ assert.ok(html.indexOf('ovyx-webstudio-response-presentation.js')<html.indexOf('
 assert.match(styles,/\.ovyx-ws-agent-thread/,'Conversation width and spacing must be intentionally constrained.');
 assert.match(styles,/\.ovyx-ws-composer/,'The composer must receive the refreshed design.');
 assert.match(styles,/\.ovyx-ws-inline-preview/,'The live preview must receive the refreshed design.');
+assert.match(styles,/body\\.ovyx-webstudio-active \\.ovyx-ws-mobile-preview/,'The full-screen mobile preview, which sits outside the Web Studio route node, must also be styled.');
 assert.match(styles,/@media\(max-width:767px\)/,'The layout must have dedicated mobile behavior.');
 assert.match(styles,/prefers-reduced-motion/,'Motion must respect reduced-motion preferences.');
 assert.match(styles,/env\(safe-area-inset-bottom\)/,'The sticky composer must respect mobile safe-area insets.');
