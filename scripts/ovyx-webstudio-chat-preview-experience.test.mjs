@@ -27,6 +27,7 @@ assert.match(runtime,/this\.thread\|\|\[\]/,'Message rendering must use the exis
 assert.match(runtime,/data-ovyx-chat-feedback/,'AI responses must expose accessible feedback controls.');
 assert.match(runtime,/navigator\.share/,'The response share control must use the native share API when available.');
 assert.match(runtime,/message\.feedback=message\.feedback===action/,'Feedback selection must be toggleable without changing the response.');
+assert.match(runtime,/var controls=bubble\.querySelector/,'Feedback interactions must keep their DOM reference locally scoped.');
 assert.match(runtime,/className='ovyx-ws-message-time'/,'Messages must display their existing sent timestamp.');
 
 
