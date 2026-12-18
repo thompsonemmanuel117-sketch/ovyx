@@ -24,7 +24,13 @@ assert.match(runtime,/Coalesce provider token callbacks into one DOM paint per f
 assert.match(runtime,/originalUpdate\.apply\(this,arguments\)/,'Non-streaming message updates must retain the existing update lifecycle.');
 assert.match(runtime,/originalSetMode\.apply\(this,arguments\)/,'Mode changes must preserve existing behavior.');
 assert.match(runtime,/this\.thread\|\|\[\]/,'Message rendering must use the existing conversation state.');
-assert.match(runtime,/\.ovyx-ws-message-time,\[data-ovyx-chat-feedback\]/,'The retired timestamp and response-feedback elements must be removed from rendered messages.');
+assert.match(runtime,/data-ovyx-message-action/,'Ask replies must expose accessible message actions.');
+assert.match(runtime,/data-ovyx-followup/,'Completed Ask replies must offer useful follow-up prompts.');
+assert.match(runtime,/currentMessages=Array\.isArray\(W\.thread\)/,'Message actions must always use the latest conversation state.');
+assert.match(styles,/ovyx-ws-stream-cursor/,'The streaming response cursor must be styled.');
+assert.match(styles,/ovyx-ws-suggested-followups/,'Suggested follow-ups must be styled as compact pills.');
+assert.match(styles,/\.ovyx-ws-msg\.ovyx-ws-ask-message\.user/,'Ask user messages must use a distinct right-aligned bubble.');
+assert.match(styles,/\.ovyx-ws-msg\.ovyx-ws-ask-message\.agent/,'Ask assistant messages must use a clean unboxed reading layout.');
 
 
 assert.match(html,/assets\/ovyx-webstudio-chat-preview-experience\.css/,'The experience stylesheet must load in the application shell.');
