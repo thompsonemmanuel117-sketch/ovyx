@@ -131,24 +131,19 @@ try {
       W.liveAiActive = false;
       W.renderThread();
     });
-    await page.locator('#ws-agent-thread .ovyx-ws-completion').waitFor({ state: 'visible', timeout: 10000 });
-    assert.match(await page.locator('#ws-agent-thread .ovyx-ws-completion').innerText(), /Changes applied and checks passed/);
-    assert.match(await page.locator('#ws-agent-thread .ovyx-ws-completion').innerText(), /index\.html/);
+    assert.equal(await page.locator('#ws-agent-thread .ovyx-ws-completion').count(), 0,
+      '[' + target.name + '] the retired oversized completion card must stay removed.');
+    assert.equal(await page.evaluate(() => window.WebStudio.__ovyxLastVerification?.ok), true,
+      '[' + target.name + '] the underlying verification result must remain available.');
+    assert.deepEqual(await page.evaluate(() => window.WebStudio.__ovyxLastChangedFiles), ['index.html'],
+      '[' + target.name + '] changed-file metadata must remain available.');
     assert.equal(await page.locator('#ws-agent-thread [data-ws-thread-index="-1"]').count(), 0,
       '[' + target.name + '] duplicate onboarding content must not return after a response render.');
     const completedMessage = page.locator('#ws-agent-thread .ovyx-ws-msg.agent').filter({ hasText: 'The website update is complete.' }).last();
-    assert.equal(await completedMessage.locator('.ovyx-ws-message-time').count(), 1,
-      '[' + target.name + '] assistant messages must display their existing timestamp.');
-    // Existing message actions are revealed by selecting the message bubble.
-    // Verify the real Copy Text action instead of assuming unimplemented
-    // thumbs-up/down controls exist in this version of the chat UI.
-    await completedMessage.scrollIntoViewIfNeeded();
-    await completedMessage.click();
-    const messageActions = completedMessage.locator('.ovyx-ws-msg-actions');
-    await messageActions.waitFor({ state: 'visible', timeout: 10000 });
-    const copyAction = messageActions.locator('[data-ws-copy-msg]');
-    assert.equal(await copyAction.isVisible(), true,
-      '[' + target.name + '] the existing message Copy Text action must remain available.');
+    assert.equal(await completedMessage.locator('.ovyx-ws-message-time').count(), 0,
+      '[' + target.name + '] legacy message timestamps must stay removed.');
+    assert.equal(await completedMessage.locator('.ovyx-ws-msg-actions').isVisible().catch(() => false), false,
+      '[' + target.name + '] legacy message action rows must stay hidden.');
     await page.evaluate(() => {
       const W = window.WebStudio;
       W.thread = [];
@@ -174,18 +169,15 @@ try {
       W.liveAiActive = false;
       W.renderThread();
     });
-    await page.locator('#ws-agent-thread .ovyx-ws-error-card').last().waitFor({ state: 'visible', timeout: 10000 });
-    assert.match(await page.locator('#ws-agent-thread .ovyx-ws-error-card').last().innerText(), /Simulated verification failure/);
-    assert.equal(await page.locator('#ws-agent-thread .ovyx-ws-error-card').count(), 1,
-      '[' + target.name + '] an error response must not be presented as a successful completion.');
-
-    // The failed request must remain recoverable through the existing Edit Prompt path.
+    assert.equal(await page.locator('#ws-agent-thread .ovyx-ws-error-card').count(), 0,
+      '[' + target.name + '] the retired oversized error card must stay removed.');
+    assert.equal(await page.locator('#ws-agent-thread .ovyx-ws-completion').count(), 0,
+      '[' + target.name + '] an error response must never produce a success card.');
     const failedPrompt = page.locator('#ws-agent-thread .ovyx-ws-msg.user').last();
-    await failedPrompt.click();
-    await failedPrompt.locator('[data-ws-edit-msg]').click();
-    assert.equal(await page.locator('#ws-chat-input').inputValue(),
-      'Please preserve this request so I can recover after the failure.',
-      '[' + target.name + '] users must be able to restore a failed prompt for editing and retry.');
+    assert.match(await failedPrompt.innerText(), /Please preserve this request/,
+      '[' + target.name + '] the original failed prompt must remain in conversation history.');
+    assert.equal(await failedPrompt.locator('[data-ws-edit-msg]').count(), 0,
+      '[' + target.name + '] the retired Edit Prompt control must stay removed.');
 
     // Confirm formatted code remains safe and useful in the real message DOM.
     await page.evaluate(() => {

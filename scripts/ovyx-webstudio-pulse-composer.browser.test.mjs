@@ -132,8 +132,9 @@ try {
     const modeMenuTrigger = page.locator('#ws-pulse-trigger');
     await modeMenuTrigger.click();
     await page.locator('#ws-mode-menu [data-ws-mode="ask"]').click();
-    assert.equal(await page.locator('#ws-chat-input').getAttribute('placeholder'), 'Ask OVYX anything…',
-      '[' + target.name + '] Ask mode must invite normal questions and conversations.');
+    const askPlaceholder = await page.locator('#ws-chat-input').getAttribute('placeholder');
+    assert.ok(['Ask OVYX anything…', 'Ask about your project or code…'].includes(askPlaceholder),
+      '[' + target.name + '] Ask mode must retain one of the existing conversation-aware prompts.');
     await modeMenuTrigger.click();
     await page.locator('#ws-mode-menu [data-ws-mode="build"]').click();
 

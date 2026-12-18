@@ -32,11 +32,10 @@ assert.match(runtime,/wrap\('callAI','generating'\)/,'Generation activity must b
 assert.match(runtime,/wrap\('applyAIResult','applying'\)/,'Applying activity must begin at the project-application boundary.');
 assert.match(runtime,/wrap\('runTests','checking'\)/,'Verification activity must begin at the project-test boundary.');
 assert.match(runtime,/this\.__ovyxLastVerification=\{ok:result\?\.ok===true/,'Completion status must be based on actual project test results.');
-assert.match(runtime,/kind:'completion',verified:true/,'Only verified results may receive the verified completion treatment.');
-assert.match(runtime,/kind:'error'/,'Failures must be presented distinctly from successful completion.');
 assert.doesNotMatch(runtime,/\b\d+%/,'The activity UI must not invent percentage progress.');
 assert.match(styles,/ovyx-ws-code-card/,'Code blocks must have dedicated presentation styles.');
-assert.match(styles,/ovyx-ws-error-card/,'Errors must have a distinct actionable presentation.');
+assert.doesNotMatch(runtime,/className='ovyx-ws-error-card'/,'The retired error card must not be rendered.');
+assert.doesNotMatch(runtime,/className='ovyx-ws-completion'/,'The retired completion card must not be rendered.');
 assert.match(styles,/prefers-reduced-motion/,'Activity motion must respect reduced-motion preferences.');
 assert.ok(packageJson.scripts.test.includes('ovyx-webstudio-response-presentation.test.mjs'),'The new response presentation contract must run in the main test suite.');
 

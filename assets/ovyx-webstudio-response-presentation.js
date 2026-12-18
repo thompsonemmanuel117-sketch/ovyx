@@ -57,26 +57,9 @@
       var index=Number(node.getAttribute('data-ws-message-body')),m=W.thread&&W.thread[index];if(!m||m.role==='user'||node.dataset.ovyxRenderedText===String(m.text||''))return;
       node.innerHTML=renderMarkdown(m.text);node.dataset.ovyxRenderedText=String(m.text||'');
     });
-    root.querySelectorAll('[data-ovyx-result-card]').forEach(function(n){n.remove()});
-    (W.thread||[]).forEach(function(m,index){
-      var meta=m&&m.presentation;if(!meta)return;
-      var bubble=root.querySelector('[data-ws-thread-index="'+index+'"]');if(!bubble||bubble.querySelector('[data-ovyx-result-card]'))return;
-      if(meta.kind==='error'){
-        var errorCard=document.createElement('section');errorCard.className='ovyx-ws-error-card';errorCard.dataset.ovyxResultCard='1';
-        var errorTitle=document.createElement('strong');errorTitle.textContent='This request needs attention';
-        var errorText=document.createElement('p');errorText.textContent=String(meta.message||'OVYX could not complete this request. Your existing project remains available.');
-        errorCard.append(errorTitle,errorText);bubble.querySelector('.ovyx-ws-msg-content')?.append(errorCard);return;
-      }
-      if(meta.kind!=='completion')return;
-      var bubble=root.querySelector('[data-ws-thread-index="'+index+'"]');if(!bubble||bubble.querySelector('[data-ovyx-completion]'))return;
-      var card=document.createElement('section');card.className='ovyx-ws-completion';card.dataset.ovyxResultCard='1';
-      var title=document.createElement('strong');title.textContent=meta.verified?'Changes applied and checks passed':'Changes applied';
-      var note=document.createElement('p');note.textContent=meta.verified?'OVYX updated the project and completed its available project checks.':'OVYX applied the reported project changes.';
-      card.append(title,note);
-      var files=Array.isArray(meta.files)?meta.files.filter(function(x){return typeof x==='string'&&x.trim()}).slice(0,12):[];
-      if(files.length){var label=document.createElement('span');label.className='ovyx-ws-completion-label';label.textContent='FILES UPDATED';card.append(label);var list=document.createElement('ul');files.forEach(function(path){var li=document.createElement('li');li.textContent=path;list.append(li)});card.append(list)}
-      bubble.querySelector('.ovyx-ws-msg-content')?.append(card);
-    });
+    // Old error and completion cards are intentionally retired for the next
+    // chat redesign. Keep the underlying result metadata and verification logic.
+    root.querySelectorAll('[data-ovyx-result-card],.ovyx-ws-error-card,.ovyx-ws-completion').forEach(function(n){n.remove()});
     var activity=root.querySelector('[data-ovyx-activity]');
     if(W.liveAiActive){
       if(!activity){activity=document.createElement('div');activity.className='ovyx-ws-live-agent ovyx-ws-activity';activity.dataset.ovyxActivity='1';activity.setAttribute('role','status');activity.setAttribute('aria-live','polite');root.append(activity)}
@@ -117,7 +100,7 @@
       wrap('createPlan','planning');wrap('callAI','generating');wrap('applyAIResult','applying');wrap('runTests','checking');
       var append=W.appendMessage;
       if(typeof append==='function'&&!append.__ovyxPresentationWrapped){
-        var wrappedAppend=function(role,text,extra){extra=Object.assign({},extra||{});if(role!=='user'&&this.__ovyxLastError){extra.presentation=Object.assign({},extra.presentation||{},{kind:'error',message:this.__ovyxLastError});this.__ovyxLastError=''}else if(role!=='user'&&this.__ovyxLastVerification?.ok&&this.pendingBuild){extra.presentation=Object.assign({},extra.presentation||{},{kind:'completion',verified:true,files:Array.isArray(this.__ovyxLastChangedFiles)?this.__ovyxLastChangedFiles.slice(0,12):[]});this.__ovyxLastVerification=null}return append.call(this,role,text,extra)};
+        var wrappedAppend=function(role,text,extra){extra=Object.assign({},extra||{});if(role!=='user'&&this.__ovyxLastError){extra.presentation=Object.assign({},extra.presentation||{},{kind:'error',message:this.__ovyxLastError});this.__ovyxLastError=''}else if(role!=='user'&&this.__ovyxLastVerification?.ok&&this.pendingBuild){extra.presentation=Object.assign({},extra.presentation||{},{kind:'completion',verified:true,files:Array.isArray(this.__ovyxLastChangedFiles)?this.__ovyxLastChangedFiles.slice(0,12):[]});}return append.call(this,role,text,extra)};
         wrappedAppend.__ovyxPresentationWrapped=true;W.appendMessage=wrappedAppend;
       }
       rootBindActions();

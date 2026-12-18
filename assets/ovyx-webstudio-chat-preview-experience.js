@@ -19,72 +19,17 @@
   function enhanceThread(W){
     var root=document.getElementById('ws-agent-thread');
     if(!root)return;
-    // The dashboard already offers the four onboarding actions. Keep Web Studio
-    // focused on the actual conversation instead of repeating that dashboard.
+    // Keep the existing conversation content and streaming lifecycle. The old
+    // message chrome (timestamps and response-feedback buttons) is intentionally
+    // no longer injected; the next chat redesign will own their replacement.
     var welcome=root.querySelector('.ovyx-ws-msg[data-ws-thread-index="-1"]');
     if(welcome)welcome.remove();
-    (Array.isArray(W.thread)?W.thread:[]).forEach(function(message,index){
-      var bubble=root.querySelector('.ovyx-ws-msg[data-ws-thread-index="'+index+'"]');
-      if(!bubble)return;
-      var content=bubble.querySelector('.ovyx-ws-msg-content');
-      if(!content)return;
-      var body=content.querySelector('.ovyx-ws-msg-body');
-      if(!body)return;
-      var stamp=content.querySelector('.ovyx-ws-message-time');
-      if(!stamp){
-        stamp=document.createElement('time');
-        stamp.className='ovyx-ws-message-time';
-        stamp.dateTime=new Date(Number(message.at)||Date.now()).toISOString();
-        stamp.textContent=clock(message.at);
-        content.appendChild(stamp);
-      }
-      if(message.role!=='user'&&!message.streaming){
-        var actions=content.querySelector('.ovyx-ws-msg-actions');
-        if(actions){
-          actions.hidden=false;
-          if(!actions.querySelector('[data-ovyx-chat-feedback]')){
-            [['up','Like'],['down','Not helpful'],['share','Share']].forEach(function(item){
-              var button=document.createElement('button');
-              button.type='button';button.className='ovyx-ws-msg-action';
-              button.dataset.ovyxChatFeedback=item[0];
-              button.setAttribute('aria-label',item[1]);
-              button.title=item[1];
-              button.textContent=item[0]==='up'?'👍':item[0]==='down'?'👎':'↗';
-              if(message.feedback===item[0])button.setAttribute('aria-pressed','true');
-              actions.appendChild(button);
-            });
-          }
-        }
-      }
+    root.querySelectorAll('[data-ws-edit-msg],[data-ws-copy-msg]').forEach(function(node){node.remove()});
+    root.querySelectorAll('.ovyx-ws-message-time,[data-ovyx-chat-feedback]').forEach(function(node){
+      var parent=node.closest('.ovyx-ws-msg-actions');
+      node.remove();
+      if(parent&&!parent.querySelector('button'))parent.remove();
     });
-    if(!root.dataset.ovyxChatFeedbackBound){
-      root.dataset.ovyxChatFeedbackBound='1';
-      root.addEventListener('click',function(event){
-        var button=event.target&&event.target.closest?event.target.closest('[data-ovyx-chat-feedback]'):null;
-        if(!button||!root.contains(button))return;
-        var bubble=button.closest('.ovyx-ws-msg');
-        var index=Number(bubble&&bubble.dataset.wsThreadIndex);
-        var message=Number.isInteger(index)?W.thread&&W.thread[index]:null;
-        if(!message)return;
-        event.preventDefault();event.stopPropagation();
-        var action=button.dataset.ovyxChatFeedback;
-        if(action==='share'){
-          var shareText=String(message.text||'');
-          if(navigator.share){
-            navigator.share({title:'OVYX AI response',text:shareText}).catch(function(){});
-          }else if(navigator.clipboard&&navigator.clipboard.writeText){
-            navigator.clipboard.writeText(shareText).then(function(){window.showToast&&window.showToast('Response copied to share.','success')}).catch(function(){});
-          }else if(typeof W.copyMessageText==='function')W.copyMessageText(shareText);
-          return;
-        }
-        message.feedback=message.feedback===action?'':action;
-        var controls=bubble.querySelector('.ovyx-ws-msg-actions');
-        controls&&controls.querySelectorAll('[data-ovyx-chat-feedback="up"],[data-ovyx-chat-feedback="down"]').forEach(function(control){
-          var selected=control.dataset.ovyxChatFeedback===message.feedback;
-          control.setAttribute('aria-pressed',String(selected));
-        });
-      });
-    }
   }
   function syncPlaceholder(W){
     var input=document.getElementById('ws-chat-input');

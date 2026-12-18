@@ -183,3 +183,15 @@ body.ovyx-webstudio-active .ovyx-ws-mobile-preview-stage iframe{
 @media(prefers-reduced-motion:reduce){
   body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg-actions{transition:none}
 }
+
+/* Temporary presentation reset for the approved Group A cleanup.
+   Message text and safe rich content remain; old message chrome is removed. */
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg{display:block!important;width:100%;max-width:100%;margin:0!important;padding:0!important;gap:0!important;background:transparent!important;border:0!important;box-shadow:none!important}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg-avatar,
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-agent-avatar,
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-message-time,
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg-actions,
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-attachment-sent{display:none!important}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg.user .ovyx-ws-msg-body,
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-msg.agent .ovyx-ws-msg-body{display:block!important;padding:0!important;margin:0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;color:inherit!important;max-width:100%!important}
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-agent-thread{gap:18px!important}
