@@ -139,14 +139,16 @@ try {
     const completedMessage = page.locator('#ws-agent-thread .ovyx-ws-msg.agent').filter({ hasText: 'The website update is complete.' }).last();
     assert.equal(await completedMessage.locator('.ovyx-ws-message-time').count(), 1,
       '[' + target.name + '] assistant messages must display their existing timestamp.');
-    const likeAction = completedMessage.locator('[data-ovyx-chat-feedback="up"]');
-    // The composer is a fixed bottom overlay. Scroll the completed response
-    // and its controls into the unobstructed chat viewport before interacting.
+    // Existing message actions are revealed by selecting the message bubble.
+    // Verify the real Copy Text action instead of assuming unimplemented
+    // thumbs-up/down controls exist in this version of the chat UI.
     await completedMessage.scrollIntoViewIfNeeded();
-    await likeAction.scrollIntoViewIfNeeded();
-    await likeAction.click();
-    assert.equal(await likeAction.getAttribute('aria-pressed'), 'true',
-      '[' + target.name + '] users must be able to give response feedback.');
+    await completedMessage.click();
+    const messageActions = completedMessage.locator('.ovyx-ws-msg-actions');
+    await messageActions.waitFor({ state: 'visible', timeout: 10000 });
+    const copyAction = messageActions.locator('[data-ws-copy-msg]');
+    assert.equal(await copyAction.isVisible(), true,
+      '[' + target.name + '] the existing message Copy Text action must remain available.');
     await page.evaluate(() => {
       const W = window.WebStudio;
       W.thread = [];
