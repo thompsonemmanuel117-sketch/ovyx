@@ -334,9 +334,14 @@ When discussing project changes, distinguish recommendations from changes actual
       ? system + '\\n\\nWhen source-inspection evidence is provided, use it as bounded evidence, cite exact paths and line numbers when useful, and never claim that unsupplied or truncated files were inspected.'
       : system;
     const planModeContract = isWebStudio && mode === 'plan'
-      ? '\n\nWEB STUDIO PLAN MODE CONTRACT: Do not generate or edit website source code. Produce a practical implementation plan for the user to review before any changes are made. Return one strict JSON object with goal (string), summary (string), tasks (array of 3–10 concise ordered strings), files (array of relevant existing or proposed project paths), dependencies (string or array), and impact (array of concise areas). Inspect supplied project context when available. Do not claim files were changed or tests were run. Do not invent integrations or project files.'
+      ? '\n\nWEB STUDIO PLAN MODE CONTRACT: Do not generate or edit website source code. Produce a practical implementation plan for the user to review before any changes are made. Return one strict JSON object with summary (string) as the first property, then goal (string), tasks (array of 3–10 concise ordered strings), files (array of relevant existing or proposed project paths), dependencies (string or array), and impact (array of concise areas). Inspect supplied project context when available. Do not claim files were changed or tests were run. Do not invent integrations or project files.'
       : '';
-    const modelSystem = modelSystemBase + planModeContract;
+    const workModeContract = isWebStudio && mode === 'fix'
+      ? '\n\nWEB STUDIO FIX STREAM CONTRACT: Return one strict JSON object with a concise user-facing message string as the first property, followed by the complete structured file changes in the existing response shape. Keep source code only inside the structured file fields; never put code in message.'
+      : isWebStudio && mode === 'build'
+        ? '\n\nWEB STUDIO BUILD STREAM CONTRACT: When this single-page/focused build response uses JSON, put a concise user-facing summary string as the first property, followed by the complete structured files/html/code fields in their existing response shape. Keep generated source inside structured fields; never put code in summary.'
+        : '';
+    const modelSystem = modelSystemBase + planModeContract + workModeContract;
 
     const provider = String(
       payload.provider || 'automatic'
@@ -491,6 +496,8 @@ When discussing project changes, distinguish recommendations from changes actual
             mode === 'fix' ? 'Using the submitted diagnostics and project files to identify a focused repair.' :
               'Checking the existing project context before generating or changing files.',
         );
+        const visibleField = mode === 'plan' ? 'summary' : mode === 'fix' ? 'message' : 'summary';
+        const visibleTextDecoder = createJsonTextFieldDecoder(visibleField);
 
         try {
           const generation = await runWebsiteGeneration({
@@ -550,6 +557,11 @@ When discussing project changes, distinguish recommendations from changes actual
                 : Math.min(Number(payload.maxTokens || 4096), 8192),
               authUser: user,
               signal,
+              stream: true,
+              onToken: token => {
+                const visibleText = visibleTextDecoder.push(token);
+                if (visibleText) send('token', { text: visibleText });
+              },
             },
             singlePageOptions: {
               provider: String(payload.provider || 'automatic').toLowerCase(),
