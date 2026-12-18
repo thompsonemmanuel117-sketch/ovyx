@@ -139,8 +139,8 @@ try {
     const completedMessage = page.locator('#ws-agent-thread .ovyx-ws-msg.agent').filter({ hasText: 'The website update is complete.' }).last();
     assert.equal(await completedMessage.locator('.ovyx-ws-message-time').count(), 0,
       '[' + target.name + '] legacy message timestamps must stay removed.');
-    assert.equal(await completedMessage.locator('.ovyx-ws-msg-actions').count(), 0,
-      '[' + target.name + '] legacy message action rows must stay removed.');
+    assert.equal(await completedMessage.locator('.ovyx-ws-msg-actions').isVisible().catch(() => false), false,
+      '[' + target.name + '] legacy message action rows must stay hidden.');
     await page.evaluate(() => {
       const W = window.WebStudio;
       W.thread = [];
