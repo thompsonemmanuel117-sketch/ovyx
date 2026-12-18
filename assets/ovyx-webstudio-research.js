@@ -611,7 +611,7 @@
             var stageMap = {
               planning: task.mode === 'plan' ? 'inspect' : 'inspect',
               inspecting: 'inspect',
-              thinking: task.mode === 'plan' ? 'plan' : 'answer',
+              thinking: task.mode === 'plan' ? 'plan' : task.isEdit ? 'inspect' : 'answer',
               generating: 'apply',
               repairing: 'apply',
               backend: 'apply',
