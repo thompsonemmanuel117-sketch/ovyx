@@ -46,7 +46,7 @@ assert.match(research, /async function researchAwareCallAI\(payload, token, onTo
   'The existing research-aware call wrapper must preserve the token callback.');
 assert.match(research, /originalCallAI\.call\(this, requestPayload, token, progressAwareToken\)/);
 assert.match(research, /Plan ready for review/);
-assert.match(research, /status === 'success' \? 'success'/);
+assert.match(research, /verifiedSuccess \\? 'success'/);
 
 assert.match(runtime, /request\.stream !== true/);
 assert.match(runtime, /\['build', 'fix', 'plan'\]/);
