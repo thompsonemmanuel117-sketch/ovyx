@@ -24,7 +24,7 @@ assert.match(runtime,/Coalesce provider token callbacks into one DOM paint per f
 assert.match(runtime,/originalUpdate\.apply\(this,arguments\)/,'Non-streaming message updates must retain the existing update lifecycle.');
 assert.match(runtime,/originalSetMode\.apply\(this,arguments\)/,'Mode changes must preserve existing behavior.');
 assert.match(runtime,/this\.thread\|\|\[\]/,'Message rendering must use the existing conversation state.');
-assert.match(runtime,/The old message chrome \(timestamps and response-feedback buttons\) is intentionally/,'The retired message chrome must not be injected by the chat enhancer.');
+assert.match(runtime,/\.ovyx-ws-message-time,\[data-ovyx-chat-feedback\]/,'The retired timestamp and response-feedback elements must be removed from rendered messages.');
 
 
 assert.match(html,/assets\/ovyx-webstudio-chat-preview-experience\.css/,'The experience stylesheet must load in the application shell.');
