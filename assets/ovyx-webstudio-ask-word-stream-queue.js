@@ -41,7 +41,18 @@ function install(W){
   try{while(this.askQueue.length&&this.mode==='ask'){const item=this.askQueue.shift();const token=++this.requestEpoch;this.aiFrozen=false;await baseAsk.call(this,item.text,token,item.attachments);if(this.aiFrozen)break}}
   finally{this.askQueueRunning=false;save()}
  };
- W.askAgent=async function(){const result=await baseAsk.apply(this,arguments);if(this.mode==='ask')this.drainAskQueue();return result};
+ W.askAgent=async function(text,token,attachments){
+  if(this.mode==='ask'&&this.isRequestCurrent(token)){
+   const thinking=this.appendMessage('agent','✦ Thinking...',{streaming:true,thinking:true});
+   await new Promise(resolve=>setTimeout(resolve,800));
+   const index=this.thread.indexOf(thinking);if(index>=0)this.thread.splice(index,1);
+   this.renderThread();
+   if(!this.isRequestCurrent(token))return;
+  }
+  const result=await baseAsk.call(this,text,token,attachments);
+  if(this.mode==='ask')this.drainAskQueue();
+  return result;
+ };
  const root=document.getElementById('ws-agent-thread'),scroll=document.getElementById('ws-chat-scroll');
  if(root&&scroll&&!root.dataset.ovyxAskQueueScroll){
   root.dataset.ovyxAskQueueScroll='1';let userPaused=false;
