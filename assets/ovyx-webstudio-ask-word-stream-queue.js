@@ -38,7 +38,7 @@ function install(W){
  W.drainAskQueue=async function(){
   if(this.askQueueRunning||this.pendingBuild||this.mode!=='ask')return;
   this.askQueueRunning=true;
-  try{while(this.askQueue.length&&this.mode==='ask'){const item=this.askQueue.shift();const token=++this.requestEpoch;this.aiFrozen=false;await baseAsk.call(this,item.text,token,item.attachments);if(this.aiFrozen)break}}
+  try{while(this.askQueue.length&&this.mode==='ask'){const item=this.askQueue.shift();const token=++this.requestEpoch;this.aiFrozen=false;await this.askAgent(item.text,token,item.attachments);if(this.aiFrozen)break}}
   finally{this.askQueueRunning=false;save()}
  };
  W.askAgent=async function(text,token,attachments){
