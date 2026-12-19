@@ -1004,8 +1004,10 @@ try {
     const streamComposer = panel.locator('#bot-chat-input');
     const streamSend = panel.locator('[data-ovyx-native-send]');
     await streamComposer.fill('Start a response that I may stop');
+    const firstStreamRequest = page.waitForRequest(request => request.url().includes('/api/ai/ovyx') && request.method() === 'POST', { timeout: 15000 });
     await streamSend.click();
     await page.locator('[data-ovyx-native-stop]').waitFor({ state: 'visible', timeout: 5000 });
+    await firstStreamRequest;
     await streamComposer.fill('Queue a follow-up that should be cancelled');
     await streamSend.click();
     await page.locator('#bot-chat-history .ovyx-native-message.is-queued').last().waitFor({ state: 'visible', timeout: 5000 });
