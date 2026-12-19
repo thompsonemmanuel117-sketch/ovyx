@@ -1808,7 +1808,7 @@
     let closed = false;
     const flushOne = () => {
       if (closed || !pending) { timer = null; return; }
-      const match = pending.match(/^\\s*\\S+\\s*/);
+      const match = pending.match(/^\s*\S+\s*/);
       const piece = match ? match[0] : (pending.length > 48 ? pending.slice(0, 48) : '');
       if (!piece) { timer = setTimeout(flushOne, 25); return; }
       pending = pending.slice(piece.length);
