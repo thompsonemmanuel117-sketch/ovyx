@@ -1013,6 +1013,7 @@ try {
     await page.locator('#bot-chat-history .ovyx-native-message.is-queued').last().waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('[data-ovyx-native-stop]').evaluate(button => button.click());
     await page.waitForFunction(() => document.querySelector('[data-ovyx-native-stop]')?.hidden === true, null, { timeout: 8000 });
+    await page.waitForFunction(() => !document.querySelector('[data-ovyx-native-send]')?.hasAttribute('aria-busy'), null, { timeout: 8000 });
     const cancelledQueue = await page.locator('#bot-chat-history .ovyx-native-message.is-cancelled .ovyx-native-queue-status').last().innerText();
     assert.match(cancelledQueue, /cancelled/i, '[' + target.name + '] Stop must clear queued prompts without sending them.');
     assert.equal(streamRequestCount, 1, '[' + target.name + '] Stop must not dispatch the queued follow-up request.');
