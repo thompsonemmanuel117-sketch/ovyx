@@ -12,6 +12,7 @@
   let assistantQueue = [];
   let activeAssistantAbortController = null;
   let lastAssistantStreamRow = null;
+  let activeAssistantStream = null;
   let stopRequested = false;
   let assistantActionPhase = false;
   const MAX_ASSISTANT_QUEUE = 8;
@@ -1857,6 +1858,20 @@
           timer = setTimeout(flushOne, pending ? 25 : 0);
         });
       },
+      cancel(finalText = '') {
+        if (closed) return;
+        if (timer) clearTimeout(timer);
+        timer = null;
+        pending = '';
+        finishing = true;
+        closed = true;
+        updateAssistantStreamRow(row, visible || String(finalText || ''), false);
+        row?.classList.remove('is-streaming', 'is-thinking');
+        if (finishResolve) {
+          finishResolve();
+          finishResolve = null;
+        }
+      },
       get text() { return visible + pending; },
     };
   }
@@ -1870,12 +1885,15 @@
     }
     const writer = createNativeWordStream(row);
     lastAssistantStreamRow = row;
-    return {
+    const stream = {
       row,
       onToken: token => writer.push(token),
       finish: text => writer.finish(text),
+      cancel: text => writer.cancel(text),
       get text() { return writer.text; },
     };
+    activeAssistantStream = stream;
+    return stream;
   }
 
   function stopAssistant() {
@@ -1888,6 +1906,7 @@
       const status = item.row?.querySelector('.ovyx-native-queue-status');
       if (status) status.textContent = 'Not sent · cancelled';
     });
+    try { activeAssistantStream?.cancel('Response stopped.'); } catch (_) {}
     try { activeAssistantAbortController?.abort('Stopped by user'); } catch (_) {}
     responseToast('Stopped the current response and cleared queued messages.', 'info');
     syncNativeComposerState();
@@ -3201,6 +3220,7 @@
       busy = false;
       assistantActionPhase = false;
       activeAssistantAbortController = null;
+      activeAssistantStream = null;
       const wasStopped = stopRequested;
       stopRequested = false;
       finishAssistantActivity(workspaceTaskStatus === 'error' ? 'error' : 'complete',
