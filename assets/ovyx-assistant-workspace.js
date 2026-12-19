@@ -3163,7 +3163,7 @@
       finishAssistantActivity(workspaceTaskStatus === 'error' ? 'error' : 'complete',
         workspaceTaskStatus === 'error'
           ? (workspaceTaskMessage || 'The request ended with an issue. Review the activity details.')
-          : 'Response ready. Open the activity details to review the project checks and actions performed.');
+          : (wasStopped ? 'Response stopped. Queued messages were cleared.' : 'Response ready. Open the activity details to review the project checks and actions performed.'));
       input.disabled = false;
       if (sendButton) sendButton.removeAttribute('aria-busy');
       syncNativeComposerState();
