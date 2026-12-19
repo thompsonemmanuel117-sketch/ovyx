@@ -1806,37 +1806,62 @@
     let visible = '';
     let timer = null;
     let closed = false;
+    let finishing = false;
+    let finishResolve = null;
+    const takePiece = force => {
+      const match = pending.match(/^\\s*\\S+\\s*/);
+      if (match) return match[0];
+      if (force || pending.length > 48) return pending;
+      return '';
+    };
     const flushOne = () => {
-      if (closed || !pending) { timer = null; return; }
-      const match = pending.match(/^\s*\S+\s*/);
-      const piece = match ? match[0] : (pending.length > 48 ? pending.slice(0, 48) : '');
-      if (!piece) { timer = setTimeout(flushOne, 25); return; }
+      if (closed || !pending) {
+        timer = null;
+        if (finishing && finishResolve) {
+          closed = true;
+          updateAssistantStreamRow(row, visible, false);
+          row?.classList.remove('is-streaming', 'is-thinking');
+          finishResolve();
+          finishResolve = null;
+        }
+        return;
+      }
+      const piece = takePiece(finishing);
+      if (!piece) {
+        timer = setTimeout(flushOne, 25);
+        return;
+      }
       pending = pending.slice(piece.length);
       visible += piece;
       updateAssistantStreamRow(row, visible, true);
-      timer = pending ? setTimeout(flushOne, 25) : null;
+      timer = setTimeout(flushOne, 25);
     };
     return {
       push(chunk) {
-        if (closed || !chunk) return;
+        if (closed || finishing || !chunk) return;
         pending += String(chunk);
         if (!timer) timer = setTimeout(flushOne, 25);
       },
       finish(finalText) {
-        closed = true;
+        if (closed) return Promise.resolve();
+        if (typeof finalText === 'string') {
+          if (finalText.startsWith(visible)) pending = finalText.slice(visible.length);
+          else { visible = ''; pending = finalText; }
+        }
+        finishing = true;
         if (timer) clearTimeout(timer);
         timer = null;
-        visible = typeof finalText === 'string' ? finalText : visible + pending;
-        pending = '';
-        updateAssistantStreamRow(row, visible, false);
-        row?.classList.remove('is-streaming', 'is-thinking');
+        return new Promise(resolve => {
+          finishResolve = resolve;
+          timer = setTimeout(flushOne, pending ? 25 : 0);
+        });
       },
       get text() { return visible + pending; },
     };
   }
 
-  function createNativeAssistantStream(bot) {
-    const row = bot.pushMsg('OVYX: Thinking…');
+  function createNativeAssistantStream(bot, existingRow = null) {
+    const row = existingRow || bot.pushMsg('OVYX: Thinking…');
     if (row) {
       row.classList.add('is-streaming', 'is-thinking');
       row.dataset.ovyxNativeStreaming = '1';
