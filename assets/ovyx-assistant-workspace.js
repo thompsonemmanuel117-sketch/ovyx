@@ -9,6 +9,12 @@
   const nativeModes = /^(workspace-assistant|workspace-copilot(?:-v2|-advanced|-native)?|ovyx-native-assistant)$/i;
   const NATIVE_RESPONSE_BOT_MARK = "<svg viewBox=\"0 0 64 64\" aria-hidden=\"true\"><defs><linearGradient id=\"ovyxNativeDiamondGold\" x1=\"0\" y1=\"1\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#8d5a15\"/><stop offset=\".48\" stop-color=\"#fff0b0\"/><stop offset=\"1\" stop-color=\"#d49a36\"/></linearGradient></defs><path d=\"M32 5 54 18 54 46 32 59 10 46 10 18Z\" fill=\"none\" stroke=\"url(#ovyxNativeDiamondGold)\" stroke-width=\"3\" stroke-linejoin=\"round\"/><path d=\"M32 16 43 23 43 41 32 48 21 41 21 23Z\" fill=\"rgba(232,182,79,.09)\" stroke=\"url(#ovyxNativeDiamondGold)\" stroke-width=\"2.4\" stroke-linejoin=\"round\"/><path d=\"M10 18 32 16 54 18 M10 46 32 48 54 46 M32 5 32 16 M32 48 32 59\" fill=\"none\" stroke=\"#e8c36f\" stroke-opacity=\".8\" stroke-width=\"1.3\"/></svg>";
   let busy = false;
+  let assistantQueue = [];
+  let activeAssistantAbortController = null;
+  let lastAssistantStreamRow = null;
+  let stopRequested = false;
+  let assistantActionPhase = false;
+  const MAX_ASSISTANT_QUEUE = 8;
   let composerResizeFrame = 0;
   let activeVoiceRecognition = null;
   let activeActivityNode = null;
@@ -956,7 +962,7 @@
         DAILY_RATION_EXHAUSTED: 'Your included AI allowance is used up for now. OVYX stopped safely and did not switch providers. Check AI Usage/Plan or try again after your allowance resets.',
         OVYX_AI_CLOUDFLARE_RATE_LIMITED: 'Cloudflare AI is temporarily limiting requests. OVYX did not switch providers. Wait a little and try again.',
         OVYX_AI_ENGINE_MODE_NOT_CONFIGURED: 'The OVYX AI engine is not configured correctly. No alternative provider was called. Ask the platform administrator to check the AI setup.',
-        UNIVERSAL_CONNECTION_SELECTION_FAILED: 'OVYX could not verify your selected AI Brain. It did not switch to another provider. Open Settings → External Services & Plan Limits, test your connection, then retry or clear the selected AI Brain.',
+        UNIVERSAL_CONNECTION_SELECTION_FAILED: 'OVYX could not verify your selected AI Brain. It did not switch to another provider. Open Settings → External Services & Plan Limits, test your connection, then retry or clear the selection.',
         CONNECTION_UPSTREAM_FAILED: 'Your selected AI Brain did not respond. OVYX did not switch to another provider. Use Test in Settings → External Services & Plan Limits, then retry.',
         CONNECTION_NOT_FOUND: 'Your selected AI Brain could not be found. Open Settings → External Services & Plan Limits and select a working connection or clear the selection.',
         CONNECTION_INACTIVE: 'Your selected AI Brain is inactive. Re-enable and test it in Settings → External Services & Plan Limits, or clear the selection.',
@@ -975,7 +981,7 @@
       if (httpStatus === 403) return 'OVYX blocked this request because the required permission or plan access is missing. Check your account and feature access.';
       if (httpStatus === 429) return 'OVYX has reached a usage or request limit. It stopped safely instead of switching providers. Check AI Usage/Plan and retry when the limit allows.';
       if (httpStatus === 502 || httpStatus === 503 || httpStatus === 504) return 'The AI service could not complete this request right now. Check the AI readiness indicator and retry in a moment.';
-      const raw = String(data?.message || '').trim().slice(0, 320);
+      const raw = String(data?.message || data?.error || '').trim().slice(0, 320);
       if (raw && !/(?:api[_-]?key|secret|bearer\s+[A-Za-z0-9._~-]{12,}|sk-[A-Za-z0-9]{16,}|https?:\/\/[^\s]*(?:token|key)=)/i.test(raw)) return raw;
       return 'OVYX AI could not complete this request. Check AI readiness and try again. If it keeps failing, share the error code with the platform administrator.';
     }
@@ -990,7 +996,12 @@
     if (!nextMessages.length) throw new Error('Please enter a message for OVYX AI.');
     const token = await readToken();
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 56000);
+    const callerSignal = options.signal || null;
+    const abortFromCaller = () => { try { controller.abort(callerSignal?.reason || 'Stopped by user'); } catch (_) {} };
+    if (callerSignal?.aborted) abortFromCaller();
+    else callerSignal?.addEventListener('abort', abortFromCaller, { once: true });
+    const streaming = options.stream === true;
+    const timer = setTimeout(() => controller.abort('AI request timed out'), 56000);
     try {
       const response = await fetch('/api/ai/ovyx', {
         method: 'POST',
@@ -998,7 +1009,7 @@
         cache: 'no-store',
         signal: controller.signal,
         headers: {
-          Accept: 'application/json',
+          Accept: streaming ? 'text/event-stream, application/json' : 'application/json',
           'Content-Type': 'application/json',
           Authorization: 'Bearer ' + token,
         },
@@ -1011,9 +1022,69 @@
           project: payload.project || null,
           files: payload.files || null,
           conversationId,
+          ...(streaming ? { stream: true } : {}),
         }),
       });
-      const data = await response.json().catch(() => ({}));
+      let data = {};
+      if (response.ok && streaming && /text\/event-stream/i.test(response.headers.get('content-type') || '')) {
+        const reader = response.body?.getReader();
+        if (!reader) throw new Error('OVYX could not open the assistant response stream.');
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let eventName = '';
+        let dataLines = [];
+        let completed = null;
+        const dispatch = () => {
+          if (!dataLines.length) { eventName = ''; return; }
+          const raw = dataLines.join('\n');
+          dataLines = [];
+          let eventData = {};
+          try { eventData = JSON.parse(raw); } catch (_) {}
+          if (eventName === 'token' && typeof options.onToken === 'function' && typeof eventData.text === 'string') {
+            options.onToken(eventData.text);
+          } else if (eventName === 'complete') {
+            completed = eventData;
+          } else if (eventName === 'error') {
+            throw Object.assign(new Error(friendlyAiRecoveryMessage(eventData, response.status)), {
+              code: eventData.code || 'OVYX_NATIVE_AI_STREAM_FAILED',
+              status: response.status,
+            });
+          }
+          eventName = '';
+        };
+        try {
+          while (true) {
+            const part = await reader.read();
+            if (part.done) break;
+            buffer += decoder.decode(part.value, { stream: true });
+            const lines = buffer.split(/\r?\n/);
+            buffer = lines.pop() || '';
+            for (const line of lines) {
+              if (!line) dispatch();
+              else if (line.startsWith('event:')) eventName = line.slice(6).trim();
+              else if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart());
+            }
+          }
+          buffer += decoder.decode();
+          if (buffer) {
+            for (const line of buffer.split(/\r?\n/)) {
+              if (!line) dispatch();
+              else if (line.startsWith('event:')) eventName = line.slice(6).trim();
+              else if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart());
+            }
+          }
+          dispatch();
+        } catch (streamError) {
+          try { await reader.cancel(streamError); } catch (_) {}
+          throw streamError;
+        } finally {
+          try { reader.releaseLock(); } catch (_) {}
+        }
+        if (!completed) throw Object.assign(new Error('OVYX assistant stream ended before the response was complete.'), { code: 'OVYX_NATIVE_AI_STREAM_INCOMPLETE' });
+        data = completed;
+      } else {
+        data = await response.json().catch(() => ({}));
+      }
       if (!response.ok) {
         throw Object.assign(new Error(friendlyAiRecoveryMessage(data, response.status)), {
           status: response.status, code: data?.code || 'OVYX_NATIVE_AI_FAILED',
@@ -1026,10 +1097,14 @@
       }
       return result;
     } catch (error) {
-      if (error?.name === 'AbortError') throw Object.assign(new Error('OVYX AI took too long to respond. Please try again.'), { code: 'OVYX_NATIVE_AI_TIMEOUT' });
+      if (error?.name === 'AbortError' || controller.signal.aborted) {
+        if (callerSignal?.aborted) throw Object.assign(new Error('Response stopped.'), { code: 'OVYX_NATIVE_AI_STOPPED', name: 'AbortError' });
+        throw Object.assign(new Error('OVYX AI took too long to respond. Please try again.'), { code: 'OVYX_NATIVE_AI_TIMEOUT' });
+      }
       throw error;
     } finally {
       clearTimeout(timer);
+      callerSignal?.removeEventListener('abort', abortFromCaller);
     }
   }
 
@@ -1153,14 +1228,18 @@
     const p = panel();
     const input = $('bot-chat-input');
     const sendButton = p?.querySelector('[data-ovyx-native-send]');
+    const stopButton = p?.querySelector('[data-ovyx-native-stop]');
     const attachButton = p?.querySelector('[data-ovyx-native-attach]');
     const micButton = p?.querySelector('[data-ovyx-native-mic]');
-    if (sendButton && !busy) {
-      sendButton.disabled = !(String(input?.value || '').trim() || stagedAttachments.length);
+    if (sendButton) {
+      sendButton.disabled = !(String(input?.value || '').trim() || stagedAttachments.length) || attachmentsReading > 0;
       sendButton.setAttribute('aria-disabled', String(sendButton.disabled));
+      sendButton.setAttribute('aria-label', busy ? 'Queue message' : 'Send message');
+      sendButton.title = busy ? 'Add message to queue' : 'Send message';
       sendButton.innerHTML = '<i class="fa-solid fa-arrow-up" aria-hidden="true"></i>';
     }
-    if (attachButton) attachButton.disabled = busy;
+    if (stopButton) stopButton.hidden = !busy || assistantActionPhase;
+    if (attachButton) attachButton.disabled = attachmentsReading > 0;
     if (micButton) micButton.disabled = busy;
   }
 
@@ -1270,6 +1349,7 @@
     const p = panel();
     if (!p) return false;
     injectStyles();
+    ensureAssistantStreamStyles();
     p.classList.add('ovyx-native-workspace');
     const head = p.firstElementChild;
     const historyRoot = $('bot-chat-history');
@@ -1391,6 +1471,18 @@
           send.innerHTML = '<i class="fa-solid fa-arrow-up" aria-hidden="true"></i>';
           send.removeAttribute('onclick');
           send.dataset.ovyxNativeSend = '1';
+        }
+        let stopButton = existingInputRow.querySelector('[data-ovyx-native-stop]');
+        if (!stopButton) {
+          stopButton = document.createElement('button');
+          stopButton.type = 'button';
+          stopButton.className = 'ovyx-native-stop';
+          stopButton.dataset.ovyxNativeStop = '1';
+          stopButton.setAttribute('aria-label', 'Stop generating');
+          stopButton.title = 'Stop generating';
+          stopButton.innerHTML = '<i class="fa-solid fa-stop" aria-hidden="true"></i>';
+          stopButton.hidden = true;
+          send?.after(stopButton);
         }
         let attachmentStrip = footer.querySelector('.ovyx-native-attachments');
         if (!attachmentStrip) {
@@ -1671,6 +1763,138 @@
     const bot = window.WorkspaceBrainBot;
     if (typeof bot?.pushMsg === 'function') bot.pushMsg('OVYX: ' + String(text));
     else pushMessage('OVYX: ' + String(text));
+  }
+
+  function ensureAssistantStreamStyles() {
+    if (document.getElementById('ovyx-native-stream-styles')) return;
+    const style = document.createElement('style');
+    style.id = 'ovyx-native-stream-styles';
+    style.textContent = `
+      #kernel-brain-bot-panel .ovyx-native-message.is-streaming .ovyx-native-message-body{min-height:1.5em}
+      #kernel-brain-bot-panel .ovyx-native-stream-cursor{display:inline-block;margin-left:2px;color:#e8c36f;animation:ovyxNativeStreamBlink 1s steps(2,start) infinite}
+      #kernel-brain-bot-panel .ovyx-native-message.is-queued .ovyx-native-queue-status{display:block;margin-top:6px;color:#9da5b0;font-size:11px}
+      #kernel-brain-bot-panel .ovyx-native-message.is-cancelled .ovyx-native-queue-status{color:#c08a79}
+      #kernel-brain-bot-panel .ovyx-native-stop{display:grid;place-items:center;flex:0 0 42px;width:42px;height:42px;border:1px solid rgba(232,182,79,.25);border-radius:12px;background:rgba(232,182,79,.1);color:#e8c36f;cursor:pointer}
+      #kernel-brain-bot-panel .ovyx-native-stop[hidden]{display:none!important}
+      @keyframes ovyxNativeStreamBlink{to{visibility:hidden}}
+      @media(prefers-reduced-motion:reduce){#kernel-brain-bot-panel .ovyx-native-stream-cursor{animation:none}}
+    `;
+    document.head.appendChild(style);
+  }
+
+  function updateAssistantStreamRow(row, value, streaming = true) {
+    if (!row) return;
+    const body = row.querySelector('.ovyx-native-message-body');
+    if (!body) return;
+    const root = $('bot-chat-history');
+    const nearBottom = root && root.scrollHeight - root.scrollTop - root.clientHeight < 110;
+    const text = String(value || '');
+    row.dataset.ovyxNativeRawText = text;
+    body.innerHTML = renderAssistantMarkdown(text);
+    body.setAttribute('aria-live', 'polite');
+    if (streaming) {
+      const cursor = document.createElement('span');
+      cursor.className = 'ovyx-native-stream-cursor';
+      cursor.setAttribute('aria-hidden', 'true');
+      cursor.textContent = '▍';
+      body.appendChild(cursor);
+    }
+    if (root && nearBottom) root.scrollTop = root.scrollHeight;
+  }
+
+  function createNativeWordStream(row) {
+    let pending = '';
+    let visible = '';
+    let timer = null;
+    let closed = false;
+    let finishing = false;
+    let finishResolve = null;
+    const takePiece = force => {
+      const match = pending.match(/^\s*\S+\s*/);
+      if (match) return match[0];
+      if (force || pending.length > 48) return pending;
+      return '';
+    };
+    const flushOne = () => {
+      if (closed || !pending) {
+        timer = null;
+        if (finishing && finishResolve) {
+          closed = true;
+          updateAssistantStreamRow(row, visible, false);
+          row?.classList.remove('is-streaming', 'is-thinking');
+          finishResolve();
+          finishResolve = null;
+        }
+        return;
+      }
+      const piece = takePiece(finishing);
+      if (!piece) {
+        timer = setTimeout(flushOne, 25);
+        return;
+      }
+      pending = pending.slice(piece.length);
+      visible += piece;
+      updateAssistantStreamRow(row, visible, true);
+      timer = setTimeout(flushOne, 25);
+    };
+    return {
+      push(chunk) {
+        if (closed || finishing || !chunk) return;
+        pending += String(chunk);
+        if (!timer) timer = setTimeout(flushOne, 25);
+      },
+      finish(finalText) {
+        if (closed) return Promise.resolve();
+        if (typeof finalText === 'string') {
+          if (finalText.startsWith(visible)) pending = finalText.slice(visible.length);
+          else { visible = ''; pending = finalText; }
+        }
+        finishing = true;
+        if (timer) clearTimeout(timer);
+        timer = null;
+        return new Promise(resolve => {
+          finishResolve = resolve;
+          timer = setTimeout(flushOne, pending ? 25 : 0);
+        });
+      },
+      get text() { return visible + pending; },
+    };
+  }
+
+  function createNativeAssistantStream(bot, existingRow = null) {
+    const row = existingRow || bot.pushMsg('OVYX: Thinking…');
+    if (row) {
+      row.classList.add('is-streaming', 'is-thinking');
+      row.dataset.ovyxNativeStreaming = '1';
+      updateAssistantStreamRow(row, 'Thinking…', true);
+    }
+    const writer = createNativeWordStream(row);
+    lastAssistantStreamRow = row;
+    return {
+      row,
+      onToken: token => writer.push(token),
+      finish: text => writer.finish(text),
+      get text() { return writer.text; },
+    };
+  }
+
+  function stopAssistant() {
+    if (!busy || assistantActionPhase) return;
+    stopRequested = true;
+    const cancelled = assistantQueue.splice(0);
+    cancelled.forEach(item => {
+      item.row?.classList.remove('is-queued');
+      item.row?.classList.add('is-cancelled');
+      const status = item.row?.querySelector('.ovyx-native-queue-status');
+      if (status) status.textContent = 'Not sent · cancelled';
+    });
+    try { activeAssistantAbortController?.abort('Stopped by user'); } catch (_) {}
+    responseToast('Stopped the current response and cleared queued messages.', 'info');
+    syncNativeComposerState();
+  }
+
+  function assertAssistantNotStopped() {
+    if (stopRequested) throw Object.assign(new Error('Response stopped.'), { name: 'AbortError', code: 'OVYX_NATIVE_AI_STOPPED' });
   }
 
   const ASSISTANT_ACTIVITY_LABELS = Object.freeze({
@@ -2627,17 +2851,21 @@
     if (status) status.textContent = getUser() ? 'Ready to chat' : 'Sign in required';
   }
 
-  async function send() {
+  async function send(queuedItem = null) {
     const input = $('bot-chat-input');
-    if (attachmentsReading) {
+    if (attachmentsReading && !queuedItem) {
       responseToast('OVYX is still preparing the selected files. Send again when the file cards finish loading.', 'info');
       return;
     }
-    const requestAttachments = stagedAttachments.map(item => ({ ...item }));
-    const prompt = String(input?.value || '').trim() || (requestAttachments.length
-      ? 'Please review the attached files and use their readable contents to help with my request.'
-      : '');
-    if ((!prompt && !requestAttachments.length) || busy) return;
+    const requestAttachments = queuedItem
+      ? (Array.isArray(queuedItem.attachments) ? queuedItem.attachments.map(item => ({ ...item })) : [])
+      : stagedAttachments.map(item => ({ ...item }));
+    const prompt = queuedItem
+      ? String(queuedItem.prompt || '').trim()
+      : (String(input?.value || '').trim() || (requestAttachments.length
+        ? 'Please review the attached files and use their readable contents to help with my request.'
+        : ''));
+    if ((!prompt && !requestAttachments.length)) return;
     if (!getUser()) {
       window.OVYXMasterAuth?.openAuth?.();
       push('Please sign in before using OVYX AI.');
@@ -2645,28 +2873,68 @@
     }
     const bot = window.WorkspaceBrainBot;
     if (!bot || typeof bot.pushMsg !== 'function') return;
+    if (busy && queuedItem) {
+      assistantQueue.unshift(queuedItem);
+      return;
+    }
+    if (busy) {
+      if (assistantQueue.length >= MAX_ASSISTANT_QUEUE) {
+        responseToast('The Assistant queue is full. Wait for a response or stop the current task before adding more.', 'warning');
+        return;
+      }
+      const queuedRow = bot.pushMsg('USER: ' + prompt, requestAttachments);
+      if (queuedRow) {
+        queuedRow.classList.add('is-queued');
+        const content = queuedRow.querySelector('.ovyx-native-message-content');
+        const status = document.createElement('span');
+        status.className = 'ovyx-native-queue-status';
+        status.textContent = 'Queued · waiting for the current response';
+        content?.appendChild(status);
+      }
+      assistantQueue.push({ prompt, attachments: requestAttachments, row: queuedRow });
+      if (input) input.value = '';
+      stagedAttachments = [];
+      renderNativeAttachmentStrip();
+      syncNativeComposerState();
+      responseToast('Message added to the queue.', 'success');
+      return;
+    }
+    if (queuedItem?.row) {
+      queuedItem.row.classList.remove('is-queued');
+      queuedItem.row.querySelector('.ovyx-native-queue-status')?.remove();
+    }
 
     busy = true;
+    stopRequested = false;
+    assistantActionPhase = false;
+    lastAssistantStreamRow = null;
+    activeAssistantAbortController = new AbortController();
     setWorkspaceTaskStatus('running', 'OVYX AI is inspecting workspace context and working on your request.');
     panel()?.classList.add('ovyx-ai-thinking');
     const sendButton = panel()?.querySelector('[data-ovyx-native-send]');
-    if (sendButton) {
-      sendButton.disabled = true;
-      sendButton.setAttribute('aria-busy', 'true');
-      sendButton.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>';
-    }
-    input.disabled = true;
+    if (sendButton) sendButton.setAttribute('aria-busy', 'true');
+    input.disabled = false;
     const attachButton = panel()?.querySelector('[data-ovyx-native-attach]');
-    if (attachButton) attachButton.disabled = true;
-    bot.pushMsg('USER: ' + prompt, requestAttachments);
-    stagedAttachments = [];
-    renderNativeAttachmentStrip();
-    input.value = '';
+    if (attachButton) attachButton.disabled = attachmentsReading > 0;
+    if (!queuedItem) bot.pushMsg('USER: ' + prompt, requestAttachments);
+    let pendingThinkingRow = bot.pushMsg('OVYX: Thinking…');
+    if (pendingThinkingRow) {
+      pendingThinkingRow.classList.add('is-streaming', 'is-thinking');
+      pendingThinkingRow.dataset.ovyxNativeStreaming = '1';
+      updateAssistantStreamRow(pendingThinkingRow, 'Thinking…', true);
+    }
+    syncNativeComposerState();
+    if (!queuedItem) {
+      stagedAttachments = [];
+      renderNativeAttachmentStrip();
+      input.value = '';
+    }
     beginAssistantActivity('Reading your request and checking the available project context…');
     setAssistantActivityStage('inspecting', 'Checking the active project, source inventory and current workspace context…');
     const needsWorkspaceInspection = /(?:\b(?:my|this|current|active)\s+project\b|\bworkspace\b|\b(?:broken|fix|repair|debug|diagnos|inspect|undo|restore)\b|\bfind why\b|\bcheck whether (?:the )?fix\b|\b(?:search|find|look for|locate|trace|study|investigate)\b.{0,80}\b(?:project|file|source|code|component|function|class|selector|setting|reference|implementation|usage|logic|feature|workspace)\b)/i.test(prompt);
     try {
       const contextResult = await resolveWorkspaceContext();
+      assertAssistantNotStopped();
       const context = contextResult.context;
       const activeProjectId = String(context?.activeProject?.id || window.KernelState?.activeProject?.id || window.ProjectStore?.current?.id || '');
       setAssistantActivityStage(activeProjectId ? 'inspecting' : 'thinking',
@@ -2679,11 +2947,13 @@
           operation: 'snapshot',
           ...(activeProjectId ? { projectId: activeProjectId } : {}),
         });
+        assertAssistantNotStopped();
         const shouldDiagnose = /\b(diagnos|debug|broken|bug|repair|fix|not working|doesn.?t work|inspect|malfunction|error)\b/i.test(prompt);
         const serverProjectId = String(serverWorkspace?.activeProject?.id || '');
         if (shouldDiagnose && serverProjectId) {
           setAssistantActivityStage('diagnosing', 'Checking the saved project for structural issues and source-level problems…');
           const diagnosticResult = await workspaceToolRequest({ operation: 'diagnose', projectId: serverProjectId });
+          assertAssistantNotStopped();
           serverDiagnostics = diagnosticResult.diagnostics || null;
         }
       } catch (error) {
@@ -2747,17 +3017,31 @@
       // The model cannot invoke writes directly: workspace_patch still goes through
       // the explicit human preview/approval flow in runActions().
       while (toolRounds < 4) {
-        result = await nativeGenerate({
-          mode: 'workspace-copilot-native',
-          prompt,
-          messages: roundMessages,
-          context: {
-            userAttachments: assistantContext.userAttachments,
-            workspaceToolResults: workspaceToolResults.slice(-6),
-            ...assistantContext,
-          },
-          system: assistantSystem,
-        });
+        assertAssistantNotStopped();
+        const streamView = createNativeAssistantStream(bot, pendingThinkingRow);
+        pendingThinkingRow = null;
+        try {
+          result = await nativeGenerate({
+            mode: 'workspace-copilot-native',
+            prompt,
+            messages: roundMessages,
+            context: {
+              userAttachments: assistantContext.userAttachments,
+              workspaceToolResults: workspaceToolResults.slice(-6),
+              ...assistantContext,
+            },
+            system: assistantSystem,
+          }, {
+            stream: true,
+            signal: activeAssistantAbortController?.signal,
+            onToken: streamView.onToken,
+          });
+          await streamView.finish(result.text);
+        } catch (streamError) {
+          await streamView.finish(streamView.text || (stopRequested ? 'Response stopped.' : ''));
+          if (!streamView.text && streamView.row) streamView.row.remove();
+          throw streamError;
+        }
 
         if (!assistantPlanRecorded) {
           recordAssistantPlan(result.plan);
@@ -2815,6 +3099,7 @@
         setAssistantActivityStage(primaryActivity?.stage || 'inspecting', activityMessage);
         setWorkspaceTaskStatus('running', activityMessage);
         const outcomes = await Promise.all(distinctActions.map(executeWorkspaceReadAction));
+        assertAssistantNotStopped();
         toolCallCount += distinctActions.length;
         outcomes.forEach((outcome, index) => recordAssistantActivity(describeWorkspaceToolOutcome(distinctActions[index], outcome)));
         workspaceToolResults.push(...outcomes);
@@ -2833,20 +3118,33 @@
       // unsupported diagnosis or proceeding with an ungrounded edit.
       if (!result) {
         setAssistantActivityStage('thinking', 'Reviewing the collected evidence and preparing a grounded answer…');
-        result = await nativeGenerate({
-          mode: 'workspace-copilot-native',
-          prompt,
-          messages: [
-            ...roundMessages,
-            { role: 'user', content: 'Provide the final answer using the evidence already returned in context.workspaceToolResults. Do not request another tool if you can answer from the existing evidence. Clearly state any limitation and do not claim changes were applied.' },
-          ].slice(-12),
-          context: {
-            userAttachments: assistantContext.userAttachments,
-            workspaceToolResults: workspaceToolResults.slice(-6),
-            ...assistantContext,
-          },
-          system: assistantSystem,
-        });
+        assertAssistantNotStopped();
+        const streamView = createNativeAssistantStream(bot);
+        try {
+          result = await nativeGenerate({
+            mode: 'workspace-copilot-native',
+            prompt,
+            messages: [
+              ...roundMessages,
+              { role: 'user', content: 'Provide the final answer using the evidence already returned in context.workspaceToolResults. Do not request another tool if you can answer from the existing evidence. Clearly state any limitation and do not claim changes were applied.' },
+            ].slice(-12),
+            context: {
+              userAttachments: assistantContext.userAttachments,
+              workspaceToolResults: workspaceToolResults.slice(-6),
+              ...assistantContext,
+            },
+            system: assistantSystem,
+          }, {
+            stream: true,
+            signal: activeAssistantAbortController?.signal,
+            onToken: streamView.onToken,
+          });
+          await streamView.finish(result.text);
+        } catch (streamError) {
+          await streamView.finish(streamView.text || (stopRequested ? 'Response stopped.' : ''));
+          if (!streamView.text && streamView.row) streamView.row.remove();
+          throw streamError;
+        }
         const stillRequestsTools = (Array.isArray(result.actions) ? result.actions : [])
           .some(action => READ_ONLY_WORKSPACE_ACTIONS.has(String(action?.type || '')));
         if (stillRequestsTools) {
@@ -2871,7 +3169,9 @@
 
       setAssistantActivityStage('thinking', 'Summarizing the findings and preparing any requested action for review…');
       syncWorkspaceBadge(context, contextResult.limited);
-      const assistantRow = bot.pushMsg('OVYX: ' + result.text);
+      const assistantRow = lastAssistantStreamRow || bot.pushMsg('OVYX: ' + result.text);
+      if (lastAssistantStreamRow) updateAssistantStreamRow(assistantRow, result.text, false);
+      lastAssistantStreamRow = null;
       if (assistantRow && assistantRow.dataset) {
         assistantRow.dataset.ovyxNativeRetryPrompt = prompt.slice(0, 30000);
         assistantRow.dataset.ovyxNativeProjectId = String(activeProjectId || '').slice(0, 120);
@@ -2881,26 +3181,42 @@
         setWorkspaceTaskStatus(serverWorkspace?.activeProject?.id ? 'inspected' : (context?.activeProject?.id ? 'local' : 'details'),
           serverWorkspace?.activeProject?.id ? 'Workspace inspection completed; the assistant response is ready.' : 'Response completed using the available context; check whether additional project details are needed.');
       }
+      assertAssistantNotStopped();
+      assistantActionPhase = true;
+      syncNativeComposerState();
       await runActions(result.actions);
     } catch (error) {
+      if (pendingThinkingRow) {
+        pendingThinkingRow.remove();
+        pendingThinkingRow = null;
+      }
       syncWorkspaceBadge(localWorkspaceSnapshot(), true);
-      setWorkspaceTaskStatus('error', String(error?.message || 'OVYX AI could not complete that request.'));
-      bot.pushMsg('OVYX ERROR: ' + String(error?.message || 'OVYX AI could not complete that request.'));
+      if (stopRequested || error?.code === 'OVYX_NATIVE_AI_STOPPED' || error?.name === 'AbortError') {
+        setWorkspaceTaskStatus('complete', 'The current response was stopped. No queued messages were sent.');
+      } else {
+        setWorkspaceTaskStatus('error', String(error?.message || 'OVYX AI could not complete that request.'));
+        bot.pushMsg('OVYX ERROR: ' + String(error?.message || 'OVYX AI could not complete that request.'));
+      }
     } finally {
       busy = false;
+      assistantActionPhase = false;
+      activeAssistantAbortController = null;
+      const wasStopped = stopRequested;
+      stopRequested = false;
       finishAssistantActivity(workspaceTaskStatus === 'error' ? 'error' : 'complete',
         workspaceTaskStatus === 'error'
           ? (workspaceTaskMessage || 'The request ended with an issue. Review the activity details.')
-          : 'Response ready. Open the activity details to review the project checks and actions performed.');
+          : (wasStopped ? 'Response stopped. Queued messages were cleared.' : 'Response ready. Open the activity details to review the project checks and actions performed.'));
       input.disabled = false;
-      if (sendButton) {
-        sendButton.removeAttribute('aria-busy');
-        sendButton.innerHTML = '<i class="fa-solid fa-arrow-up" aria-hidden="true"></i>';
-      }
+      if (sendButton) sendButton.removeAttribute('aria-busy');
       syncNativeComposerState();
       input.focus();
       const root = $('bot-chat-history');
       if (root) root.scrollTop = root.scrollHeight;
+      if (!wasStopped && assistantQueue.length) {
+        const nextQueued = assistantQueue.shift();
+        setTimeout(() => { void send(nextQueued); }, 0);
+      }
     }
   }
 
@@ -2908,10 +3224,6 @@
     const input = $('bot-chat-input');
     if (!input) {
       push('The message box is not available on this screen. Reopen OVYX AI and try again.');
-      return;
-    }
-    if (busy) {
-      push('OVYX AI is still preparing a reply. Please wait before starting another task.');
       return;
     }
     input.value = String(prompt || '').trim();
@@ -3338,7 +3650,6 @@
         event.preventDefault();
         event.stopPropagation();
         event.stopImmediatePropagation?.();
-        if (busy) return;
         const id = String(removeAttachment.dataset.ovyxNativeRemoveAttachment || '');
         stagedAttachments = stagedAttachments.filter(item => item.id !== id);
         renderNativeAttachmentStrip();
@@ -3350,7 +3661,6 @@
         event.preventDefault();
         event.stopPropagation();
         event.stopImmediatePropagation?.();
-        if (busy) return;
         $('ovyx-native-attachment-input')?.click();
         return;
       }
@@ -3427,6 +3737,14 @@
         return;
       }
       if (event.target.closest('.ovyx-native-menu button')) closeMenu();
+      const stopButton = event.target.closest('[data-ovyx-native-stop]');
+      if (stopButton) {
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation?.();
+        stopAssistant();
+        return;
+      }
       const sendButton = event.target.closest('[data-ovyx-native-send]');
       if (sendButton) {
         event.preventDefault();
