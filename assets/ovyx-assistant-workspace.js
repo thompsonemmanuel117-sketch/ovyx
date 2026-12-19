@@ -981,7 +981,7 @@
       if (httpStatus === 429) return 'OVYX has reached a usage or request limit. It stopped safely instead of switching providers. Check AI Usage/Plan and retry when the limit allows.';
       if (httpStatus === 502 || httpStatus === 503 || httpStatus === 504) return 'The AI service could not complete this request right now. Check the AI readiness indicator and retry in a moment.';
       const raw = String(data?.message || data?.error || '').trim().slice(0, 320);
-      if (raw && !/(?:api[_-]?key|secret|bearer\\s+[A-Za-z0-9._~-]{12,}|sk-[A-Za-z0-9]{16,}|https?:\\/\\/[^\\s]*(?:token|key)=)/i.test(raw)) return raw;
+      if (raw && !/(?:api[_-]?key|secret|bearer\s+[A-Za-z0-9._~-]{12,}|sk-[A-Za-z0-9]{16,}|https?:\/\/[^\s]*(?:token|key)=)/i.test(raw)) return raw;
       return 'OVYX AI could not complete this request. Check AI readiness and try again. If it keeps failing, share the error code with the platform administrator.';
     }
     const conversational = !/workspace-copilot-advanced/i.test(String(payload.mode || ''));
@@ -1025,7 +1025,7 @@
         }),
       });
       let data = {};
-      if (response.ok && streaming && /text\\/event-stream/i.test(response.headers.get('content-type') || '')) {
+      if (response.ok && streaming && /text\/event-stream/i.test(response.headers.get('content-type') || '')) {
         const reader = response.body?.getReader();
         if (!reader) throw new Error('OVYX could not open the assistant response stream.');
         const decoder = new TextDecoder();
@@ -1035,7 +1035,7 @@
         let completed = null;
         const dispatch = () => {
           if (!dataLines.length) { eventName = ''; return; }
-          const raw = dataLines.join('\\n');
+          const raw = dataLines.join('\n');
           dataLines = [];
           let eventData = {};
           try { eventData = JSON.parse(raw); } catch (_) {}
@@ -1056,7 +1056,7 @@
             const part = await reader.read();
             if (part.done) break;
             buffer += decoder.decode(part.value, { stream: true });
-            const lines = buffer.split(/\\r?\\n/);
+            const lines = buffer.split(/\r?\n/);
             buffer = lines.pop() || '';
             for (const line of lines) {
               if (!line) dispatch();
@@ -1066,7 +1066,7 @@
           }
           buffer += decoder.decode();
           if (buffer) {
-            for (const line of buffer.split(/\\r?\\n/)) {
+            for (const line of buffer.split(/\r?\n/)) {
               if (!line) dispatch();
               else if (line.startsWith('event:')) eventName = line.slice(6).trim();
               else if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart());
