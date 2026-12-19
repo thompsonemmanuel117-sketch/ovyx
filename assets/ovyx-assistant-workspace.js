@@ -1809,7 +1809,7 @@
     let finishing = false;
     let finishResolve = null;
     const takePiece = force => {
-      const match = pending.match(/^\\s*\\S+\\s*/);
+      const match = pending.match(/^\s*\S+\s*/);
       if (match) return match[0];
       if (force || pending.length > 48) return pending;
       return '';
