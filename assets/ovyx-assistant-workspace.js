@@ -3136,9 +3136,9 @@
             signal: activeAssistantAbortController?.signal,
             onToken: streamView.onToken,
           });
-          streamView.finish(result.text);
+          await streamView.finish(result.text);
         } catch (streamError) {
-          streamView.finish(streamView.text || (stopRequested ? 'Response stopped.' : ''));
+          await streamView.finish(streamView.text || (stopRequested ? 'Response stopped.' : ''));
           if (!streamView.text && streamView.row) streamView.row.remove();
           throw streamError;
         }
