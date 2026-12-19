@@ -9,6 +9,10 @@
   const nativeModes = /^(workspace-assistant|workspace-copilot(?:-v2|-advanced|-native)?|ovyx-native-assistant)$/i;
   const NATIVE_RESPONSE_BOT_MARK = "<svg viewBox=\"0 0 64 64\" aria-hidden=\"true\"><defs><linearGradient id=\"ovyxNativeDiamondGold\" x1=\"0\" y1=\"1\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#8d5a15\"/><stop offset=\".48\" stop-color=\"#fff0b0\"/><stop offset=\"1\" stop-color=\"#d49a36\"/></linearGradient></defs><path d=\"M32 5 54 18 54 46 32 59 10 46 10 18Z\" fill=\"none\" stroke=\"url(#ovyxNativeDiamondGold)\" stroke-width=\"3\" stroke-linejoin=\"round\"/><path d=\"M32 16 43 23 43 41 32 48 21 41 21 23Z\" fill=\"rgba(232,182,79,.09)\" stroke=\"url(#ovyxNativeDiamondGold)\" stroke-width=\"2.4\" stroke-linejoin=\"round\"/><path d=\"M10 18 32 16 54 18 M10 46 32 48 54 46 M32 5 32 16 M32 48 32 59\" fill=\"none\" stroke=\"#e8c36f\" stroke-opacity=\".8\" stroke-width=\"1.3\"/></svg>";
   let busy = false;
+  let assistantQueue = [];
+  let activeAssistantAbortController = null;
+  let stopRequested = false;
+  const MAX_ASSISTANT_QUEUE = 8;
   let composerResizeFrame = 0;
   let activeVoiceRecognition = null;
   let activeActivityNode = null;
@@ -1740,6 +1744,111 @@
     const bot = window.WorkspaceBrainBot;
     if (typeof bot?.pushMsg === 'function') bot.pushMsg('OVYX: ' + String(text));
     else pushMessage('OVYX: ' + String(text));
+  }
+
+  function ensureAssistantStreamStyles() {
+    if (document.getElementById('ovyx-native-stream-styles')) return;
+    const style = document.createElement('style');
+    style.id = 'ovyx-native-stream-styles';
+    style.textContent = `
+      #kernel-brain-bot-panel .ovyx-native-message.is-streaming .ovyx-native-message-body{min-height:1.5em}
+      #kernel-brain-bot-panel .ovyx-native-stream-cursor{display:inline-block;margin-left:2px;color:#e8c36f;animation:ovyxNativeStreamBlink 1s steps(2,start) infinite}
+      #kernel-brain-bot-panel .ovyx-native-message.is-queued .ovyx-native-queue-status{display:block;margin-top:6px;color:#9da5b0;font-size:11px}
+      #kernel-brain-bot-panel .ovyx-native-message.is-cancelled .ovyx-native-queue-status{color:#c08a79}
+      #kernel-brain-bot-panel .ovyx-native-stop{display:grid;place-items:center;flex:0 0 42px;width:42px;height:42px;border:1px solid rgba(232,182,79,.25);border-radius:12px;background:rgba(232,182,79,.1);color:#e8c36f;cursor:pointer}
+      #kernel-brain-bot-panel .ovyx-native-stop[hidden]{display:none!important}
+      @keyframes ovyxNativeStreamBlink{to{visibility:hidden}}
+      @media(prefers-reduced-motion:reduce){#kernel-brain-bot-panel .ovyx-native-stream-cursor{animation:none}}
+    `;
+    document.head.appendChild(style);
+  }
+
+  function updateAssistantStreamRow(row, value, streaming = true) {
+    if (!row) return;
+    const body = row.querySelector('.ovyx-native-message-body');
+    if (!body) return;
+    const root = $('bot-chat-history');
+    const nearBottom = root && root.scrollHeight - root.scrollTop - root.clientHeight < 110;
+    const text = String(value || '');
+    row.dataset.ovyxNativeRawText = text;
+    body.innerHTML = renderAssistantMarkdown(text);
+    body.setAttribute('aria-live', 'polite');
+    if (streaming) {
+      const cursor = document.createElement('span');
+      cursor.className = 'ovyx-native-stream-cursor';
+      cursor.setAttribute('aria-hidden', 'true');
+      cursor.textContent = '▍';
+      body.appendChild(cursor);
+    }
+    if (root && nearBottom) root.scrollTop = root.scrollHeight;
+  }
+
+  function createNativeWordStream(row) {
+    let pending = '';
+    let visible = '';
+    let timer = null;
+    let closed = false;
+    const flushOne = () => {
+      if (closed || !pending) { timer = null; return; }
+      const match = pending.match(/^\\s*\\S+\\s*/);
+      const piece = match ? match[0] : (pending.length > 48 ? pending.slice(0, 48) : '');
+      if (!piece) { timer = setTimeout(flushOne, 25); return; }
+      pending = pending.slice(piece.length);
+      visible += piece;
+      updateAssistantStreamRow(row, visible, true);
+      timer = pending ? setTimeout(flushOne, 25) : null;
+    };
+    return {
+      push(chunk) {
+        if (closed || !chunk) return;
+        pending += String(chunk);
+        if (!timer) timer = setTimeout(flushOne, 25);
+      },
+      finish(finalText) {
+        closed = true;
+        if (timer) clearTimeout(timer);
+        timer = null;
+        visible = typeof finalText === 'string' ? finalText : visible + pending;
+        pending = '';
+        updateAssistantStreamRow(row, visible, false);
+        row?.classList.remove('is-streaming', 'is-thinking');
+      },
+      get text() { return visible + pending; },
+    };
+  }
+
+  function createNativeAssistantStream(bot) {
+    const row = bot.pushMsg('OVYX: Thinking…');
+    if (row) {
+      row.classList.add('is-streaming', 'is-thinking');
+      row.dataset.ovyxNativeStreaming = '1';
+      updateAssistantStreamRow(row, 'Thinking…', true);
+    }
+    const writer = createNativeWordStream(row);
+    return {
+      row,
+      onToken: token => writer.push(token),
+      finish: text => writer.finish(text),
+    };
+  }
+
+  function stopAssistant() {
+    if (!busy) return;
+    stopRequested = true;
+    const cancelled = assistantQueue.splice(0);
+    cancelled.forEach(item => {
+      item.row?.classList.remove('is-queued');
+      item.row?.classList.add('is-cancelled');
+      const status = item.row?.querySelector('.ovyx-native-queue-status');
+      if (status) status.textContent = 'Not sent · cancelled';
+    });
+    try { activeAssistantAbortController?.abort('Stopped by user'); } catch (_) {}
+    responseToast('Stopped the current response and cleared queued messages.', 'info');
+    syncNativeComposerState();
+  }
+
+  function assertAssistantNotStopped() {
+    if (stopRequested) throw Object.assign(new Error('Response stopped.'), { name: 'AbortError', code: 'OVYX_NATIVE_AI_STOPPED' });
   }
 
   const ASSISTANT_ACTIVITY_LABELS = Object.freeze({
