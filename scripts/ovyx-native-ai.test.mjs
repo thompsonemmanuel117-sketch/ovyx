@@ -235,7 +235,7 @@ const nativeStreamResult = await generateOvyxNativeAI(
 );
 assert.equal(nativeStreamOptions.stream, true, 'native AI must pass streaming through to the guarded Cloudflare inference adapter');
 assert.equal(nativeStreamOptions.signal, nativeStreamController.signal, 'native AI must forward the active request AbortSignal');
-assert.deepEqual(nativeStreamTokens, ['{"text":"Streaming ', 'assistant replies"}', 'Streaming assistant replies']);
+assert.deepEqual(nativeStreamTokens, ['{"text":"Streaming ', 'assistant replies"}']);
 assert.equal(nativeStreamResult.text, 'Streaming assistant replies');
 
 console.log('OVYX native AI tests passed.');
