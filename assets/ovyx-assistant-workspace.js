@@ -3018,7 +3018,8 @@
       // the explicit human preview/approval flow in runActions().
       while (toolRounds < 4) {
         assertAssistantNotStopped();
-        const streamView = createNativeAssistantStream(bot, pendingThinkingRow);\n        pendingThinkingRow = null;
+        const streamView = createNativeAssistantStream(bot, pendingThinkingRow);
+        pendingThinkingRow = null;
         try {
           result = await nativeGenerate({
             mode: 'workspace-copilot-native',
