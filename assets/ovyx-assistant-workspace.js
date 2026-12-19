@@ -1906,14 +1906,18 @@
       const status = item.row?.querySelector('.ovyx-native-queue-status');
       if (status) status.textContent = 'Not sent · cancelled';
     });
-    try { activeAssistantStream?.cancel('Response stopped.'); } catch (_) {}
+    const stream = activeAssistantStream;
     const controller = activeAssistantAbortController;
-    // Let the click handler finish before aborting Fetch. Some Chromium builds
-    // synchronously stall the input dispatch while tearing down a pending SSE
-    // reader; deferring cancellation keeps Stop responsive without weakening it.
-    setTimeout(() => { try { controller?.abort('Stopped by user'); } catch (_) {} }, 0);
-    responseToast('Stopped the current response and cleared queued messages.', 'info');
+    // Keep the native click dispatch free of stream/DOM teardown. Chromium can
+    // stall while a paced transcript is being rewritten at the same time as a
+    // pending SSE reader is aborted, so perform both cancellations after the
+    // event handler returns. The stop flag and queue state are synchronous.
     syncNativeComposerState();
+    setTimeout(() => {
+      try { stream?.cancel('Response stopped.'); } catch (_) {}
+      try { controller?.abort('Stopped by user'); } catch (_) {}
+      responseToast('Stopped the current response and cleared queued messages.', 'info');
+    }, 0);
   }
 
   function assertAssistantNotStopped() {
