@@ -999,12 +999,27 @@
     const controller = new AbortController();
     const callerSignal = options.signal || null;
     const abortFromCaller = () => { try { controller.abort(callerSignal?.reason || 'Stopped by user'); } catch (_) {} };
+    let removeCallerAbortListener = () => {};
+    const callerAbortPromise = callerSignal ? new Promise((_, reject) => {
+      const rejectStopped = () => reject(Object.assign(new Error('Response stopped.'), {
+        code: 'OVYX_NATIVE_AI_STOPPED',
+        name: 'AbortError',
+      }));
+      if (callerSignal.aborted) rejectStopped();
+      else {
+        callerSignal.addEventListener('abort', rejectStopped, { once: true });
+        removeCallerAbortListener = () => callerSignal.removeEventListener('abort', rejectStopped);
+      }
+    }) : null;
     if (callerSignal?.aborted) abortFromCaller();
     else callerSignal?.addEventListener('abort', abortFromCaller, { once: true });
+    const withCallerAbort = promise => callerAbortPromise
+      ? Promise.race([promise, callerAbortPromise])
+      : promise;
     const streaming = options.stream === true;
     const timer = setTimeout(() => controller.abort('AI request timed out'), 56000);
     try {
-      const response = await fetch('/api/ai/ovyx', {
+      const response = await withCallerAbort(fetch('/api/ai/ovyx', {
         method: 'POST',
         credentials: 'same-origin',
         cache: 'no-store',
@@ -1025,7 +1040,7 @@
           conversationId,
           ...(streaming ? { stream: true } : {}),
         }),
-      });
+      }));
       let data = {};
       if (response.ok && streaming && /text\/event-stream/i.test(response.headers.get('content-type') || '')) {
         const reader = response.body?.getReader();
@@ -1055,7 +1070,7 @@
         };
         try {
           while (true) {
-            const part = await reader.read();
+            const part = await withCallerAbort(reader.read());
             if (part.done) break;
             buffer += decoder.decode(part.value, { stream: true });
             const lines = buffer.split(/\r?\n/);
@@ -1076,7 +1091,7 @@
           }
           dispatch();
         } catch (streamError) {
-          try { await reader.cancel(streamError); } catch (_) {}
+          try { void reader.cancel(streamError).catch(() => {}); } catch (_) {}
           throw streamError;
         } finally {
           try { reader.releaseLock(); } catch (_) {}
@@ -1106,6 +1121,7 @@
     } finally {
       clearTimeout(timer);
       callerSignal?.removeEventListener('abort', abortFromCaller);
+      removeCallerAbortListener();
     }
   }
 
