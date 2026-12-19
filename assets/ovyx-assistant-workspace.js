@@ -1239,7 +1239,7 @@
       sendButton.title = busy ? 'Add message to queue' : 'Send message';
       sendButton.innerHTML = '<i class="fa-solid fa-arrow-up" aria-hidden="true"></i>';
     }
-    if (stopButton) stopButton.hidden = !busy || assistantActionPhase;
+    if (stopButton) stopButton.hidden = !busy || assistantActionPhase || stopRequested;
     if (attachButton) attachButton.disabled = attachmentsReading > 0;
     if (micButton) micButton.disabled = busy;
   }
@@ -1913,9 +1913,12 @@
     // pending SSE reader is aborted, so perform both cancellations after the
     // event handler returns. The stop flag and queue state are synchronous.
     syncNativeComposerState();
+    // Abort the network request immediately so the send loop can reach its
+    // finally block and release the composer. Defer transcript DOM teardown
+    // until the click dispatch has returned to Chromium.
+    try { controller?.abort('Stopped by user'); } catch (_) {}
     setTimeout(() => {
       try { stream?.cancel('Response stopped.'); } catch (_) {}
-      try { controller?.abort('Stopped by user'); } catch (_) {}
       responseToast('Stopped the current response and cleared queued messages.', 'info');
     }, 0);
   }
