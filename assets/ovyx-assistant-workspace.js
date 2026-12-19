@@ -1226,14 +1226,18 @@
     const p = panel();
     const input = $('bot-chat-input');
     const sendButton = p?.querySelector('[data-ovyx-native-send]');
+    const stopButton = p?.querySelector('[data-ovyx-native-stop]');
     const attachButton = p?.querySelector('[data-ovyx-native-attach]');
     const micButton = p?.querySelector('[data-ovyx-native-mic]');
-    if (sendButton && !busy) {
-      sendButton.disabled = !(String(input?.value || '').trim() || stagedAttachments.length);
+    if (sendButton) {
+      sendButton.disabled = !(String(input?.value || '').trim() || stagedAttachments.length) || attachmentsReading > 0;
       sendButton.setAttribute('aria-disabled', String(sendButton.disabled));
+      sendButton.setAttribute('aria-label', busy ? 'Queue message' : 'Send message');
+      sendButton.title = busy ? 'Add message to queue' : 'Send message';
       sendButton.innerHTML = '<i class="fa-solid fa-arrow-up" aria-hidden="true"></i>';
     }
-    if (attachButton) attachButton.disabled = busy;
+    if (stopButton) stopButton.hidden = !busy;
+    if (attachButton) attachButton.disabled = attachmentsReading > 0;
     if (micButton) micButton.disabled = busy;
   }
 
@@ -1343,6 +1347,7 @@
     const p = panel();
     if (!p) return false;
     injectStyles();
+    ensureAssistantStreamStyles();
     p.classList.add('ovyx-native-workspace');
     const head = p.firstElementChild;
     const historyRoot = $('bot-chat-history');
@@ -1464,6 +1469,18 @@
           send.innerHTML = '<i class="fa-solid fa-arrow-up" aria-hidden="true"></i>';
           send.removeAttribute('onclick');
           send.dataset.ovyxNativeSend = '1';
+        }
+        let stopButton = existingInputRow.querySelector('[data-ovyx-native-stop]');
+        if (!stopButton) {
+          stopButton = document.createElement('button');
+          stopButton.type = 'button';
+          stopButton.className = 'ovyx-native-stop';
+          stopButton.dataset.ovyxNativeStop = '1';
+          stopButton.setAttribute('aria-label', 'Stop generating');
+          stopButton.title = 'Stop generating';
+          stopButton.innerHTML = '<i class="fa-solid fa-stop" aria-hidden="true"></i>';
+          stopButton.hidden = true;
+          send?.after(stopButton);
         }
         let attachmentStrip = footer.querySelector('.ovyx-native-attachments');
         if (!attachmentStrip) {
