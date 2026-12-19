@@ -47,6 +47,6 @@ assert.match(runtime, /function assertAssistantNotStopped/);
 assert.match(runtime, /function createNativeAssistantStream/);
 assert.match(runtime, /send\(nextQueued\)/);
 assert.match(runtime, /data-ovyx-native-stop/);
-assert.match(middleware, /ovyx-assistant-workspace\.js\?v=20261219-1/);
+assert.match(middleware, /ovyx-assistant-workspace\.js\?v=20261219-2/);
 
 console.log('OVYX native Assistant streaming route, client, queue and cancellation contracts passed.');
