@@ -1907,7 +1907,11 @@
       if (status) status.textContent = 'Not sent · cancelled';
     });
     try { activeAssistantStream?.cancel('Response stopped.'); } catch (_) {}
-    try { activeAssistantAbortController?.abort('Stopped by user'); } catch (_) {}
+    const controller = activeAssistantAbortController;
+    // Let the click handler finish before aborting Fetch. Some Chromium builds
+    // synchronously stall the input dispatch while tearing down a pending SSE
+    // reader; deferring cancellation keeps Stop responsive without weakening it.
+    setTimeout(() => { try { controller?.abort('Stopped by user'); } catch (_) {} }, 0);
     responseToast('Stopped the current response and cleared queued messages.', 'info');
     syncNativeComposerState();
   }
