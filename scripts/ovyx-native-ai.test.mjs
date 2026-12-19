@@ -211,4 +211,31 @@ await assert.rejects(
   error => error.code === 'OVYX_NATIVE_AI_NOT_CONFIGURED' && error.status === 503
 );
 
+
+const nativeStreamTokens = [];
+const nativeStreamController = new AbortController();
+let nativeStreamOptions = null;
+const nativeStreamResult = await generateOvyxNativeAI(
+  { AI: { async run() { throw new Error('The injected stream adapter should own this test call.'); } } },
+  {
+    prompt: 'Explain streaming safely.',
+    stream: true,
+    signal: nativeStreamController.signal,
+    onToken: token => nativeStreamTokens.push(token),
+    cloudflareInference: async (_env, options) => {
+      nativeStreamOptions = options;
+      options.onToken?.('{"text":"Streaming ');
+      options.onToken?.('assistant replies"}');
+      return {
+        text: '{"text":"Streaming assistant replies","plan":[],"actions":[]}',
+        result: { usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } },
+      };
+    },
+  },
+);
+assert.equal(nativeStreamOptions.stream, true, 'native AI must pass streaming through to the guarded Cloudflare inference adapter');
+assert.equal(nativeStreamOptions.signal, nativeStreamController.signal, 'native AI must forward the active request AbortSignal');
+assert.deepEqual(nativeStreamTokens, ['{"text":"Streaming ', 'assistant replies"}', 'Streaming assistant replies']);
+assert.equal(nativeStreamResult.text, 'Streaming assistant replies');
+
 console.log('OVYX native AI tests passed.');
