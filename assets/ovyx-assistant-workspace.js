@@ -2853,7 +2853,7 @@
 
   async function send(queuedItem = null) {
     const input = $('bot-chat-input');
-    if (attachmentsReading) {
+    if (attachmentsReading && !queuedItem) {
       responseToast('OVYX is still preparing the selected files. Send again when the file cards finish loading.', 'info');
       return;
     }
@@ -2924,9 +2924,11 @@
       updateAssistantStreamRow(pendingThinkingRow, 'Thinking…', true);
     }
     syncNativeComposerState();
-    stagedAttachments = [];
-    renderNativeAttachmentStrip();
-    input.value = '';
+    if (!queuedItem) {
+      stagedAttachments = [];
+      renderNativeAttachmentStrip();
+      input.value = '';
+    }
     beginAssistantActivity('Reading your request and checking the available project context…');
     setAssistantActivityStage('inspecting', 'Checking the active project, source inventory and current workspace context…');
     const needsWorkspaceInspection = /(?:\b(?:my|this|current|active)\s+project\b|\bworkspace\b|\b(?:broken|fix|repair|debug|diagnos|inspect|undo|restore)\b|\bfind why\b|\bcheck whether (?:the )?fix\b|\b(?:search|find|look for|locate|trace|study|investigate)\b.{0,80}\b(?:project|file|source|code|component|function|class|selector|setting|reference|implementation|usage|logic|feature|workspace)\b)/i.test(prompt);
