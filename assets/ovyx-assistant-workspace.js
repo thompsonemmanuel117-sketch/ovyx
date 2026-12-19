@@ -13,6 +13,7 @@
   let activeAssistantAbortController = null;
   let lastAssistantStreamRow = null;
   let stopRequested = false;
+  let assistantActionPhase = false;
   const MAX_ASSISTANT_QUEUE = 8;
   let composerResizeFrame = 0;
   let activeVoiceRecognition = null;
@@ -1237,7 +1238,7 @@
       sendButton.title = busy ? 'Add message to queue' : 'Send message';
       sendButton.innerHTML = '<i class="fa-solid fa-arrow-up" aria-hidden="true"></i>';
     }
-    if (stopButton) stopButton.hidden = !busy;
+    if (stopButton) stopButton.hidden = !busy || assistantActionPhase;
     if (attachButton) attachButton.disabled = attachmentsReading > 0;
     if (micButton) micButton.disabled = busy;
   }
@@ -1878,7 +1879,7 @@
   }
 
   function stopAssistant() {
-    if (!busy) return;
+    if (!busy || assistantActionPhase) return;
     stopRequested = true;
     const cancelled = assistantQueue.splice(0);
     cancelled.forEach(item => {
@@ -2905,6 +2906,7 @@
 
     busy = true;
     stopRequested = false;
+    assistantActionPhase = false;
     lastAssistantStreamRow = null;
     activeAssistantAbortController = new AbortController();
     setWorkspaceTaskStatus('running', 'OVYX AI is inspecting workspace context and working on your request.');
@@ -3177,6 +3179,8 @@
           serverWorkspace?.activeProject?.id ? 'Workspace inspection completed; the assistant response is ready.' : 'Response completed using the available context; check whether additional project details are needed.');
       }
       assertAssistantNotStopped();
+      assistantActionPhase = true;
+      syncNativeComposerState();
       await runActions(result.actions);
     } catch (error) {
       if (pendingThinkingRow) {
@@ -3192,6 +3196,7 @@
       }
     } finally {
       busy = false;
+      assistantActionPhase = false;
       activeAssistantAbortController = null;
       const wasStopped = stopRequested;
       stopRequested = false;
