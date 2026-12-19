@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
+const nativeAI = read('../functions/_lib/ovyx-native-ai.js');
+const route = read('../functions/api/ai/ovyx.js');
+const runtime = read('../assets/ovyx-assistant-workspace.js');
+const middleware = read('../functions/_middleware.js');
+
+assert.match(nativeAI, /stream\s*=\s*false/);
+assert.match(nativeAI, /onToken\s*=\s*null/);
+assert.match(nativeAI, /signal\s*=\s*null/);
+assert.match(nativeAI, /stream:\s*stream\s*===\s*true/);
+assert.match(nativeAI, /onToken:\s*typeof onToken === 'function' \? onToken : null/);
+assert.match(nativeAI, /signal:\s*signal\s*\|\|\s*null/);
+
+assert.match(route, /sseResponse/);
+assert.match(route, /createJsonTextFieldDecoder\('text'\)/);
+assert.match(route, /payload\.stream === true && !personalAIConnectionActive/,
+  'Only the native Cloudflare AI path should use SSE; personal connections retain their existing response contract.');
+assert.match(route, /stream:\s*true/);
+assert.match(route, /signal,/);
+assert.match(route, /onToken:\s*token =>/);
+assert.match(route, /send\('token',\s*\{\s*text:\s*visibleText\s*\}\)/);
+assert.match(route, /send\('complete'/);
+assert.match(route, /finalizeAIQuota\(context\.env, reservation, streamedResult\.rawUsage/);
+assert.match(route, /saveChatTurn\(/);
+
+assert.match(runtime, /Accept:\s*streaming \? 'text\/event-stream, application\/json'/);
+assert.match(runtime, /eventName === 'token'/);
+assert.match(runtime, /eventName === 'complete'/);
+assert.match(runtime, /eventName === 'error'/);
+assert.match(runtime, /signal:\s*activeAssistantAbortController\?\.signal/);
+assert.match(runtime, /function createNativeWordStream/);
+assert.match(runtime, /setTimeout\(flushOne, 25\)/);
+assert.match(runtime, /const MAX_ASSISTANT_QUEUE = 8/);
+assert.match(runtime, /function stopAssistant\(/);
+assert.match(runtime, /activeAssistantAbortController\?\.abort/);
+assert.match(runtime, /function assertAssistantNotStopped/);
+assert.match(runtime, /function createNativeAssistantStream/);
+assert.match(runtime, /send\(nextQueued\)/);
+assert.match(runtime, /data-ovyx-native-stop/);
+assert.match(middleware, /ovyx-assistant-workspace\.js\?v=20261219-1/);
+
+console.log('OVYX native Assistant streaming route, client, queue and cancellation contracts passed.');
