@@ -956,7 +956,7 @@
         DAILY_RATION_EXHAUSTED: 'Your included AI allowance is used up for now. OVYX stopped safely and did not switch providers. Check AI Usage/Plan or try again after your allowance resets.',
         OVYX_AI_CLOUDFLARE_RATE_LIMITED: 'Cloudflare AI is temporarily limiting requests. OVYX did not switch providers. Wait a little and try again.',
         OVYX_AI_ENGINE_MODE_NOT_CONFIGURED: 'The OVYX AI engine is not configured correctly. No alternative provider was called. Ask the platform administrator to check the AI setup.',
-        UNIVERSAL_CONNECTION_SELECTION_FAILED: 'OVYX could not verify your selected AI Brain. It did not switch to another provider. Open Settings → External Services & Plan Limits, test your connection, then retry or clear the selected AI Brain.',
+        UNIVERSAL_CONNECTION_SELECTION_FAILED: 'OVYX could not verify your selected AI Brain. It did not switch to another provider. Open Settings → External Services & Plan Limits, test your connection, then retry or clear the selection.',
         CONNECTION_UPSTREAM_FAILED: 'Your selected AI Brain did not respond. OVYX did not switch to another provider. Use Test in Settings → External Services & Plan Limits, then retry.',
         CONNECTION_NOT_FOUND: 'Your selected AI Brain could not be found. Open Settings → External Services & Plan Limits and select a working connection or clear the selection.',
         CONNECTION_INACTIVE: 'Your selected AI Brain is inactive. Re-enable and test it in Settings → External Services & Plan Limits, or clear the selection.',
@@ -975,8 +975,8 @@
       if (httpStatus === 403) return 'OVYX blocked this request because the required permission or plan access is missing. Check your account and feature access.';
       if (httpStatus === 429) return 'OVYX has reached a usage or request limit. It stopped safely instead of switching providers. Check AI Usage/Plan and retry when the limit allows.';
       if (httpStatus === 502 || httpStatus === 503 || httpStatus === 504) return 'The AI service could not complete this request right now. Check the AI readiness indicator and retry in a moment.';
-      const raw = String(data?.message || '').trim().slice(0, 320);
-      if (raw && !/(?:api[_-]?key|secret|bearer\s+[A-Za-z0-9._~-]{12,}|sk-[A-Za-z0-9]{16,}|https?:\/\/[^\s]*(?:token|key)=)/i.test(raw)) return raw;
+      const raw = String(data?.message || data?.error || '').trim().slice(0, 320);
+      if (raw && !/(?:api[_-]?key|secret|bearer\\s+[A-Za-z0-9._~-]{12,}|sk-[A-Za-z0-9]{16,}|https?:\\/\\/[^\\s]*(?:token|key)=)/i.test(raw)) return raw;
       return 'OVYX AI could not complete this request. Check AI readiness and try again. If it keeps failing, share the error code with the platform administrator.';
     }
     const conversational = !/workspace-copilot-advanced/i.test(String(payload.mode || ''));
@@ -990,7 +990,12 @@
     if (!nextMessages.length) throw new Error('Please enter a message for OVYX AI.');
     const token = await readToken();
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 56000);
+    const callerSignal = options.signal || null;
+    const abortFromCaller = () => { try { controller.abort(callerSignal?.reason || 'Stopped by user'); } catch (_) {} };
+    if (callerSignal?.aborted) abortFromCaller();
+    else callerSignal?.addEventListener('abort', abortFromCaller, { once: true });
+    const streaming = options.stream === true;
+    const timer = setTimeout(() => controller.abort('AI request timed out'), 56000);
     try {
       const response = await fetch('/api/ai/ovyx', {
         method: 'POST',
@@ -998,7 +1003,7 @@
         cache: 'no-store',
         signal: controller.signal,
         headers: {
-          Accept: 'application/json',
+          Accept: streaming ? 'text/event-stream, application/json' : 'application/json',
           'Content-Type': 'application/json',
           Authorization: 'Bearer ' + token,
         },
@@ -1011,9 +1016,69 @@
           project: payload.project || null,
           files: payload.files || null,
           conversationId,
+          ...(streaming ? { stream: true } : {}),
         }),
       });
-      const data = await response.json().catch(() => ({}));
+      let data = {};
+      if (response.ok && streaming && /text\\/event-stream/i.test(response.headers.get('content-type') || '')) {
+        const reader = response.body?.getReader();
+        if (!reader) throw new Error('OVYX could not open the assistant response stream.');
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let eventName = '';
+        let dataLines = [];
+        let completed = null;
+        const dispatch = () => {
+          if (!dataLines.length) { eventName = ''; return; }
+          const raw = dataLines.join('\\n');
+          dataLines = [];
+          let eventData = {};
+          try { eventData = JSON.parse(raw); } catch (_) {}
+          if (eventName === 'token' && typeof options.onToken === 'function' && typeof eventData.text === 'string') {
+            options.onToken(eventData.text);
+          } else if (eventName === 'complete') {
+            completed = eventData;
+          } else if (eventName === 'error') {
+            throw Object.assign(new Error(friendlyAiRecoveryMessage(eventData, response.status)), {
+              code: eventData.code || 'OVYX_NATIVE_AI_STREAM_FAILED',
+              status: response.status,
+            });
+          }
+          eventName = '';
+        };
+        try {
+          while (true) {
+            const part = await reader.read();
+            if (part.done) break;
+            buffer += decoder.decode(part.value, { stream: true });
+            const lines = buffer.split(/\\r?\\n/);
+            buffer = lines.pop() || '';
+            for (const line of lines) {
+              if (!line) dispatch();
+              else if (line.startsWith('event:')) eventName = line.slice(6).trim();
+              else if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart());
+            }
+          }
+          buffer += decoder.decode();
+          if (buffer) {
+            for (const line of buffer.split(/\\r?\\n/)) {
+              if (!line) dispatch();
+              else if (line.startsWith('event:')) eventName = line.slice(6).trim();
+              else if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart());
+            }
+          }
+          dispatch();
+        } catch (streamError) {
+          try { await reader.cancel(streamError); } catch (_) {}
+          throw streamError;
+        } finally {
+          try { reader.releaseLock(); } catch (_) {}
+        }
+        if (!completed) throw Object.assign(new Error('OVYX assistant stream ended before the response was complete.'), { code: 'OVYX_NATIVE_AI_STREAM_INCOMPLETE' });
+        data = completed;
+      } else {
+        data = await response.json().catch(() => ({}));
+      }
       if (!response.ok) {
         throw Object.assign(new Error(friendlyAiRecoveryMessage(data, response.status)), {
           status: response.status, code: data?.code || 'OVYX_NATIVE_AI_FAILED',
@@ -1026,10 +1091,14 @@
       }
       return result;
     } catch (error) {
-      if (error?.name === 'AbortError') throw Object.assign(new Error('OVYX AI took too long to respond. Please try again.'), { code: 'OVYX_NATIVE_AI_TIMEOUT' });
+      if (error?.name === 'AbortError' || controller.signal.aborted) {
+        if (callerSignal?.aborted) throw Object.assign(new Error('Response stopped.'), { code: 'OVYX_NATIVE_AI_STOPPED', name: 'AbortError' });
+        throw Object.assign(new Error('OVYX AI took too long to respond. Please try again.'), { code: 'OVYX_NATIVE_AI_TIMEOUT' });
+      }
       throw error;
     } finally {
       clearTimeout(timer);
+      callerSignal?.removeEventListener('abort', abortFromCaller);
     }
   }
 
