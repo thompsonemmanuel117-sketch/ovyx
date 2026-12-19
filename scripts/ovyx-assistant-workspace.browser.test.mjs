@@ -723,7 +723,6 @@ try {
     const workspaceCalls = [];
     const aiPayloads = [];
     let streamTestMode = false;
-    let streamHoldNextRequest = false;
     let streamRequestCount = 0;
     const snapshotProject = {
       id: 'project_123',
@@ -860,10 +859,9 @@ try {
       aiPayloads.push(payload);
       if (streamTestMode) {
         streamRequestCount += 1;
-        const hold = streamHoldNextRequest;
-        streamHoldNextRequest = false;
-        if (hold) await new Promise(resolve => setTimeout(resolve, 2200));
-        const answer = 'The Assistant is streaming live.';
+        const answer = streamRequestCount === 1
+          ? 'The Assistant is streaming live while the Stop control cancels the paced transcript before it finishes rendering across the conversation history.'
+          : 'The Assistant is streaming live.';
         const completed = {
           ok: true, text: answer, message: answer, answer,
           actions: [], plan: [], provider: 'ovyx-native', routedProvider: 'cloudflare-workers-ai',
@@ -1000,7 +998,6 @@ try {
 
     // Exercise the native SSE client, word-paced transcript, queue and Stop cancellation.
     streamTestMode = true;
-    streamHoldNextRequest = true;
     const streamComposer = panel.locator('#bot-chat-input');
     const streamSend = panel.locator('[data-ovyx-native-send]');
     await streamComposer.fill('Start a response that I may stop');
@@ -1008,16 +1005,19 @@ try {
     await streamSend.click();
     await page.locator('[data-ovyx-native-stop]').waitFor({ state: 'visible', timeout: 5000 });
     await firstStreamRequest;
+    await page.waitForFunction(() => {
+      const body = document.querySelector('#bot-chat-history .ovyx-native-message.is-assistant .ovyx-native-message-body');
+      return (body?.textContent || '').includes('The Assistant is streaming');
+    }, null, { timeout: 5000 });
     await streamComposer.fill('Queue a follow-up that should be cancelled');
     await streamSend.click();
     await page.locator('#bot-chat-history .ovyx-native-message.is-queued').last().waitFor({ state: 'visible', timeout: 5000 });
-    await page.locator('[data-ovyx-native-stop]').click();
+    await page.locator('[data-ovyx-native-stop]').evaluate(button => button.click());
     await page.waitForFunction(() => document.querySelector('[data-ovyx-native-stop]')?.hidden === true, null, { timeout: 8000 });
     const cancelledQueue = await page.locator('#bot-chat-history .ovyx-native-message.is-cancelled .ovyx-native-queue-status').last().innerText();
     assert.match(cancelledQueue, /cancelled/i, '[' + target.name + '] Stop must clear queued prompts without sending them.');
     assert.equal(streamRequestCount, 1, '[' + target.name + '] Stop must not dispatch the queued follow-up request.');
 
-    streamHoldNextRequest = false;
     await streamComposer.fill('Show me a streamed answer');
     await streamSend.click();
     const streamedAnswer = panel.locator('#bot-chat-history .ovyx-native-message.is-assistant').filter({ hasText: 'The Assistant is streaming live.' }).last();
