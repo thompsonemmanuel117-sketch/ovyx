@@ -240,6 +240,7 @@ try {
       composerHintAbsent: !document.querySelector('#kernel-brain-bot-panel .ovyx-native-composer-hint'),
       conciseWelcome: document.querySelector('#bot-chat-history .ovyx-native-welcome-prompt')?.textContent === 'What can I help you with?',
       placeholder: document.getElementById('bot-chat-input')?.getAttribute('placeholder'),
+      stopButtonHidden: document.querySelector('[data-ovyx-native-stop]')?.hidden ?? null,
       composer: (() => {
         const root = document.querySelector('#kernel-brain-bot-panel .ovyx-native-composer');
         const width = selector => root?.querySelector(selector)?.getBoundingClientRect().width || 0;
@@ -261,6 +262,8 @@ try {
       '[' + target.name + '] empty chat must use one short welcome prompt instead of a long UX paragraph.');
     assert.equal(cleanChrome.placeholder, 'Message OVYX AI…',
       '[' + target.name + '] composer placeholder must be concise and conversational.');
+    assert.equal(cleanChrome.stopButtonHidden, true,
+      '[' + target.name + '] Stop control must be hidden while the Assistant is idle.');
     assert.equal(cleanChrome.composer.display, 'grid',
       '[' + target.name + '] composer must use the compact four-column layout.');
     assert.ok(cleanChrome.composer.height <= 82,
@@ -719,6 +722,9 @@ try {
     const repairedSource = "export function toggleMobileMenu(button, menu) { menu.hidden = !menu.hidden; button.setAttribute('aria-expanded', String(!menu.hidden)); menu.classList.toggle('is-open', !menu.hidden); }\n";
     const workspaceCalls = [];
     const aiPayloads = [];
+    let streamTestMode = false;
+    let streamHoldNextRequest = false;
+    let streamRequestCount = 0;
     const snapshotProject = {
       id: 'project_123',
       name: 'Assistant browser-loop test project',
@@ -852,6 +858,31 @@ try {
     await page.route('**/api/ai/ovyx', async route => {
       const payload = route.request().postDataJSON();
       aiPayloads.push(payload);
+      if (streamTestMode) {
+        streamRequestCount += 1;
+        const hold = streamHoldNextRequest;
+        streamHoldNextRequest = false;
+        if (hold) await new Promise(resolve => setTimeout(resolve, 2200));
+        const answer = 'The Assistant is streaming live.';
+        const completed = {
+          ok: true, text: answer, message: answer, answer,
+          actions: [], plan: [], provider: 'ovyx-native', routedProvider: 'cloudflare-workers-ai',
+          personalConnectionUsed: false, model: 'test-cloudflare-model', mode: 'balanced',
+          usage: { prompt_tokens: 12, completion_tokens: 8, total_tokens: 20 },
+          quota: { mode: 'test' }, conversationId: 'assistant-stream-test', native: true,
+          history: { saved: true },
+        };
+        const body = [
+          'event: connected\\ndata: {"ts":1}\\n\\n',
+          'event: start\\ndata: {"mode":"workspace-assistant"}\\n\\n',
+          'event: token\\ndata: {"text":"The Assistant "}\\n\\n',
+          'event: token\\ndata: {"text":"is streaming live."}\\n\\n',
+          'event: complete\\ndata: ' + JSON.stringify(completed) + '\\n\\n',
+          'event: done\\ndata: {"ts":2}\\n\\n',
+        ].join('');
+        try { await route.fulfill({ status: 200, contentType: 'text/event-stream; charset=utf-8', body }); } catch (_) {}
+        return;
+      }
       const callNumber = aiPayloads.length;
       let responseBody;
       if (callNumber === 1) {
@@ -966,6 +997,35 @@ try {
     // data-stage belongs to the activity card itself, not a nested child.
     await activity.waitFor({ state: 'attached', timeout: 5000 });
     await page.locator('.ovyx-native-activity[data-completed="true"]').waitFor({ state: 'visible', timeout: 5000 });
+
+    // Exercise the native SSE client, word-paced transcript, queue and Stop cancellation.
+    streamTestMode = true;
+    streamHoldNextRequest = true;
+    const streamComposer = panel.locator('#bot-chat-input');
+    const streamSend = panel.locator('[data-ovyx-native-send]');
+    await streamComposer.fill('Start a response that I may stop');
+    await streamSend.click();
+    await page.locator('[data-ovyx-native-stop]').waitFor({ state: 'visible', timeout: 5000 });
+    await streamComposer.fill('Queue a follow-up that should be cancelled');
+    await streamSend.click();
+    await page.locator('#bot-chat-history .ovyx-native-message.is-queued').last().waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('[data-ovyx-native-stop]').click();
+    await page.waitForFunction(() => document.querySelector('[data-ovyx-native-stop]')?.hidden === true, null, { timeout: 8000 });
+    const cancelledQueue = await page.locator('#bot-chat-history .ovyx-native-message.is-cancelled .ovyx-native-queue-status').last().innerText();
+    assert.match(cancelledQueue, /cancelled/i, '[' + target.name + '] Stop must clear queued prompts without sending them.');
+    assert.equal(streamRequestCount, 1, '[' + target.name + '] Stop must not dispatch the queued follow-up request.');
+
+    streamHoldNextRequest = false;
+    await streamComposer.fill('Show me a streamed answer');
+    await streamSend.click();
+    const streamedAnswer = panel.locator('#bot-chat-history .ovyx-native-message.is-assistant').filter({ hasText: 'The Assistant is streaming live.' }).last();
+    await streamedAnswer.waitFor({ state: 'visible', timeout: 12000 });
+    assert.equal(aiPayloads.at(-1)?.stream, true, '[' + target.name + '] native Assistant requests must opt into SSE streaming.');
+    assert.equal(await streamedAnswer.locator('.ovyx-native-stream-cursor').count(), 0,
+      '[' + target.name + '] completed assistant messages must remove the streaming cursor.');
+    assert.equal(streamRequestCount, 2, '[' + target.name + '] a subsequent streamed request should complete after Stop.');
+    streamTestMode = false;
+
     const activityText = await activity.evaluate(node => String(node.textContent || ''));
     assert.ok(activityText.toLowerCase().includes('searching saved project source for'), '[' + target.name + '] the activity card must visibly show that a project search is running');
     assert.ok(activityText.includes('toggleMobileMenu') && activityText.includes('aria-expanded'), '[' + target.name + '] the activity card must name the actual search terms');
