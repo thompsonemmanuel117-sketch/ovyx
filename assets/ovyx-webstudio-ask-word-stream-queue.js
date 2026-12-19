@@ -38,7 +38,7 @@ function install(W){
  W.drainAskQueue=async function(){
   if(this.askQueueRunning||this.pendingBuild||this.mode!=='ask')return;
   this.askQueueRunning=true;
-  try{while(this.askQueue.length&&this.mode==='ask'){const item=this.askQueue.shift();const token=++this.requestEpoch;this.aiFrozen=false;await this.askAgent(item.text,token,item.attachments);if(this.aiFrozen)break}}
+  try{while(this.askQueue.length&&this.mode==='ask'&&!this.aiFrozen){const item=this.askQueue.shift();const token=++this.requestEpoch;this.aiFrozen=false;await this.askAgent(item.text,token,item.attachments);if(this.aiFrozen){this.askQueue.length=0;break}}}
   finally{this.askQueueRunning=false;save()}
  };
  W.askAgent=async function(text,token,attachments){
@@ -50,7 +50,7 @@ function install(W){
    if(!this.isRequestCurrent(token))return;
   }
   const result=await baseAsk.call(this,text,token,attachments);
-  if(this.mode==='ask')this.drainAskQueue();
+  if(this.mode==='ask'&&!this.aiFrozen)this.drainAskQueue();
   return result;
  };
  const root=document.getElementById('ws-agent-thread'),scroll=document.getElementById('ws-chat-scroll');
