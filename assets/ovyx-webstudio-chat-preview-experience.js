@@ -30,6 +30,7 @@
       var body=node.querySelector('.ovyx-ws-msg-body');
       var content=node.querySelector('.ovyx-ws-msg-content');
       if(!body||!content)return;
+      if(ask)node.querySelectorAll('[data-ws-edit-msg]').forEach(function(control){control.remove()});
       var role=message.role==='user'?'user':'agent';
       node.classList.toggle('ovyx-ws-ask-message',ask);
       var time=content.querySelector('.ovyx-ws-message-time');
