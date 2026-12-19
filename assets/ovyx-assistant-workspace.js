@@ -2915,6 +2915,12 @@
     const attachButton = panel()?.querySelector('[data-ovyx-native-attach]');
     if (attachButton) attachButton.disabled = attachmentsReading > 0;
     if (!queuedItem) bot.pushMsg('USER: ' + prompt, requestAttachments);
+    let pendingThinkingRow = bot.pushMsg('OVYX: Thinking…');
+    if (pendingThinkingRow) {
+      pendingThinkingRow.classList.add('is-streaming', 'is-thinking');
+      pendingThinkingRow.dataset.ovyxNativeStreaming = '1';
+      updateAssistantStreamRow(pendingThinkingRow, 'Thinking…', true);
+    }
     syncNativeComposerState();
     stagedAttachments = [];
     renderNativeAttachmentStrip();
@@ -3008,7 +3014,7 @@
       // the explicit human preview/approval flow in runActions().
       while (toolRounds < 4) {
         assertAssistantNotStopped();
-        const streamView = createNativeAssistantStream(bot);
+        const streamView = createNativeAssistantStream(bot, pendingThinkingRow);\n        pendingThinkingRow = null;
         try {
           result = await nativeGenerate({
             mode: 'workspace-copilot-native',
@@ -3025,9 +3031,9 @@
             signal: activeAssistantAbortController?.signal,
             onToken: streamView.onToken,
           });
-          streamView.finish(result.text);
+          await streamView.finish(result.text);
         } catch (streamError) {
-          streamView.finish(streamView.text || (stopRequested ? 'Response stopped.' : ''));
+          await streamView.finish(streamView.text || (stopRequested ? 'Response stopped.' : ''));
           if (!streamView.text && streamView.row) streamView.row.remove();
           throw streamError;
         }
@@ -3173,6 +3179,10 @@
       assertAssistantNotStopped();
       await runActions(result.actions);
     } catch (error) {
+      if (pendingThinkingRow) {
+        pendingThinkingRow.remove();
+        pendingThinkingRow = null;
+      }
       syncWorkspaceBadge(localWorkspaceSnapshot(), true);
       if (stopRequested || error?.code === 'OVYX_NATIVE_AI_STOPPED' || error?.name === 'AbortError') {
         setWorkspaceTaskStatus('complete', 'The current response was stopped. No queued messages were sent.');
