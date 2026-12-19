@@ -11,6 +11,7 @@
   let busy = false;
   let assistantQueue = [];
   let activeAssistantAbortController = null;
+  let lastAssistantStreamRow = null;
   let stopRequested = false;
   const MAX_ASSISTANT_QUEUE = 8;
   let composerResizeFrame = 0;
@@ -1842,10 +1843,12 @@
       updateAssistantStreamRow(row, 'Thinking…', true);
     }
     const writer = createNativeWordStream(row);
+    lastAssistantStreamRow = row;
     return {
       row,
       onToken: token => writer.push(token),
       finish: text => writer.finish(text),
+      get text() { return writer.text; },
     };
   }
 
@@ -2877,6 +2880,7 @@
 
     busy = true;
     stopRequested = false;
+    lastAssistantStreamRow = null;
     activeAssistantAbortController = new AbortController();
     setWorkspaceTaskStatus('running', 'OVYX AI is inspecting workspace context and working on your request.');
     panel()?.classList.add('ovyx-ai-thinking');
@@ -2895,6 +2899,7 @@
     const needsWorkspaceInspection = /(?:\b(?:my|this|current|active)\s+project\b|\bworkspace\b|\b(?:broken|fix|repair|debug|diagnos|inspect|undo|restore)\b|\bfind why\b|\bcheck whether (?:the )?fix\b|\b(?:search|find|look for|locate|trace|study|investigate)\b.{0,80}\b(?:project|file|source|code|component|function|class|selector|setting|reference|implementation|usage|logic|feature|workspace)\b)/i.test(prompt);
     try {
       const contextResult = await resolveWorkspaceContext();
+      assertAssistantNotStopped();
       const context = contextResult.context;
       const activeProjectId = String(context?.activeProject?.id || window.KernelState?.activeProject?.id || window.ProjectStore?.current?.id || '');
       setAssistantActivityStage(activeProjectId ? 'inspecting' : 'thinking',
@@ -2907,11 +2912,13 @@
           operation: 'snapshot',
           ...(activeProjectId ? { projectId: activeProjectId } : {}),
         });
+        assertAssistantNotStopped();
         const shouldDiagnose = /\b(diagnos|debug|broken|bug|repair|fix|not working|doesn.?t work|inspect|malfunction|error)\b/i.test(prompt);
         const serverProjectId = String(serverWorkspace?.activeProject?.id || '');
         if (shouldDiagnose && serverProjectId) {
           setAssistantActivityStage('diagnosing', 'Checking the saved project for structural issues and source-level problems…');
           const diagnosticResult = await workspaceToolRequest({ operation: 'diagnose', projectId: serverProjectId });
+          assertAssistantNotStopped();
           serverDiagnostics = diagnosticResult.diagnostics || null;
         }
       } catch (error) {
@@ -3056,6 +3063,7 @@
         setAssistantActivityStage(primaryActivity?.stage || 'inspecting', activityMessage);
         setWorkspaceTaskStatus('running', activityMessage);
         const outcomes = await Promise.all(distinctActions.map(executeWorkspaceReadAction));
+        assertAssistantNotStopped();
         toolCallCount += distinctActions.length;
         outcomes.forEach((outcome, index) => recordAssistantActivity(describeWorkspaceToolOutcome(distinctActions[index], outcome)));
         workspaceToolResults.push(...outcomes);
@@ -3125,7 +3133,9 @@
 
       setAssistantActivityStage('thinking', 'Summarizing the findings and preparing any requested action for review…');
       syncWorkspaceBadge(context, contextResult.limited);
-      const assistantRow = bot.pushMsg('OVYX: ' + result.text);
+      const assistantRow = lastAssistantStreamRow || bot.pushMsg('OVYX: ' + result.text);
+      if (lastAssistantStreamRow) updateAssistantStreamRow(assistantRow, result.text, false);
+      lastAssistantStreamRow = null;
       if (assistantRow && assistantRow.dataset) {
         assistantRow.dataset.ovyxNativeRetryPrompt = prompt.slice(0, 30000);
         assistantRow.dataset.ovyxNativeProjectId = String(activeProjectId || '').slice(0, 120);
@@ -3597,7 +3607,6 @@
         event.preventDefault();
         event.stopPropagation();
         event.stopImmediatePropagation?.();
-        if (busy) return;
         const id = String(removeAttachment.dataset.ovyxNativeRemoveAttachment || '');
         stagedAttachments = stagedAttachments.filter(item => item.id !== id);
         renderNativeAttachmentStrip();
@@ -3609,7 +3618,6 @@
         event.preventDefault();
         event.stopPropagation();
         event.stopImmediatePropagation?.();
-        if (busy) return;
         $('ovyx-native-attachment-input')?.click();
         return;
       }
@@ -3686,6 +3694,14 @@
         return;
       }
       if (event.target.closest('.ovyx-native-menu button')) closeMenu();
+      const stopButton = event.target.closest('[data-ovyx-native-stop]');
+      if (stopButton) {
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation?.();
+        stopAssistant();
+        return;
+      }
       const sendButton = event.target.closest('[data-ovyx-native-send]');
       if (sendButton) {
         event.preventDefault();
