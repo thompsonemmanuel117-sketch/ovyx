@@ -30,14 +30,17 @@
       var body=node.querySelector('.ovyx-ws-msg-body');
       var content=node.querySelector('.ovyx-ws-msg-content');
       if(!body||!content)return;
+      node.querySelectorAll('[data-ws-edit-msg]').forEach(function(control){control.remove()});
       var role=message.role==='user'?'user':'agent';
       node.classList.toggle('ovyx-ws-ask-message',ask);
       var time=content.querySelector('.ovyx-ws-message-time');
-      if(!time){time=document.createElement('time');time.className='ovyx-ws-message-time';content.appendChild(time)}
-      time.dateTime=new Date(Number(message.at)||Date.now()).toISOString();
-      time.textContent=clock(message.at);
-      if(role==='user')time.classList.add('ovyx-ws-user-time');
-      else time.classList.remove('ovyx-ws-user-time');
+      if(ask){
+        if(!time){time=document.createElement('time');time.className='ovyx-ws-message-time';content.appendChild(time)}
+        time.dateTime=new Date(Number(message.at)||Date.now()).toISOString();
+        time.textContent=clock(message.at);
+        if(role==='user')time.classList.add('ovyx-ws-user-time');
+        else time.classList.remove('ovyx-ws-user-time');
+      }else if(time){time.remove()}
       if(role==='agent'&&ask){
         var actions=content.querySelector('.ovyx-ws-msg-actions');
         if(!actions){actions=document.createElement('div');actions.className='ovyx-ws-msg-actions';content.appendChild(actions)}
