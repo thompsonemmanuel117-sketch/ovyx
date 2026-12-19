@@ -1,5 +1,6 @@
 import { assertAuthenticated } from '../../_lib/firebase.js';
-import { readJson, json, errorResponse, requestId } from '../../_lib/http.js';
+import { readJson, json, errorResponse, requestId, sseResponse } from '../../_lib/http.js';
+import { createJsonTextFieldDecoder } from '../../_lib/ai-streaming.js';
 import { beginAIQuota, finalizeAIQuota, refundDailyPrompt } from '../../_lib/token-quota.js';
 import { saveChatTurn, resolveConversationId } from '../../_lib/chat-history.js';
 import { generateOvyxNativeAI } from '../../_lib/ovyx-native-ai.js';
@@ -50,6 +51,81 @@ export async function onRequestPost(context) {
       if (!personalAIConnectionId) throw quotaError;
       personalAIConnectionActive = true;
     }
+    if (payload.stream === true && !personalAIConnectionActive) {
+      return sseResponse(async (send, signal) => {
+        send('start', { mode: 'workspace-assistant', model: 'cloudflare-workers-ai' });
+        const visibleTextDecoder = createJsonTextFieldDecoder('text');
+        try {
+          const globalIdentityDirective = await getAIIdentityDirective(context.env);
+          const streamedResult = await generateOvyxNativeAI(withCloudflareAIOnly(context.env), {
+            messages,
+            prompt: requestPrompt,
+            system: [String(payload.system || '').slice(0, 7000), globalIdentityDirective].filter(Boolean).join('\\n\\n').slice(0, 10500),
+            context: payload.context || {
+              project: payload.project || null,
+              files: payload.files || null,
+            },
+            model: undefined,
+            mode: payload.mode,
+            authUser: user,
+            stream: true,
+            signal,
+            onToken: token => {
+              const visibleText = visibleTextDecoder.push(token);
+              if (visibleText) send('token', { text: visibleText });
+            },
+          });
+          const quota = await finalizeAIQuota(context.env, reservation, streamedResult.rawUsage, quotaInputText, streamedResult.text);
+          reservation = null;
+          let historySaved = false;
+          try {
+            await saveChatTurn({
+              env: context.env,
+              userId: user.sub,
+              conversationId,
+              messages,
+              result: { ...streamedResult, requestedProvider: streamedResult.provider || 'ovyx-native' },
+              requestId: id,
+              requestedProvider: streamedResult.provider || 'ovyx-native',
+            });
+            historySaved = true;
+          } catch (historyError) {
+            console.error('[OVYX NATIVE AI CHAT HISTORY]', historyError?.message || historyError);
+          }
+          send('complete', {
+            ok: true,
+            text: streamedResult.text,
+            message: streamedResult.text,
+            answer: streamedResult.text,
+            actions: streamedResult.actions,
+            plan: Array.isArray(streamedResult.plan) ? streamedResult.plan : [],
+            provider: streamedResult.provider || 'ovyx-native',
+            routedProvider: streamedResult.routedProvider || 'cloudflare-workers-ai',
+            personalConnectionUsed: false,
+            model: streamedResult.model,
+            mode: streamedResult.mode || 'balanced',
+            usage: streamedResult.rawUsage,
+            quota,
+            conversationId,
+            native: true,
+            externalApiKeysRequired: false,
+            history: { saved: historySaved },
+          });
+        } catch (streamError) {
+          if (reservation) {
+            if (streamError?.partialUsage) {
+              await finalizeAIQuota(context.env, reservation, streamError.partialUsage, quotaInputText, streamError.quotaOutputText || '')
+                .catch(error => console.error('[OVYX NATIVE AI PARTIAL USAGE]', error?.message || error));
+            } else {
+              await refundDailyPrompt(context.env, reservation).catch(error => console.error('[OVYX NATIVE AI QUOTA REFUND]', error?.message || error));
+            }
+            reservation = null;
+          }
+          throw streamError;
+        }
+      });
+    }
+
     let result;
     try {
       const globalIdentityDirective = await getAIIdentityDirective(context.env);
