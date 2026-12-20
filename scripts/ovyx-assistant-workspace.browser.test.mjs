@@ -1058,6 +1058,14 @@ try {
     // Assistant workspace available for the next message without reopening it.
     await panel.locator('#bot-chat-input').waitFor({ state: 'visible', timeout: 5000 });
     await streamComposer.fill('Show me a streamed answer');
+    // The native composer coalesces input sizing/state updates through RAF.
+    // Flush a final input event and wait for its real enabled state before send.
+    await streamComposer.dispatchEvent('input');
+    await page.waitForFunction(() => {
+      const input = document.querySelector('#kernel-brain-bot-panel #bot-chat-input');
+      const send = document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-send]');
+      return input?.value === 'Show me a streamed answer' && send && !send.disabled;
+    }, null, { timeout: 5000 });
     await streamSend.click();
     const streamedAnswer = panel.locator('#bot-chat-history .ovyx-native-message.is-assistant').filter({ hasText: 'The Assistant is streaming live.' }).last();
     await streamedAnswer.waitFor({ state: 'visible', timeout: 12000 });
