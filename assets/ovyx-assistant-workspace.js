@@ -1927,8 +1927,10 @@
       if (status) status.textContent = 'Not sent · cancelled';
     });
     const controller = activeAssistantAbortController;
-    // Stop the network request here; the stream catch path owns transcript
-    // cancellation so the paced writer is torn down exactly once.
+    // Stop both the network request and any response text still being paced.
+    // The writer's cancel operation is idempotent; the stream catch path can
+    // safely perform its own cleanup when the aborted request settles.
+    activeAssistantStream?.cancel('Response stopped.');
     syncNativeComposerState();
     try { controller?.abort('Stopped by user'); } catch (_) {}
     setTimeout(() => {
@@ -3080,6 +3082,7 @@
             onToken: streamView.onToken,
           });
           await streamView.finish(result.text);
+          assertAssistantNotStopped();
         } catch (streamError) {
           // A user Stop must not wait for the word-paced renderer to drain a
           // transcript. Close it synchronously from the rejection continuation
@@ -3187,6 +3190,7 @@
             onToken: streamView.onToken,
           });
           await streamView.finish(result.text);
+          assertAssistantNotStopped();
         } catch (streamError) {
           // A user Stop must not wait for the word-paced renderer to drain a
           // transcript. Close it synchronously from the rejection continuation
