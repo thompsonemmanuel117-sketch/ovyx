@@ -1006,7 +1006,7 @@ try {
     await streamComposer.fill('Start a response that I may stop');
     const firstStreamRequest = page.waitForRequest(request => request.url().includes('/api/ai/ovyx') && request.method() === 'POST', { timeout: 15000 });
     await streamSend.click();
-    await page.locator('[data-ovyx-native-stop]').waitFor({ state: 'visible', timeout: 5000 });
+    await panel.locator('[data-ovyx-native-stop]').waitFor({ state: 'visible', timeout: 5000 });
     await firstStreamRequest;
     await page.waitForFunction(() => {
       const row = document.querySelector('#bot-chat-history .ovyx-native-message.is-assistant.is-streaming');
@@ -1015,10 +1015,11 @@ try {
     await streamComposer.fill('Queue a follow-up that should be cancelled');
     await streamSend.click();
     await page.locator('#bot-chat-history .ovyx-native-message.is-queued').last().waitFor({ state: 'visible', timeout: 5000 });
-    await page.locator('[data-ovyx-native-stop]').evaluate(button => button.click());
-    await page.waitForFunction(() => document.querySelector('[data-ovyx-native-stop]')?.hidden === true, null, { timeout: 8000 });
+    await panel.locator('[data-ovyx-native-stop]').evaluate(button => button.click());
+    await panel.locator('[data-ovyx-native-stop]').waitFor({ state: 'hidden', timeout: 8000 });
     try {
-      await page.waitForFunction(() => !document.querySelector('[data-ovyx-native-send]')?.hasAttribute('aria-busy'), null, { timeout: 8000 });
+      await panel.locator('[data-ovyx-native-send]').evaluate(button => button.waitFor ? button.waitFor({ state: 'visible' }) : null).catch(() => {});
+      await panel.locator('[data-ovyx-native-send]:not([aria-busy])').waitFor({ state: 'attached', timeout: 8000 });
     } catch (error) {
       const stopDiagnostic = await page.evaluate(() => ({
         sendBusy: document.querySelector('[data-ovyx-native-send]')?.getAttribute('aria-busy') || null,
