@@ -863,7 +863,7 @@ try {
         const hold = streamHoldNextRequest;
         streamHoldNextRequest = false;
         const answer = hold
-          ? 'This is a long response that remains visible while OVYX carefully streams each word. ' + Array.from({ length: 500 }, (_, index) => 'continuation' + index).join(' ')
+          ? 'This is a long response that remains visible while OVYX carefully streams each word. ' + Array.from({ length: 100 }, (_, index) => 'continuation' + index).join(' ')
           : 'The Assistant is streaming live.';
         const completed = {
           ok: true, text: answer, message: answer, answer,
