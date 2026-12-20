@@ -450,7 +450,7 @@
       .ovyx-native-response-actions button[data-state="saved"]{color:#6ee7b7!important;border-color:rgba(52,211,153,.22)!important}
       @media(max-width:560px){.ovyx-native-response-actions{gap:5px!important}.ovyx-native-response-actions button{min-height:30px!important;padding:6px 7px!important;font-size:9px!important}}
       #kernel-brain-bot-panel.ovyx-native-workspace #bot-chat-history>.ovyx-native-activity{
-        align-self:flex-start!important;display:flex!important;align-items:flex-start!important;gap:10px!important;
+        display:none!important;
         width:min(94%,760px)!important;max-width:100%!important;padding:12px 14px!important;
         border:1px solid rgba(83,216,238,.18)!important;border-radius:15px!important;
         background:linear-gradient(135deg,rgba(83,216,238,.055),rgba(141,124,255,.035))!important;
