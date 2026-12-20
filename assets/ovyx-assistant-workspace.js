@@ -711,7 +711,7 @@
       /* Internal website inspection/build activity stays in the runtime, not in the customer transcript. */
       #kernel-brain-bot-panel.ovyx-native-workspace #bot-chat-history>.ovyx-native-activity{display:none!important}
       #kernel-brain-bot-panel.ovyx-native-workspace #bot-chat-history>.ovyx-native-message{gap:8px!important}
-      #kernel-brain-bot-panel.ovyx-native-workspace .ovyx-native-message-label{display:none!important}
+      #kernel-brain-bot-panel.ovyx-native-workspace .ovyx-native-message-label{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
       #kernel-brain-bot-panel.ovyx-native-workspace .ovyx-native-response-avatar{width:25px!important;height:25px!important;flex:0 0 25px!important;border-radius:50%!important;background:#15171b!important;box-shadow:none!important}
       #kernel-brain-bot-panel.ovyx-native-workspace .ovyx-native-response-avatar:before{display:none!important}
       #kernel-brain-bot-panel.ovyx-native-workspace .ovyx-native-response-avatar svg{width:17px!important;height:17px!important}
