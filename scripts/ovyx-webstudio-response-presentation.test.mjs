@@ -38,6 +38,7 @@ assert.doesNotMatch(runtime,/className='ovyx-ws-error-card'/,'The retired error 
 assert.doesNotMatch(runtime,/className='ovyx-ws-completion'/,'The retired completion card must not be rendered.');
 assert.match(styles,/prefers-reduced-motion/,'Activity motion must respect reduced-motion preferences.');
 assert.match(styles,/\.ovyx-ws-activity[\s\S]*display:none/,'Internal Web Studio build activity must not render inside the conversation.');
+assert.match(styles,/ovyx-ws-suggested-followups\\{display:none/,'Ordinary Ask conversations must not show extra suggestion cards.');
 
 assert.ok(packageJson.scripts.test.includes('ovyx-webstudio-response-presentation.test.mjs'),'The new response presentation contract must run in the main test suite.');
 
