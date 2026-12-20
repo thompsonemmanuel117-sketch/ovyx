@@ -41,7 +41,7 @@ assert.match(runtime, /Promise\.race\(\[promise, callerAbortPromise\]\)/);
 assert.match(runtime, /withCallerAbort\(reader\.read\(\)\)/);
 assert.match(runtime, /cancel:\s*text\s*=>\s*writer\.cancel\(text\)/);
 assert.match(runtime, /activeAssistantStream = stream/);
-assert.match(runtime, /activeAssistantStream\?\.cancel\('Response stopped\.'\)/,
+assert.match(runtime, /try \{ activeAssistantStream\?\.cancel\('Response stopped\.'\); \} catch \(_\) \{\}/,
   'Stop must immediately cancel any text that is still being paced, even after the network response arrives.');
 assert.ok(runtime.includes("try { controller?.abort('Stopped by user'); } catch (_) {}"));
 assert.equal((runtime.match(/await streamView\.finish\(result\.text\);\s*assertAssistantNotStopped\(\);/g) || []).length, 2,
