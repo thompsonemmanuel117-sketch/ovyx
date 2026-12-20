@@ -234,7 +234,7 @@ jobs:
       - name: Install dependencies
         run: |
           npm install --ignore-scripts
-          npm install --ignore-scripts --no-save playwright@^1.55.0
+          npm install --ignore-scripts --no-save playwright@1.55.0
 
       - name: Verify source and run workspace persistence integration tests
         run: |
