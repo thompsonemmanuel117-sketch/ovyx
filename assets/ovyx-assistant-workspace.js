@@ -1246,6 +1246,14 @@
     const input = $('bot-chat-input');
     const sendButton = p?.querySelector('[data-ovyx-native-send]');
     const stopButton = p?.querySelector('[data-ovyx-native-stop]');
+    if (stopButton && stopButton.dataset.ovyxNativeDirectStop !== '1') {
+      stopButton.dataset.ovyxNativeDirectStop = '1';
+      stopButton.addEventListener('click', event => {
+        event.preventDefault();
+        event.stopPropagation();
+        stopAssistant();
+      });
+    }
     const attachButton = p?.querySelector('[data-ovyx-native-attach]');
     const micButton = p?.querySelector('[data-ovyx-native-mic]');
     if (sendButton) {
