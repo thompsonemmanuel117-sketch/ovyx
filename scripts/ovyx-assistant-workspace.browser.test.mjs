@@ -1037,7 +1037,10 @@ try {
 
     // Reassert the public Assistant open action before the next request. This
     // also verifies that a stopped conversation can immediately be resumed.
-    await page.evaluate(() => window.WorkspaceBrainBot?.open?.());
+    await page.evaluate(() => {
+      window.WorkspaceBrainBot?.open?.();
+      window.OVYXNativeAssistant?.render?.();
+    });
     await panel.locator('#bot-chat-input').waitFor({ state: 'visible', timeout: 5000 });
     await streamComposer.fill('Show me a streamed answer');
     await streamSend.click();
