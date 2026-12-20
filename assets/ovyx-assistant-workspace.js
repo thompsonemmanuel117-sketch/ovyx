@@ -1947,10 +1947,11 @@
       if (status) status.textContent = 'Not sent · cancelled';
     });
     const controller = activeAssistantAbortController;
-    // Stop must remain a lightweight synchronous UI action. Release the Stop
-    // control and abort the request first; the existing stream rejection handler
-    // owns transcript cleanup after this click event has returned.
-    syncNativeComposerState();
+    // Keep the click handler minimal: hide only the Stop control and abort the
+    // request. The async rejection/finally path reconciles the rest of the
+    // composer and cleans up the paced transcript after this event returns.
+    const stopButton = panel()?.querySelector('[data-ovyx-native-stop]');
+    if (stopButton) stopButton.hidden = true;
     try { controller?.abort('Stopped by user'); } catch (_) {}
     setTimeout(() => {
       responseToast('Stopped the current response and cleared queued messages.', 'info');
