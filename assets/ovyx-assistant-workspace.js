@@ -1249,6 +1249,10 @@
     const attachButton = p?.querySelector('[data-ovyx-native-attach]');
     const micButton = p?.querySelector('[data-ovyx-native-mic]');
     if (sendButton) {
+      // The panel may be re-mounted while a request is stopping. Always reconcile
+      // the live button's busy marker from the shared request state, not only the
+      // DOM node captured when send() began.
+      if (!busy) sendButton.removeAttribute('aria-busy');
       sendButton.disabled = !(String(input?.value || '').trim() || stagedAttachments.length) || attachmentsReading > 0;
       sendButton.setAttribute('aria-disabled', String(sendButton.disabled));
       sendButton.setAttribute('aria-label', busy ? 'Queue message' : 'Send message');
