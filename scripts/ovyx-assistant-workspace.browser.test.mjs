@@ -862,8 +862,9 @@ try {
         streamRequestCount += 1;
         const hold = streamHoldNextRequest;
         streamHoldNextRequest = false;
-        if (hold) await new Promise(resolve => setTimeout(resolve, 2200));
-        const answer = 'The Assistant is streaming live.';
+        const answer = hold
+          ? 'This is a long response that remains visible while OVYX carefully streams each word. ' + Array.from({ length: 90 }, (_, index) => 'continuation' + index).join(' ')
+          : 'The Assistant is streaming live.';
         const completed = {
           ok: true, text: answer, message: answer, answer,
           actions: [], plan: [], provider: 'ovyx-native', routedProvider: 'cloudflare-workers-ai',
@@ -875,8 +876,7 @@ try {
         const body = [
           'event: connected\ndata: {"ts":1}\n\n',
           'event: start\ndata: {"mode":"workspace-assistant"}\n\n',
-          'event: token\ndata: {"text":"The Assistant "}\n\n',
-          'event: token\ndata: {"text":"is streaming live."}\n\n',
+          'event: token\ndata: ' + JSON.stringify({ text: answer }) + '\n\n',
           'event: complete\ndata: ' + JSON.stringify(completed) + '\n\n',
           'event: done\ndata: {"ts":2}\n\n',
         ].join('');
@@ -1008,6 +1008,10 @@ try {
     await streamSend.click();
     await page.locator('[data-ovyx-native-stop]').waitFor({ state: 'visible', timeout: 5000 });
     await firstStreamRequest;
+    await page.waitForFunction(() => {
+      const row = document.querySelector('#bot-chat-history .ovyx-native-message.is-assistant.is-streaming');
+      return row?.textContent?.includes('This is a long response');
+    }, null, { timeout: 5000 });
     await streamComposer.fill('Queue a follow-up that should be cancelled');
     await streamSend.click();
     await page.locator('#bot-chat-history .ovyx-native-message.is-queued').last().waitFor({ state: 'visible', timeout: 5000 });
