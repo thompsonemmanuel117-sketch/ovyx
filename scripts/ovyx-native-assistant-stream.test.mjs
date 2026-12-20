@@ -44,8 +44,8 @@ assert.match(runtime, /activeAssistantStream = stream/);
 const stopHandler = runtime.match(/function stopAssistant\(\) \{[\s\S]*?\n  \}/)?.[0] || '';
 assert.ok(stopHandler.includes("try { controller?.abort('Stopped by user'); } catch (_) {}"),
   'Stop must abort the active request synchronously.');
-assert.doesNotMatch(stopHandler, /activeAssistantStream\?\.cancel/,
-  'Stop must not synchronously render or clean up the transcript inside the click handler.');
+assert.match(stopHandler, /activeStream\?\.cancel\('Response stopped\.'\)/,
+  'Stop must synchronously release the paced transcript without rerendering Markdown.');
 assert.ok(runtime.includes("try { controller?.abort('Stopped by user'); } catch (_) {}"));
 assert.equal((runtime.match(/await streamView\.finish\(result\.text\);\s*assertAssistantNotStopped\(\);/g) || []).length, 2,
   'A stopped response must not proceed into workspace actions after its visible stream is cancelled.');
