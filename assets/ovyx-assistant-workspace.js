@@ -1831,7 +1831,12 @@
     const nearBottom = root && root.scrollHeight - root.scrollTop - root.clientHeight < 110;
     const text = String(value || '');
     row.dataset.ovyxNativeRawText = text;
-    body.innerHTML = renderAssistantMarkdown(text);
+    // While tokens are arriving, update a plain-text node instead of reparsing
+    // the entire growing Markdown transcript on every 25ms word tick. This
+    // keeps long streamed answers responsive and lets Stop run immediately.
+    // Apply the normal sanitized Markdown renderer once the stream completes.
+    if (streaming) body.textContent = text;
+    else body.innerHTML = renderAssistantMarkdown(text);
     body.setAttribute('aria-live', 'polite');
     if (streaming) {
       const cursor = document.createElement('span');
