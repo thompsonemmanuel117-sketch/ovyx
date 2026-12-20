@@ -1947,11 +1947,10 @@
       if (status) status.textContent = 'Not sent · cancelled';
     });
     const controller = activeAssistantAbortController;
-    // Reconcile the visible controls first, then cancel both the network request
-    // and any response text still being paced. A renderer cleanup failure must
-    // never prevent the Stop action from releasing the visible stop control.
+    // Stop must remain a lightweight synchronous UI action. Release the Stop
+    // control and abort the request first; the existing stream rejection handler
+    // owns transcript cleanup after this click event has returned.
     syncNativeComposerState();
-    try { activeAssistantStream?.cancel('Response stopped.'); } catch (_) {}
     try { controller?.abort('Stopped by user'); } catch (_) {}
     setTimeout(() => {
       responseToast('Stopped the current response and cleared queued messages.', 'info');
