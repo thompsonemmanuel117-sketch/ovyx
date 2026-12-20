@@ -1950,6 +1950,11 @@
   function stopAssistant() {
     if (assistantActionPhase || stopRequested || (!busy && !activeAssistantAbortController && !activeAssistantStream)) return;
     stopRequested = true;
+    // Resolve any word-paced transcript immediately. A completed HTTP response
+    // can still be draining its UI renderer, so aborting fetch alone is not enough.
+    // cancel() only removes the cursor/preserves visible text; it does not rerender Markdown.
+    const activeStream = activeAssistantStream;
+    activeStream?.cancel('Response stopped.');
     const cancelled = assistantQueue.splice(0);
     cancelled.forEach(item => {
       item.row?.classList.remove('is-queued');
