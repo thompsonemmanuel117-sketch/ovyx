@@ -996,7 +996,10 @@ try {
     const activity = panel.locator('.ovyx-native-activity');
     // data-stage belongs to the activity card itself, not a nested child.
     await activity.waitFor({ state: 'attached', timeout: 5000 });
-    await page.locator('.ovyx-native-activity[data-completed="true"]').waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('.ovyx-native-activity[data-completed="true"]').waitFor({ state: 'attached', timeout: 5000 });
+    const activityVisibility = await activity.evaluate(node => getComputedStyle(node).display);
+    assert.equal(activityVisibility, 'none',
+      '[' + target.name + '] internal website inspection activity must not appear in the customer conversation.');
 
     // Exercise the native SSE client, word-paced transcript, queue and Stop cancellation.
     streamTestMode = true;
