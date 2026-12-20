@@ -1922,19 +1922,12 @@
       const status = item.row?.querySelector('.ovyx-native-queue-status');
       if (status) status.textContent = 'Not sent · cancelled';
     });
-    const stream = activeAssistantStream;
     const controller = activeAssistantAbortController;
-    // Keep the native click dispatch free of stream/DOM teardown. Chromium can
-    // stall while a paced transcript is being rewritten at the same time as a
-    // pending SSE reader is aborted, so perform both cancellations after the
-    // event handler returns. The stop flag and queue state are synchronous.
+    // Stop the network request here; the stream catch path owns transcript
+    // cancellation so the paced writer is torn down exactly once.
     syncNativeComposerState();
-    // Abort the network request immediately so the send loop can reach its
-    // finally block and release the composer. Defer transcript DOM teardown
-    // until the click dispatch has returned to Chromium.
     try { controller?.abort('Stopped by user'); } catch (_) {}
     setTimeout(() => {
-      try { stream?.cancel('Response stopped.'); } catch (_) {}
       responseToast('Stopped the current response and cleared queued messages.', 'info');
     }, 0);
   }
