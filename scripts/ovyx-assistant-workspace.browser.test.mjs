@@ -1041,7 +1041,28 @@ try {
       window.WorkspaceBrainBot?.open?.();
       window.OVYXNativeAssistant?.render?.();
     });
-    await panel.locator('#bot-chat-input').waitFor({ state: 'visible', timeout: 5000 });
+    try {
+      await panel.locator('#bot-chat-input').waitFor({ state: 'visible', timeout: 5000 });
+    } catch (error) {
+      const resumeDiagnostic = await page.evaluate(() => {
+        const activePanel = document.getElementById('kernel-brain-bot-panel');
+        const input = activePanel?.querySelector('#bot-chat-input');
+        const footer = activePanel?.lastElementChild;
+        return {
+          activeView: window.KernelState?.activeView || null,
+          panelExists: !!activePanel,
+          panelHidden: activePanel?.hidden ?? null,
+          panelAriaHidden: activePanel?.getAttribute('aria-hidden') || null,
+          inputExists: !!input,
+          inputVisible: !!input && !!input.getClientRects().length,
+          footerExists: !!footer,
+          footerComposerMarker: footer?.dataset?.ovyxNativeComposer || null,
+          bodyClasses: document.body?.className || '',
+        };
+      }).catch(pageError => ({ diagnosticError: String(pageError?.message || pageError) }));
+      console.error('[' + target.name + '] Assistant resume diagnostic: ' + JSON.stringify(resumeDiagnostic));
+      throw error;
+    }
     await streamComposer.fill('Show me a streamed answer');
     await streamSend.click();
     const streamedAnswer = panel.locator('#bot-chat-history .ovyx-native-message.is-assistant').filter({ hasText: 'The Assistant is streaming live.' }).last();
