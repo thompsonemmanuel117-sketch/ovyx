@@ -43,10 +43,12 @@ assert.match(runtime, /cancel:\s*text\s*=>\s*writer\.cancel\(text\)/);
 assert.match(runtime, /const stream = activeAssistantStream/);
 assert.ok(runtime.includes("stream?.cancel('Response stopped.')"));
 assert.ok(runtime.includes('setTimeout(() => {'));
+assert.equal((runtime.match(/if \(stopRequested\) streamView\.cancel\('Response stopped\.'\)/g) || []).length, 2,
+  'Both native Assistant streaming loops must cancel the paced renderer immediately when the user stops.');
 assert.match(runtime, /function assertAssistantNotStopped/);
 assert.match(runtime, /function createNativeAssistantStream/);
 assert.match(runtime, /send\(nextQueued\)/);
 assert.match(runtime, /data-ovyx-native-stop/);
-assert.match(middleware, /ovyx-assistant-workspace\.js\?v=20261219-2/);
+assert.match(middleware, /ovyx-assistant-workspace\.js\?v=20261219-3/);
 
 console.log('OVYX native Assistant streaming route, client, queue and cancellation contracts passed.');
