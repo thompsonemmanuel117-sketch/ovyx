@@ -707,6 +707,17 @@
         #kernel-brain-bot-panel.ovyx-native-workspace *::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}
       }
 
+
+      /* Internal website inspection/build activity stays in the runtime, not in the customer transcript. */
+      #kernel-brain-bot-panel.ovyx-native-workspace #bot-chat-history>.ovyx-native-activity{display:none!important}
+      #kernel-brain-bot-panel.ovyx-native-workspace #bot-chat-history>.ovyx-native-message{gap:8px!important}
+      #kernel-brain-bot-panel.ovyx-native-workspace .ovyx-native-message-label{display:none!important}
+      #kernel-brain-bot-panel.ovyx-native-workspace .ovyx-native-response-avatar{width:25px!important;height:25px!important;flex:0 0 25px!important;border-radius:50%!important;background:#15171b!important;box-shadow:none!important}
+      #kernel-brain-bot-panel.ovyx-native-workspace .ovyx-native-response-avatar:before{display:none!important}
+      #kernel-brain-bot-panel.ovyx-native-workspace .ovyx-native-response-avatar svg{width:17px!important;height:17px!important}
+      #kernel-brain-bot-panel.ovyx-native-workspace .ovyx-native-message-body{font:400 14px/1.75 Inter,system-ui,sans-serif!important;color:#e7e9ed!important}
+      #kernel-brain-bot-panel.ovyx-native-workspace #bot-chat-history>.ovyx-native-message.is-user .ovyx-native-message-body{padding:10px 15px!important;border:1px solid rgba(255,255,255,.08)!important;border-radius:18px 18px 5px 18px!important;background:#1b1d21!important;color:#f3f4f6!important}
+
     `;
     document.head.appendChild(style);
   }
