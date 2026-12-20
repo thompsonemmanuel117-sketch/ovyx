@@ -1035,6 +1035,10 @@ try {
     assert.match(cancelledQueue, /cancelled/i, '[' + target.name + '] Stop must clear queued prompts without sending them.');
     assert.equal(streamRequestCount, 1, '[' + target.name + '] Stop must not dispatch the queued follow-up request.');
 
+    // Reassert the public Assistant open action before the next request. This
+    // also verifies that a stopped conversation can immediately be resumed.
+    await page.evaluate(() => window.WorkspaceBrainBot?.open?.());
+    await panel.locator('#bot-chat-input').waitFor({ state: 'visible', timeout: 5000 });
     await streamComposer.fill('Show me a streamed answer');
     await streamSend.click();
     const streamedAnswer = panel.locator('#bot-chat-history .ovyx-native-message.is-assistant').filter({ hasText: 'The Assistant is streaming live.' }).last();
