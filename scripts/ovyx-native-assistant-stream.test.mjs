@@ -41,8 +41,9 @@ assert.match(runtime, /Promise\.race\(\[promise, callerAbortPromise\]\)/);
 assert.match(runtime, /withCallerAbort\(reader\.read\(\)\)/);
 assert.match(runtime, /cancel:\s*text\s*=>\s*writer\.cancel\(text\)/);
 assert.match(runtime, /const stream = activeAssistantStream/);
-assert.ok(runtime.includes("stream?.cancel('Response stopped.')"));
-assert.ok(runtime.includes('setTimeout(() => {'));
+assert.ok(!runtime.includes("stream?.cancel('Response stopped.')"),
+  'The Stop click handler must not cancel the paced renderer a second time; stream catch owns teardown.');
+assert.ok(runtime.includes("try { controller?.abort('Stopped by user'); } catch (_) {}"));
 assert.equal((runtime.match(/if \(stopRequested\) streamView\.cancel\('Response stopped\.'\)/g) || []).length, 2,
   'Both native Assistant streaming loops must cancel the paced renderer immediately when the user stops.');
 assert.match(runtime, /function assertAssistantNotStopped/);
