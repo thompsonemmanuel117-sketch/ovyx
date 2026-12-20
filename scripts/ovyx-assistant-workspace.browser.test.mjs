@@ -1016,7 +1016,22 @@ try {
     await streamSend.click();
     await page.locator('#bot-chat-history .ovyx-native-message.is-queued').last().waitFor({ state: 'visible', timeout: 5000 });
     await panel.locator('[data-ovyx-native-stop]').evaluate(button => button.click());
-    await panel.locator('[data-ovyx-native-stop]').waitFor({ state: 'hidden', timeout: 8000 });
+    try {
+      await page.waitForFunction(() => document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-stop]')?.hidden === true, null, { timeout: 8000 });
+    } catch (error) {
+      const stopState = await page.evaluate(() => {
+        const button = document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-stop]');
+        return {
+          hiddenProperty: button?.hidden ?? null,
+          hiddenAttribute: button?.hasAttribute('hidden') ?? null,
+          busy: document.querySelector('[data-ovyx-native-send]')?.getAttribute('aria-busy') || null,
+          stopRequested: document.body?.dataset?.ovyxAssistantStopRequested || null,
+          buttonHtml: button?.outerHTML || null,
+        };
+      }).catch(pageError => ({ diagnosticError: String(pageError?.message || pageError) }));
+      console.error('[' + target.name + '] Stop button state: ' + JSON.stringify(stopState));
+      throw error;
+    }
     try {
       await panel.locator('[data-ovyx-native-send]:not([aria-busy])').waitFor({ state: 'attached', timeout: 8000 });
     } catch (error) {
