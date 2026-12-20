@@ -3084,7 +3084,11 @@
           });
           await streamView.finish(result.text);
         } catch (streamError) {
-          await streamView.finish(streamView.text || (stopRequested ? 'Response stopped.' : ''));
+          // A user Stop must not wait for the word-paced renderer to drain a
+          // transcript. Close it synchronously from the rejection continuation
+          // so the send loop can reach finally and release the composer.
+          if (stopRequested) streamView.cancel('Response stopped.');
+          else await streamView.finish(streamView.text || '');
           if (!streamView.text && streamView.row) streamView.row.remove();
           throw streamError;
         }
@@ -3187,7 +3191,11 @@
           });
           await streamView.finish(result.text);
         } catch (streamError) {
-          await streamView.finish(streamView.text || (stopRequested ? 'Response stopped.' : ''));
+          // A user Stop must not wait for the word-paced renderer to drain a
+          // transcript. Close it synchronously from the rejection continuation
+          // so the send loop can reach finally and release the composer.
+          if (stopRequested) streamView.cancel('Response stopped.');
+          else await streamView.finish(streamView.text || '');
           if (!streamView.text && streamView.row) streamView.row.remove();
           throw streamError;
         }
