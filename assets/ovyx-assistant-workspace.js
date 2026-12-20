@@ -1505,6 +1505,17 @@
           stopButton.hidden = true;
           send?.after(stopButton);
         }
+        // Keep Stop functional even if a shell-level delegated click handler
+        // changes during a route transition. The shared guard prevents a
+        // duplicate call when the panel's capture listener already handled it.
+        if (stopButton.dataset.ovyxNativeDirectStop !== '1') {
+          stopButton.dataset.ovyxNativeDirectStop = '1';
+          stopButton.addEventListener('click', event => {
+            event.preventDefault();
+            event.stopPropagation();
+            stopAssistant();
+          });
+        }
         let attachmentStrip = footer.querySelector('.ovyx-native-attachments');
         if (!attachmentStrip) {
           attachmentStrip = document.createElement('div');
@@ -1917,7 +1928,7 @@
   }
 
   function stopAssistant() {
-    if (!busy || assistantActionPhase) return;
+    if (!busy || assistantActionPhase || stopRequested) return;
     stopRequested = true;
     const cancelled = assistantQueue.splice(0);
     cancelled.forEach(item => {
