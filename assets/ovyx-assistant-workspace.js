@@ -1948,7 +1948,7 @@
   }
 
   function stopAssistant() {
-    if (assistantActionPhase || stopRequested || (!busy && !activeAssistantAbortController && !activeAssistantStream)) return;
+    if (stopRequested || (!busy && !activeAssistantAbortController && !activeAssistantStream) || (assistantActionPhase && !activeAssistantStream)) return;
     stopRequested = true;
     // Resolve any word-paced transcript immediately. A completed HTTP response
     // can still be draining its UI renderer, so aborting fetch alone is not enough.
