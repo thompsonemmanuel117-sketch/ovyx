@@ -1,3 +1,4 @@
+// Re-run note: validate ordinary Ask follow-up visibility on the current combined PR base.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
