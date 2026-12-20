@@ -1505,17 +1505,6 @@
           stopButton.hidden = true;
           send?.after(stopButton);
         }
-        // Keep Stop functional even if a shell-level delegated click handler
-        // changes during a route transition. The shared guard prevents a
-        // duplicate call when the panel's capture listener already handled it.
-        if (stopButton.dataset.ovyxNativeDirectStop !== '1') {
-          stopButton.dataset.ovyxNativeDirectStop = '1';
-          stopButton.addEventListener('click', event => {
-            event.preventDefault();
-            event.stopPropagation();
-            stopAssistant();
-          });
-        }
         let attachmentStrip = footer.querySelector('.ovyx-native-attachments');
         if (!attachmentStrip) {
           attachmentStrip = document.createElement('div');
@@ -1559,6 +1548,18 @@
         }
         renderNativeAttachmentStrip();
       }
+    }
+    // Bind against the live Stop control on every render, not only while the
+    // composer is first constructed. Some legacy shells pre-mark the composer
+    // or provide the button before this runtime takes ownership.
+    const liveStopButton = p.querySelector('[data-ovyx-native-stop]');
+    if (liveStopButton && liveStopButton.dataset.ovyxNativeDirectStop !== '1') {
+      liveStopButton.dataset.ovyxNativeDirectStop = '1';
+      liveStopButton.addEventListener('click', event => {
+        event.preventDefault();
+        event.stopPropagation();
+        stopAssistant();
+      });
     }
     renderNativeAttachmentStrip();
     const welcome = historyRoot.querySelector('[class~="p-2.5"][class~="rounded-lg"][class~="bg-ovyx-black"]');
