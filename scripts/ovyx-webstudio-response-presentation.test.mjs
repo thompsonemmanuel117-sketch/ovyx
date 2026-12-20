@@ -4,6 +4,7 @@ import vm from 'node:vm';
 
 const runtime=fs.readFileSync('assets/ovyx-webstudio-response-presentation.js','utf8');
 const styles=fs.readFileSync('assets/ovyx-webstudio-response-presentation.css','utf8');
+const chatStyles=fs.readFileSync('assets/ovyx-webstudio-chat-preview-experience.css','utf8');
 const html=fs.readFileSync('index.html','utf8');
 const packageJson=JSON.parse(fs.readFileSync('package.json','utf8'));
 
@@ -38,7 +39,7 @@ assert.doesNotMatch(runtime,/className='ovyx-ws-error-card'/,'The retired error 
 assert.doesNotMatch(runtime,/className='ovyx-ws-completion'/,'The retired completion card must not be rendered.');
 assert.match(styles,/prefers-reduced-motion/,'Activity motion must respect reduced-motion preferences.');
 assert.match(styles,/\.ovyx-ws-activity[\s\S]*display:none/,'Internal Web Studio build activity must not render inside the conversation.');
-assert.ok(styles.includes('.ovyx-ws-suggested-followups{display:none!important}'),'Ordinary Ask conversations must not show extra suggestion cards.');
+assert.ok(chatStyles.includes('.ovyx-ws-suggested-followups{display:none!important}'),'Ordinary Ask conversations must not show extra suggestion cards.');
 
 assert.ok(packageJson.scripts.test.includes('ovyx-webstudio-response-presentation.test.mjs'),'The new response presentation contract must run in the main test suite.');
 
