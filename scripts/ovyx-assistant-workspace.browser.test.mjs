@@ -1017,7 +1017,20 @@ try {
     await page.locator('#bot-chat-history .ovyx-native-message.is-queued').last().waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('[data-ovyx-native-stop]').evaluate(button => button.click());
     await page.waitForFunction(() => document.querySelector('[data-ovyx-native-stop]')?.hidden === true, null, { timeout: 8000 });
-    await page.waitForFunction(() => !document.querySelector('[data-ovyx-native-send]')?.hasAttribute('aria-busy'), null, { timeout: 8000 });
+    try {
+      await page.waitForFunction(() => !document.querySelector('[data-ovyx-native-send]')?.hasAttribute('aria-busy'), null, { timeout: 8000 });
+    } catch (error) {
+      const stopDiagnostic = await page.evaluate(() => ({
+        sendBusy: document.querySelector('[data-ovyx-native-send]')?.getAttribute('aria-busy') || null,
+        stopHidden: document.querySelector('[data-ovyx-native-stop]')?.hidden ?? null,
+        streamingRows: Array.from(document.querySelectorAll('#bot-chat-history .ovyx-native-message.is-assistant')).slice(-3).map(row => ({
+          classes: row.className, text: row.textContent.slice(0, 180), cursor: !!row.querySelector('.ovyx-native-stream-cursor')
+        })),
+        activity: document.querySelector('#kernel-brain-bot-panel .ovyx-native-activity')?.innerText || '',
+      })).catch(pageError => ({ diagnosticError: String(pageError?.message || pageError) }));
+      console.error('[' + target.name + '] Stop cleanup diagnostic: ' + JSON.stringify(stopDiagnostic));
+      throw error;
+    }
     const cancelledQueue = await page.locator('#bot-chat-history .ovyx-native-message.is-cancelled .ovyx-native-queue-status').last().innerText();
     assert.match(cancelledQueue, /cancelled/i, '[' + target.name + '] Stop must clear queued prompts without sending them.');
     assert.equal(streamRequestCount, 1, '[' + target.name + '] Stop must not dispatch the queued follow-up request.');
