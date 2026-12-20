@@ -1927,11 +1927,11 @@
       if (status) status.textContent = 'Not sent · cancelled';
     });
     const controller = activeAssistantAbortController;
-    // Stop both the network request and any response text still being paced.
-    // The writer's cancel operation is idempotent; the stream catch path can
-    // safely perform its own cleanup when the aborted request settles.
-    activeAssistantStream?.cancel('Response stopped.');
+    // Reconcile the visible controls first, then cancel both the network request
+    // and any response text still being paced. A renderer cleanup failure must
+    // never prevent the Stop action from releasing the visible stop control.
     syncNativeComposerState();
+    try { activeAssistantStream?.cancel('Response stopped.'); } catch (_) {}
     try { controller?.abort('Stopped by user'); } catch (_) {}
     setTimeout(() => {
       responseToast('Stopped the current response and cleared queued messages.', 'info');
