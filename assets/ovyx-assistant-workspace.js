@@ -1929,7 +1929,7 @@
   }
 
   function stopAssistant() {
-    if (!busy || assistantActionPhase || stopRequested) return;
+    if (assistantActionPhase || stopRequested || (!busy && !activeAssistantAbortController && !activeAssistantStream)) return;
     stopRequested = true;
     const cancelled = assistantQueue.splice(0);
     cancelled.forEach(item => {
