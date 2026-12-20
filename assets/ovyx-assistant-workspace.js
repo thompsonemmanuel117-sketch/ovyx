@@ -3276,8 +3276,11 @@
         pendingThinkingRow.remove();
         pendingThinkingRow = null;
       }
-      syncWorkspaceBadge(localWorkspaceSnapshot(), true);
-      if (stopRequested || error?.code === 'OVYX_NATIVE_AI_STOPPED' || error?.name === 'AbortError') {
+      const userStoppedRequest = stopRequested || error?.code === 'OVYX_NATIVE_AI_STOPPED' || error?.name === 'AbortError';
+      // A stopped request does not need a fresh workspace snapshot. Avoid
+      // rescanning project state while the cancellation path is releasing UI.
+      if (!userStoppedRequest) syncWorkspaceBadge(localWorkspaceSnapshot(), true);
+      if (userStoppedRequest) {
         setWorkspaceTaskStatus('complete', 'The current response was stopped. No queued messages were sent.');
       } else {
         setWorkspaceTaskStatus('error', String(error?.message || 'OVYX AI could not complete that request.'));
