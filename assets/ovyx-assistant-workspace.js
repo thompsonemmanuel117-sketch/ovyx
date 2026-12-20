@@ -1905,7 +1905,18 @@
         pending = '';
         finishing = true;
         closed = true;
-        updateAssistantStreamRow(row, visible || String(finalText || ''), false);
+        // The visible transcript has already been rendered word by word. Avoid
+        // running the full Markdown renderer again inside an abort continuation:
+        // remove only the cursor and preserve the current DOM/text.
+        const body = row?.querySelector('.ovyx-native-message-body');
+        if (visible) {
+          row.dataset.ovyxNativeRawText = visible;
+          body?.querySelector('.ovyx-native-stream-cursor')?.remove();
+        } else {
+          const stoppedText = String(finalText || 'Response stopped.');
+          row.dataset.ovyxNativeRawText = stoppedText;
+          if (body) body.textContent = stoppedText;
+        }
         row?.classList.remove('is-streaming', 'is-thinking');
         if (finishResolve) {
           finishResolve();
