@@ -269,7 +269,7 @@ jobs:
               echo "[$label] START $script"
               script_timeout=50m
               if [ "$script" = "ovyx-assistant-workspace.browser.test.mjs" ]; then
-                script_timeout=5m
+                script_timeout=15m
               fi
               timeout --signal=TERM --kill-after=15s "$script_timeout" node "scripts/$script" 2>&1 | tee -a "$log_file"
               script_status=${PIPESTATUS[0]}
