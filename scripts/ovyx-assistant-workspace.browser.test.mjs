@@ -1018,7 +1018,6 @@ try {
     await panel.locator('[data-ovyx-native-stop]').evaluate(button => button.click());
     await panel.locator('[data-ovyx-native-stop]').waitFor({ state: 'hidden', timeout: 8000 });
     try {
-      await panel.locator('[data-ovyx-native-send]').evaluate(button => button.waitFor ? button.waitFor({ state: 'visible' }) : null).catch(() => {});
       await panel.locator('[data-ovyx-native-send]:not([aria-busy])').waitFor({ state: 'attached', timeout: 8000 });
     } catch (error) {
       const stopDiagnostic = await page.evaluate(() => ({
