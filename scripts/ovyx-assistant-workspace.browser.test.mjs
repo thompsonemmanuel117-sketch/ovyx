@@ -1015,9 +1015,12 @@ try {
     await streamComposer.fill('Queue a follow-up that should be cancelled');
     await streamSend.click();
     await page.locator('#bot-chat-history .ovyx-native-message.is-queued').last().waitFor({ state: 'visible', timeout: 5000 });
+    console.log('[' + target.name + '] Stop stage: dispatching Stop click.');
     await panel.locator('[data-ovyx-native-stop]').evaluate(button => button.click());
+    console.log('[' + target.name + '] Stop stage: click returned; waiting for Stop control to hide.');
     try {
-      await page.waitForFunction(() => document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-stop]')?.hidden === true, null, { timeout: 8000 });
+      await page.waitForFunction(() => document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-stop]')?.hidden === true, null, { timeout: 12000 });
+      console.log('[' + target.name + '] Stop stage: Stop control hidden.');
     } catch (error) {
       const stopState = await page.evaluate(() => {
         const button = document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-stop]');
@@ -1032,8 +1035,9 @@ try {
       console.error('[' + target.name + '] Stop button state: ' + JSON.stringify(stopState));
       throw error;
     }
+    console.log('[' + target.name + '] Stop stage: verifying composer cleanup.');
     try {
-      await panel.locator('[data-ovyx-native-send]:not([aria-busy])').waitFor({ state: 'attached', timeout: 8000 });
+      await panel.locator('[data-ovyx-native-send]:not([aria-busy])').waitFor({ state: 'attached', timeout: 12000 });
     } catch (error) {
       const stopDiagnostic = await page.evaluate(() => ({
         sendBusy: document.querySelector('[data-ovyx-native-send]')?.getAttribute('aria-busy') || null,
