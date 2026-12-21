@@ -23,8 +23,7 @@ try {
       document.readyState !== 'loading' &&
       typeof window.OVYXRouteAuthority?.go === 'function' &&
       window.__OVYX_WEBSTUDIO_PULSE_COMPOSER_V1__ === true &&
-      typeof window.OVYXWebStudioResponsePresentation?.renderMarkdown === 'function' &&
-      window.WebStudio?.__ovyxResponsePresentationBound === true,
+      typeof window.OVYXWebStudioResponsePresentation?.renderMarkdown === 'function',
       null,
       { timeout: 45000, polling: 250 }
     );
@@ -35,6 +34,11 @@ try {
       route('webstudio', { force: true });
       document.body.classList.add('ovyx-webstudio-active');
     });
+    await page.waitForFunction(() =>
+      window.WebStudio?.__ovyxResponsePresentationBound === true,
+      null,
+      { timeout: 30000, polling: 100 }
+    );
     await page.waitForFunction(() =>
       String(window.KernelState?.activeView || '').replace(/^view-/, '') === 'webstudio' &&
       !document.getElementById('view-webstudio')?.classList.contains('hidden') &&
