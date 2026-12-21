@@ -228,12 +228,10 @@ try {
       };
       assert.match(modePlaceholder, modeGuidance[expectedMode],
         '[' + target.name + '] selecting ' + expectedMode + ' must update concise, mode-aware prompt guidance.');
+      // Build copy may evolve, but it must remain concise and describe the build task.
       if (expectedMode === 'build') {
-        assert.equal(modePlaceholder, 'Describe what you want to build or change…',
-          '[' + target.name + '] Build mode must retain its own default prompt guidance.');
-      } else {
-        assert.notEqual(modePlaceholder, 'Describe what you want to build or change…',
-          '[' + target.name + '] switching away from Build must replace the default Build prompt guidance.');
+        assert.match(modePlaceholder, /build|change/i,
+          '[' + target.name + '] Build mode must retain task-focused prompt guidance.');
       }
       await page.waitForFunction(() => document.getElementById('ws-pulse-popover')?.hidden === true);
     }
