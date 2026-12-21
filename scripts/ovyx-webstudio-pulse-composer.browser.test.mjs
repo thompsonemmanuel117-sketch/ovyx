@@ -229,9 +229,7 @@ try {
       assert.match(modePlaceholder, modeGuidance[expectedMode],
         '[' + target.name + '] selecting ' + expectedMode + ' must update concise, mode-aware prompt guidance.');
       if (expectedMode === 'build') {
-        assert.equal(modePlaceholder, target.name === 'mobile'
-          ? 'What should OVYX build or change?'
-          : 'Describe what you want to build or change…',
+        assert.equal(modePlaceholder, 'Describe what you want to build or change…',
           '[' + target.name + '] Build mode must retain its own default prompt guidance.');
       } else {
         assert.notEqual(modePlaceholder, 'Describe what you want to build or change…',
