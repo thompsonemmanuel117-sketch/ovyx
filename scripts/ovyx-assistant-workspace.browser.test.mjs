@@ -1003,8 +1003,12 @@ try {
     // data-stage belongs to the activity card itself, not a nested child.
     await activity.waitFor({ state: 'attached', timeout: 5000 });
     await page.locator('.ovyx-native-activity[data-completed="true"]').waitFor({ state: 'attached', timeout: 5000 });
-    assert.equal(await activity.evaluate(node => getComputedStyle(node).display), 'none',
-      '[' + target.name + '] internal workspace activity must remain hidden from the customer transcript.');
+    const activityVisibility = await activity.evaluateAll(nodes => ({
+      count: nodes.length,
+      allHidden: nodes.length > 0 && nodes.every(node => getComputedStyle(node).display === 'none'),
+    }));
+    assert.ok(activityVisibility.allHidden,
+      '[' + target.name + '] every internal workspace activity card must remain hidden from the customer transcript: ' + JSON.stringify(activityVisibility));
 
     // Exercise the native SSE client, word-paced transcript, queue and Stop cancellation.
     streamTestMode = true;
@@ -1069,6 +1073,30 @@ try {
     // Stop cancels generation and queued prompts; it must leave the already-open
     // Assistant workspace available for the next message without reopening it.
     await panel.locator('#bot-chat-input').waitFor({ state: 'visible', timeout: 5000 });
+    const recoveredComposer = await page.evaluate(() => {
+      const panel = document.getElementById('kernel-brain-bot-panel');
+      const input = panel?.querySelector('#bot-chat-input');
+      const send = panel?.querySelector('[data-ovyx-native-send]');
+      const stop = panel?.querySelector('[data-ovyx-native-stop]');
+      return {
+        panelConnected: !!panel?.isConnected,
+        inputConnected: !!input?.isConnected,
+        inputDisabled: input?.disabled ?? null,
+        inputReadOnly: input?.readOnly ?? null,
+        sendBusy: send?.getAttribute('aria-busy') || null,
+        stopHidden: stop?.hidden ?? null,
+        stopRequested: document.body?.dataset?.ovyxAssistantStopRequested || null,
+      };
+    }).catch(error => ({ diagnosticError: String(error?.message || error) }));
+    console.log('[' + target.name + '] Stop recovery composer state: ' + JSON.stringify(recoveredComposer));
+    await page.waitForFunction(() => {
+      const panel = document.getElementById('kernel-brain-bot-panel');
+      const input = panel?.querySelector('#bot-chat-input');
+      const send = panel?.querySelector('[data-ovyx-native-send]');
+      const stop = panel?.querySelector('[data-ovyx-native-stop]');
+      return !!panel?.isConnected && !!input?.isConnected && !input.disabled &&
+        !input.readOnly && !send?.hasAttribute('aria-busy') && stop?.hidden === true;
+    }, null, { timeout: 8000 });
     await streamComposer.fill('Show me a streamed answer');
     // The native composer coalesces input sizing/state updates through RAF.
     // Flush a final input event and wait for its real enabled state before send.
