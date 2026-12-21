@@ -1252,19 +1252,28 @@
     }
   }
 
+  function bindNativeStopControl(p) {
+    if (!p || p.dataset.ovyxNativeStopDelegation === '1') return;
+    p.dataset.ovyxNativeStopDelegation = '1';
+    // Delegate from the persistent panel instead of binding to a button node
+    // that composer rerenders may replace while retaining copied data attributes.
+    p.addEventListener('click', event => {
+      const target = event.target instanceof Element
+        ? event.target.closest('[data-ovyx-native-stop]')
+        : null;
+      if (!target || !p.contains(target)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      stopAssistant();
+    }, true);
+  }
+
   function syncNativeComposerState() {
     const p = panel();
+    bindNativeStopControl(p);
     const input = $('bot-chat-input');
     const sendButton = p?.querySelector('[data-ovyx-native-send]');
     const stopButton = p?.querySelector('[data-ovyx-native-stop]');
-    if (stopButton && stopButton.dataset.ovyxNativeDirectStop !== '1') {
-      stopButton.dataset.ovyxNativeDirectStop = '1';
-      stopButton.addEventListener('click', event => {
-        event.preventDefault();
-        event.stopPropagation();
-        stopAssistant();
-      });
-    }
     const attachButton = p?.querySelector('[data-ovyx-native-attach]');
     const micButton = p?.querySelector('[data-ovyx-native-mic]');
     if (sendButton) {
@@ -1568,18 +1577,7 @@
         renderNativeAttachmentStrip();
       }
     }
-    // Bind against the live Stop control on every render, not only while the
-    // composer is first constructed. Some legacy shells pre-mark the composer
-    // or provide the button before this runtime takes ownership.
-    const liveStopButton = p.querySelector('[data-ovyx-native-stop]');
-    if (liveStopButton && liveStopButton.dataset.ovyxNativeDirectStop !== '1') {
-      liveStopButton.dataset.ovyxNativeDirectStop = '1';
-      liveStopButton.addEventListener('click', event => {
-        event.preventDefault();
-        event.stopPropagation();
-        stopAssistant();
-      });
-    }
+    bindNativeStopControl(p);
     renderNativeAttachmentStrip();
     const welcome = historyRoot.querySelector('[class~="p-2.5"][class~="rounded-lg"][class~="bg-ovyx-black"]');
     if (welcome && !welcome.dataset.ovyxNativeWelcome) {
