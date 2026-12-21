@@ -1292,7 +1292,20 @@
       sendButton.title = busy ? 'Add message to queue' : 'Send message';
       sendButton.innerHTML = '<i class="fa-solid fa-arrow-up" aria-hidden="true"></i>';
     }
-    if (stopButton) stopButton.hidden = !busy || assistantActionPhase || stopRequested;
+    if (stopButton) {
+      // Bind cancellation directly to the live Stop node as well as the
+      // document-level delegate. The control can be remounted while streaming;
+      // syncNativeComposerState() rebinds each newly-created node exactly once.
+      if (stopButton.dataset.ovyxNativeStopBound !== '1') {
+        stopButton.dataset.ovyxNativeStopBound = '1';
+        stopButton.addEventListener('click', event => {
+          event.preventDefault();
+          event.stopPropagation();
+          stopAssistant();
+        }, true);
+      }
+      stopButton.hidden = !busy || assistantActionPhase || stopRequested;
+    }
     if (attachButton) attachButton.disabled = attachmentsReading > 0;
     if (micButton) micButton.disabled = busy;
   }
