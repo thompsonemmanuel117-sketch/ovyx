@@ -2029,7 +2029,7 @@
     // aborting fetch. Abort listeners and stream readers then settle separately.
     setTimeout(() => {
       try {
-        if (controller && !controller.signal.aborted) controller.abort('Stopped by user');
+        if (controller && !controller.signal.aborted) controller?.abort('Stopped by user');
         else if (!controller) activeStream?.cancel('Response stopped.');
       } catch (_) {}
     }, 50);
