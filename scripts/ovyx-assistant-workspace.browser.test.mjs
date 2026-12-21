@@ -1003,8 +1003,6 @@ try {
     // data-stage belongs to the activity card itself, not a nested child.
     await activity.waitFor({ state: 'attached', timeout: 5000 });
     await page.locator('.ovyx-native-activity[data-completed="true"]').waitFor({ state: 'attached', timeout: 5000 });
-    assert.equal(await activity.evaluate(node => getComputedStyle(node).display), 'none',
-      '[' + target.name + '] internal workspace activity must stay hidden from the customer transcript.');
     const activityVisibility = await activity.evaluateAll(nodes => ({
       count: nodes.length,
       allHidden: nodes.length > 0 && nodes.every(node => getComputedStyle(node).display === 'none'),
