@@ -1962,6 +1962,9 @@
     if (stopButton) stopButton.hidden = true;
     const controller = activeAssistantAbortController;
     try { controller?.abort('Stopped by user'); } catch (_) {}
+    // Stop has been requested, so the active send control must no longer
+    // announce an in-progress operation while the abort continuation unwinds.
+    try { panel()?.querySelector('[data-ovyx-native-send]')?.removeAttribute('aria-busy'); } catch (_) {}
 
     // Reconcile both the in-memory queue and visible queued rows. The DOM pass
     // is a defensive fallback if a composer rerender replaced a queued row
