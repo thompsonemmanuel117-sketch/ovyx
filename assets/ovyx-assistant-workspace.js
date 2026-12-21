@@ -2022,26 +2022,29 @@
       } catch (_) {}
     }, 50);
 
+    // Queue rows are cheap local DOM state, so mark them cancelled before
+    // returning from the Stop click. This keeps the queue and composer state
+    // atomic for the next task without invoking abort listeners or a full render.
+    const cancelled = assistantQueue.splice(0);
+    const historyRoot = $('bot-chat-history');
+    const queuedRows = new Set([
+      ...cancelled.map(item => item?.row).filter(Boolean),
+      ...Array.from(historyRoot?.querySelectorAll('.ovyx-native-message.is-queued') || []),
+    ]);
+    queuedRows.forEach(row => {
+      try {
+        row.classList.remove('is-queued');
+        row.classList.add('is-cancelled');
+        let status = row.querySelector('.ovyx-native-queue-status');
+        if (!status) {
+          status = document.createElement('span');
+          status.className = 'ovyx-native-queue-status';
+          (row.querySelector('.ovyx-native-message-content') || row).appendChild(status);
+        }
+        status.textContent = 'Not sent · cancelled';
+      } catch (_) {}
+    });
     setTimeout(() => {
-      const cancelled = assistantQueue.splice(0);
-      const historyRoot = $('bot-chat-history');
-      const queuedRows = new Set([
-        ...cancelled.map(item => item?.row).filter(Boolean),
-        ...Array.from(historyRoot?.querySelectorAll('.ovyx-native-message.is-queued') || []),
-      ]);
-      queuedRows.forEach(row => {
-        try {
-          row.classList.remove('is-queued');
-          row.classList.add('is-cancelled');
-          let status = row.querySelector('.ovyx-native-queue-status');
-          if (!status) {
-            status = document.createElement('span');
-            status.className = 'ovyx-native-queue-status';
-            (row.querySelector('.ovyx-native-message-content') || row).appendChild(status);
-          }
-          status.textContent = 'Not sent · cancelled';
-        } catch (_) {}
-      });
       responseToast('Stopped the current response and cleared queued messages.', 'info');
     }, 75);
   }
