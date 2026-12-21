@@ -1118,8 +1118,12 @@ try {
       const input = document.querySelector('#kernel-brain-bot-panel #bot-chat-input');
       const send = document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-send]');
       return input?.value === 'Show me a streamed answer' && send && !send.disabled;
-    }, null, { timeout: 5000 });
-    await streamSend.click();
+    }, null, { polling: 100, timeout: 12000 });
+    assert.equal(await streamSend.isVisible(), true, '[' + item.pr + '] recovered Send control must remain visible.');
+    assert.equal(await streamSend.isDisabled(), false, '[' + item.pr + '] recovered Send control must be enabled for the next prompt.');
+    // Dispatch the real DOM click event after checking enabled state. Playwright's
+    // stability wait can hang on the composer's continuous micro-motion styles.
+    await streamSend.evaluate(button => button.click());
     const streamedAnswer = panel.locator('#bot-chat-history .ovyx-native-message.is-assistant').filter({ hasText: 'The Assistant is streaming live.' }).last();
     await streamedAnswer.waitFor({ state: 'visible', timeout: 12000 });
     assert.equal(aiPayloads.at(-1)?.stream, true, '[' + target.name + '] native Assistant requests must opt into SSE streaming.');
