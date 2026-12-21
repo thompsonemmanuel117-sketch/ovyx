@@ -3956,6 +3956,10 @@
       input.addEventListener('keyup', event => event.stopPropagation());
       input.addEventListener('keypress', event => event.stopPropagation());
       input.addEventListener('input', () => {
+        // Keep the Send/Queue state synchronous with the actual input value.
+        // requestAnimationFrame is only for layout work; it may be delayed while
+        // the browser is recovering from an aborted stream or a viewport change.
+        syncNativeComposerState();
         // Coalesce rapid keystrokes into one layout measurement per frame.
         if (composerResizeFrame) return;
         const resizeComposer = () => {
