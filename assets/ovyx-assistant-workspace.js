@@ -1955,25 +1955,40 @@
   function stopAssistant() {
     if (stopRequested || (!busy && !activeAssistantAbortController && !activeAssistantStream) || (assistantActionPhase && !activeAssistantStream)) return;
     stopRequested = true;
-    // Resolve any word-paced transcript immediately. A completed HTTP response
-    // can still be draining its UI renderer, so aborting fetch alone is not enough.
-    // cancel() only removes the cursor/preserves visible text; it does not rerender Markdown.
-    const activeStream = activeAssistantStream;
-    activeStream?.cancel('Response stopped.');
-    const cancelled = assistantQueue.splice(0);
-    cancelled.forEach(item => {
-      item.row?.classList.remove('is-queued');
-      item.row?.classList.add('is-cancelled');
-      const status = item.row?.querySelector('.ovyx-native-queue-status');
-      if (status) status.textContent = 'Not sent · cancelled';
-    });
-    const controller = activeAssistantAbortController;
-    // Keep the click handler minimal: hide only the Stop control and abort the
-    // request. The async rejection/finally path reconciles the rest of the
-    // composer and cleans up the paced transcript after this event returns.
+
+    // Hide Stop and abort the network request first. Neither operation should
+    // depend on transcript/activity DOM still being attached during a remount.
     const stopButton = panel()?.querySelector('[data-ovyx-native-stop]');
     if (stopButton) stopButton.hidden = true;
+    const controller = activeAssistantAbortController;
     try { controller?.abort('Stopped by user'); } catch (_) {}
+
+    // Reconcile both the in-memory queue and visible queued rows. The DOM pass
+    // is a defensive fallback if a composer rerender replaced a queued row
+    // after it was added to assistantQueue.
+    const cancelled = assistantQueue.splice(0);
+    const historyRoot = $('bot-chat-history');
+    const queuedRows = new Set([
+      ...cancelled.map(item => item?.row).filter(Boolean),
+      ...Array.from(historyRoot?.querySelectorAll('.ovyx-native-message.is-queued') || []),
+    ]);
+    queuedRows.forEach(row => {
+      try {
+        row.classList.remove('is-queued');
+        row.classList.add('is-cancelled');
+        let status = row.querySelector('.ovyx-native-queue-status');
+        if (!status) {
+          status = document.createElement('span');
+          status.className = 'ovyx-native-queue-status';
+          (row.querySelector('.ovyx-native-message-content') || row).appendChild(status);
+        }
+        status.textContent = 'Not sent · cancelled';
+      } catch (_) {}
+    });
+
+    // Preserve the already-rendered words and remove the cursor. A detached
+    // transcript row must not prevent the request from reaching its finally block.
+    try { activeAssistantStream?.cancel('Response stopped.'); } catch (_) {}
     setTimeout(() => {
       responseToast('Stopped the current response and cleared queued messages.', 'info');
     }, 0);
