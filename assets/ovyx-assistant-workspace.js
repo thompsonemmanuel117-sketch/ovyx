@@ -1991,7 +1991,8 @@
 
     // Preserve the already-rendered words and remove the cursor. A detached
     // transcript row must not prevent the request from reaching its finally block.
-    try { activeAssistantStream?.cancel('Response stopped.'); } catch (_) {}
+    const activeStream = activeAssistantStream;
+    try { activeStream?.cancel('Response stopped.'); } catch (_) {}
     setTimeout(() => {
       responseToast('Stopped the current response and cleared queued messages.', 'info');
     }, 0);
