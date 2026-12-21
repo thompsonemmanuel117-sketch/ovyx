@@ -1291,6 +1291,10 @@
     const p = panel();
     bindNativeStopControl();
     const input = $('bot-chat-input');
+    if (input && input.dataset.ovyxNativeComposerInputSync !== '1') {
+      input.dataset.ovyxNativeComposerInputSync = '1';
+      input.addEventListener('input', () => syncNativeComposerState());
+    }
     const sendButton = p?.querySelector('[data-ovyx-native-send]');
     const stopButton = p?.querySelector('[data-ovyx-native-stop]');
     const attachButton = p?.querySelector('[data-ovyx-native-attach]');
@@ -2056,6 +2060,10 @@
         status.textContent = 'Not sent · cancelled';
       } catch (_) {}
     });
+    // Rebind composer synchronization to the current live input after any
+    // in-flight panel remount. The input listener keeps Send enabled as the
+    // user types the next prompt, without relying on stale node references.
+    syncNativeComposerState();
     setTimeout(() => {
       responseToast('Stopped the current response and cleared queued messages.', 'info');
     }, 75);
