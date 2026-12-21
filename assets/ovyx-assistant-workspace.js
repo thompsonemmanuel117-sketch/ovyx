@@ -1252,25 +1252,28 @@
     }
   }
 
-  function bindNativeStopControl(p) {
-    if (!p || p.dataset.ovyxNativeStopDelegation === '1') return;
-    p.dataset.ovyxNativeStopDelegation = '1';
-    // Delegate from the persistent panel instead of binding to a button node
-    // that composer rerenders may replace while retaining copied data attributes.
-    p.addEventListener('click', event => {
+  function bindNativeStopControl() {
+    const root = document.documentElement;
+    if (!root || root.dataset.ovyxNativeStopDelegation === '1') return;
+    root.dataset.ovyxNativeStopDelegation = '1';
+    // Delegate at the document root so Stop remains reachable even if the
+    // Assistant panel or composer subtree is replaced during an active stream.
+    root.addEventListener('click', event => {
       const target = event.target instanceof Element
         ? event.target.closest('[data-ovyx-native-stop]')
         : null;
-      if (!target || !p.contains(target)) return;
+      const activePanel = panel();
+      if (!target || !activePanel?.contains(target)) return;
       event.preventDefault();
       event.stopPropagation();
+      event.stopImmediatePropagation?.();
       stopAssistant();
     }, true);
   }
 
   function syncNativeComposerState() {
     const p = panel();
-    bindNativeStopControl(p);
+    bindNativeStopControl();
     const input = $('bot-chat-input');
     const sendButton = p?.querySelector('[data-ovyx-native-send]');
     const stopButton = p?.querySelector('[data-ovyx-native-stop]');
