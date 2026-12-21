@@ -1977,13 +1977,18 @@
   }
 
   function stopAssistant() {
-    if (stopRequested || (!busy && !activeAssistantAbortController && !activeAssistantStream) || (assistantActionPhase && !activeAssistantStream)) return;
-    stopRequested = true;
-
-    // Hide Stop and abort the network request first. Neither operation should
-    // depend on transcript/activity DOM still being attached during a remount.
+    // Hide the clicked control before checking request state. A completion/abort
+    // race can clear the active request between the button becoming visible and
+    // the click; the stale control must still be reconciled in that case.
     const stopButton = panel()?.querySelector('[data-ovyx-native-stop]');
     if (stopButton) stopButton.hidden = true;
+    if (stopRequested) return;
+    if ((!busy && !activeAssistantAbortController && !activeAssistantStream) ||
+        (assistantActionPhase && !activeAssistantStream)) {
+      syncNativeComposerState();
+      return;
+    }
+    stopRequested = true;
     const controller = activeAssistantAbortController;
     try { controller?.abort('Stopped by user'); } catch (_) {}
     // Stop has been requested, so the active send control must no longer
