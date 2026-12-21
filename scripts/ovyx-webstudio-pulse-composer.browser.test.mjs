@@ -133,7 +133,7 @@ try {
     await modeMenuTrigger.click();
     await page.locator('#ws-mode-menu [data-ws-mode="ask"]').click();
     const askPlaceholder = await page.locator('#ws-chat-input').getAttribute('placeholder');
-    assert.match(askPlaceholder || '', /^Ask\\b.*(?:OVYX|anything|project|code)/i,
+    assert.match(askPlaceholder || '', /^Ask\b.*(?:OVYX|anything|project|code)/i,
       '[' + target.name + '] Ask mode must retain a concise, recognisable Ask prompt; received: ' + String(askPlaceholder));
     await modeMenuTrigger.click();
     await page.locator('#ws-mode-menu [data-ws-mode="build"]').click();
