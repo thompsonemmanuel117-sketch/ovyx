@@ -1033,9 +1033,19 @@ try {
     await page.locator('#bot-chat-history .ovyx-native-message.is-queued').last().waitFor({ state: 'visible', timeout: 5000 });
     console.log('[' + target.name + '] Stop stage: dispatching Stop click.');
     await panel.locator('[data-ovyx-native-stop]').evaluate(button => button.click());
-    console.log('[' + target.name + '] Stop stage: click returned; waiting for Stop control to hide.');
+    console.log('[' + target.name + '] Stop stage: click returned; checking immediate cancellation state.');
+    const immediateStopState = await page.evaluate(() => ({
+      stopHidden: document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-stop]')?.hidden ?? null,
+      sendBusy: document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-send]')?.getAttribute('aria-busy') || null,
+      streamingRows: document.querySelectorAll('#bot-chat-history .ovyx-native-message.is-assistant.is-streaming').length,
+      queuedRows: document.querySelectorAll('#bot-chat-history .ovyx-native-message.is-queued').length,
+    }));
+    console.log('[' + target.name + '] Stop stage: immediate state ' + JSON.stringify(immediateStopState));
     try {
-      await page.waitForFunction(() => document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-stop]')?.hidden === true, null, { timeout: 12000 });
+      // Use timer polling instead of Playwright's default requestAnimationFrame
+      // polling: headless Chromium can suspend RAF callbacks while the page is
+      // backgrounded, leaving this assertion pending until the shard watchdog kills it.
+      await page.waitForFunction(() => document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-stop]')?.hidden === true, null, { polling: 100, timeout: 12000 });
       console.log('[' + target.name + '] Stop stage: Stop control hidden.');
     } catch (error) {
       const stopState = await page.evaluate(() => {
