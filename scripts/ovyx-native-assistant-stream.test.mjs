@@ -35,18 +35,20 @@ assert.match(runtime, /function createNativeWordStream/);
 assert.match(runtime, /setTimeout\(flushOne, 25\)/);
 assert.match(runtime, /const MAX_ASSISTANT_QUEUE = 8/);
 assert.match(runtime, /function stopAssistant\(/);
-assert.match(runtime, /controller\?\.abort\('Stopped by user'\)/);
+assert.match(runtime, /setTimeout\(\(\) => \{[\s\S]*controller\?\.abort\('Stopped by user'\)[\s\S]*\}, 50\)/,
+  'Stop must defer AbortController listeners until after the click event has returned.');
 assert.match(runtime, /const callerAbortPromise = callerSignal \? new Promise/);
 assert.match(runtime, /Promise\.race\(\[promise, callerAbortPromise\]\)/);
 assert.match(runtime, /withCallerAbort\(reader\.read\(\)\)/);
 assert.match(runtime, /cancel:\s*text\s*=>\s*writer\.cancel\(text\)/);
 assert.match(runtime, /activeAssistantStream = stream/);
 const stopHandler = runtime.match(/function stopAssistant\(\) \{[\s\S]*?\n  \}/)?.[0] || '';
-assert.ok(stopHandler.includes("try { controller?.abort('Stopped by user'); } catch (_) {}"),
-  'Stop must abort the active request synchronously.');
-assert.match(stopHandler, /activeStream\?\.cancel\('Response stopped\.'\)/,
-  'Stop must synchronously release the paced transcript without rerendering Markdown.');
-assert.ok(runtime.includes("try { controller?.abort('Stopped by user'); } catch (_) {}"));
+assert.match(stopHandler, /stopButton\.hidden = true/);
+assert.match(stopHandler, /stopRequested = true/);
+assert.match(stopHandler, /busy = false/);
+assert.match(stopHandler, /setTimeout\(\(\) => \{[\s\S]*controller\?\.abort\('Stopped by user'\)[\s\S]*\}, 50\)/,
+  'Stop must restore the composer synchronously and abort the request in a later task.');
+assert.ok(runtime.includes("controller?.abort('Stopped by user')"));
 assert.equal((runtime.match(/await streamView\.finish\(result\.text\);\s*assertAssistantNotStopped\(\);/g) || []).length, 2,
   'A stopped response must not proceed into workspace actions after its visible stream is cancelled.');
 assert.equal((runtime.match(/if \(stopRequested\) streamView\.cancel\('Response stopped\.'\)/g) || []).length, 2,
