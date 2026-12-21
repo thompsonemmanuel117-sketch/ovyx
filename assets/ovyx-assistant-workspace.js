@@ -15,6 +15,8 @@
   let activeAssistantStream = null;
   let stopRequested = false;
   let assistantActionPhase = false;
+  let assistantRequestSequence = 0;
+  let activeAssistantRequestId = 0;
   const MAX_ASSISTANT_QUEUE = 8;
   let composerResizeFrame = 0;
   let activeVoiceRecognition = null;
@@ -2025,6 +2027,18 @@
     // transcript row must not prevent the request from reaching its finally block.
     const activeStream = activeAssistantStream;
     try { activeStream?.cancel('Response stopped.'); } catch (_) {}
+    // Release the visible composer immediately. The request still owns its
+    // abort signal until its async continuation reaches finally; request IDs
+    // prevent that older continuation from resetting a newer send.
+    busy = false;
+    assistantActionPhase = false;
+    try {
+      const input = $('bot-chat-input');
+      if (input) input.disabled = false;
+      panel()?.querySelector('[data-ovyx-native-send]')?.removeAttribute('aria-busy');
+      syncNativeComposerState();
+    } catch (_) {}
+    setWorkspaceTaskStatus('complete', 'The current response was stopped. No queued messages were sent.');
     setTimeout(() => {
       responseToast('Stopped the current response and cleared queued messages.', 'info');
     }, 0);
@@ -3041,6 +3055,8 @@
       queuedItem.row.querySelector('.ovyx-native-queue-status')?.remove();
     }
 
+    const requestId = ++assistantRequestSequence;
+    activeAssistantRequestId = requestId;
     busy = true;
     stopRequested = false;
     assistantActionPhase = false;
@@ -3338,12 +3354,13 @@
         pendingThinkingRow = null;
       }
       const userStoppedRequest = stopRequested || error?.code === 'OVYX_NATIVE_AI_STOPPED' || error?.name === 'AbortError';
-      // A stopped request does not need a fresh workspace snapshot. Avoid
-      // rescanning project state while the cancellation path is releasing UI.
-      if (!userStoppedRequest) syncWorkspaceBadge(localWorkspaceSnapshot(), true);
-      if (userStoppedRequest) {
+      const ownsRequest = activeAssistantRequestId === requestId;
+      // A stopped or superseded request must not overwrite the status or
+      // transcript belonging to a newer request.
+      if (ownsRequest && !userStoppedRequest) syncWorkspaceBadge(localWorkspaceSnapshot(), true);
+      if (ownsRequest && userStoppedRequest) {
         setWorkspaceTaskStatus('complete', 'The current response was stopped. No queued messages were sent.');
-      } else {
+      } else if (ownsRequest) {
         setWorkspaceTaskStatus('error', String(error?.message || 'OVYX AI could not complete that request.'));
         bot.pushMsg('OVYX ERROR: ' + String(error?.message || 'OVYX AI could not complete that request.'));
       }
@@ -3351,36 +3368,38 @@
       // Release the request lock and composer before touching optional activity
       // UI. Activity nodes can be detached during a panel remount; an exception
       // there must never leave Send permanently marked busy.
+      const ownsRequest = activeAssistantRequestId === requestId;
       const wasStopped = stopRequested;
-      busy = false;
-      assistantActionPhase = false;
-      activeAssistantAbortController = null;
-      activeAssistantStream = null;
-      stopRequested = false;
-      try {
-        if (input) input.disabled = false;
-        const liveSendButton = panel()?.querySelector('[data-ovyx-native-send]');
-        liveSendButton?.removeAttribute('aria-busy');
-        if (sendButton && sendButton !== liveSendButton) sendButton.removeAttribute('aria-busy');
-        syncNativeComposerState();
-      } catch (composerCleanupError) {
-        // Best-effort fallback for a composer that was replaced during Stop.
-        try { panel()?.querySelector('[data-ovyx-native-send]')?.removeAttribute('aria-busy'); } catch (_) {}
-      }
-      try {
-        finishAssistantActivity(workspaceTaskStatus === 'error' ? 'error' : 'complete',
-          workspaceTaskStatus === 'error'
-            ? (workspaceTaskMessage || 'The request ended with an issue. Review the activity details.')
-            : (wasStopped ? 'Response stopped. Queued messages were cleared.' : 'Response ready. Open the activity details to review the project checks and actions performed.'));
-      } catch (_) {}
-      try { input?.focus(); } catch (_) {}
-      try {
-        const root = $('bot-chat-history');
-        if (root) root.scrollTop = root.scrollHeight;
-      } catch (_) {}
-      if (!wasStopped && assistantQueue.length) {
-        const nextQueued = assistantQueue.shift();
-        setTimeout(() => { void send(nextQueued); }, 0);
+      if (ownsRequest) {
+        busy = false;
+        assistantActionPhase = false;
+        activeAssistantAbortController = null;
+        activeAssistantStream = null;
+        stopRequested = false;
+        try {
+          if (input) input.disabled = false;
+          const liveSendButton = panel()?.querySelector('[data-ovyx-native-send]');
+          liveSendButton?.removeAttribute('aria-busy');
+          if (sendButton && sendButton !== liveSendButton) sendButton.removeAttribute('aria-busy');
+          syncNativeComposerState();
+        } catch (composerCleanupError) {
+          try { panel()?.querySelector('[data-ovyx-native-send]')?.removeAttribute('aria-busy'); } catch (_) {}
+        }
+        try {
+          finishAssistantActivity(workspaceTaskStatus === 'error' ? 'error' : 'complete',
+            workspaceTaskStatus === 'error'
+              ? (workspaceTaskMessage || 'The request ended with an issue. Review the activity details.')
+              : (wasStopped ? 'Response stopped. Queued messages were cleared.' : 'Response ready. Open the activity details to review the project checks and actions performed.'));
+        } catch (_) {}
+        try { input?.focus(); } catch (_) {}
+        try {
+          const root = $('bot-chat-history');
+          if (root) root.scrollTop = root.scrollHeight;
+        } catch (_) {}
+        if (!wasStopped && assistantQueue.length) {
+          const nextQueued = assistantQueue.shift();
+          setTimeout(() => { void send(nextQueued); }, 0);
+        }
       }
     }
   }
