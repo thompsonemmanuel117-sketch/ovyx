@@ -52,7 +52,7 @@ try {
       !!document.getElementById('ws-agent-thread') &&
       document.getElementById('ws-chat-composer')?.dataset.ovyxPulseComposer === '1',
       null,
-      { timeout: 30000 }
+      { timeout: 30000, polling: 100 }
     );
 
     // Seed a disposable browser-only project before applying edits. The real
@@ -114,7 +114,24 @@ try {
 
     // Verify the real apply and local-check wrappers publish their current stage.
     await page.evaluate(() => {
+      const K = window.KernelState;
       const W = window.WebStudio;
+      // Navigation and shell initialization may clear the active project in a
+      // fresh browser context. Re-establish the disposable project at the exact
+      // point where the apply lifecycle needs a live source graph.
+      if (!K.activeProject) K.activeProject = {
+        id: 'response-presentation-browser-project',
+        name: 'Response Presentation Browser Project',
+        pages: [{ name: 'Home', sections: [] }]
+      };
+      if (!Array.isArray(K.activeProject.pages) || !K.activeProject.pages.length) {
+        K.activeProject.pages = [{ name: 'Home', sections: [] }];
+      }
+      W.graph = null;
+      W.ensureProjectGraph();
+      if (!W.graph?.files || typeof W.graph.files !== 'object') {
+        throw new Error('The response presentation apply fixture could not initialize a project file graph.');
+      }
       W.pendingBuild = true;
       W.liveAiActive = false;
       W.applyAIResult({ files: { 'index.html': '<!doctype html><html><body><main>OVYX test page</main></body></html>' } });
