@@ -3963,6 +3963,16 @@
         void stageNativeAttachments(files);
       });
     }
+    // Keep composer state synchronized even if the panel remounts its input node
+    // while an aborted stream is settling. The delegated listener survives remounts.
+    if (document.documentElement?.dataset.ovyxAssistantComposerInputDelegate !== '1') {
+      document.documentElement.dataset.ovyxAssistantComposerInputDelegate = '1';
+      document.addEventListener('input', event => {
+        const target = event.target;
+        if (target?.id !== 'bot-chat-input' || !panel()?.contains(target)) return;
+        syncNativeComposerState();
+      }, true);
+    }
     const input = $('bot-chat-input');
     if (input && input.dataset.ovyxNativeKeyboard !== '1') {
       input.dataset.ovyxNativeKeyboard = '1';
