@@ -1982,62 +1982,69 @@
   }
 
   function stopAssistant() {
-    // Hide the clicked control before checking request state. A completion/abort
-    // race can clear the active request between the button becoming visible and
-    // the click; the stale control must still be reconciled in that case.
+    // Keep the user-visible cancellation transition synchronous and deliberately
+    // small. Aborting fetch and reconciling the full transcript in the click stack
+    // can block Chromium while its stream rejection and DOM observers are active.
     const stopButton = panel()?.querySelector('[data-ovyx-native-stop]');
     if (stopButton) stopButton.hidden = true;
-    // Always reconcile the visible composer before any idempotency/phase
-    // return. A repeated Stop can arrive after the first abort has set the
-    // stop flag but before its async finally block has completed.
+
     const controller = activeAssistantAbortController;
     const hasActiveRequest = busy || !!controller || !!activeAssistantStream;
-    if (hasActiveRequest && !stopRequested) {
+    if (!hasActiveRequest) {
+      const idleSend = panel()?.querySelector('[data-ovyx-native-send]');
+      idleSend?.removeAttribute('aria-busy');
+      return;
+    }
+
+    if (!stopRequested) {
       stopRequested = true;
       try { controller?.abort('Stopped by user'); } catch (_) {}
     }
-    if (hasActiveRequest) {
-      busy = false;
-      assistantActionPhase = false;
+    busy = false;
+    assistantActionPhase = false;
+
+    // Restore the live composer without invoking the full renderer in the
+    // synchronous click handler. This makes Stop return control to the browser
+    // immediately, even when the streamed transcript is large or being observed.
+    const liveInput = $('bot-chat-input');
+    const liveSend = panel()?.querySelector('[data-ovyx-native-send]');
+    if (liveInput) liveInput.disabled = false;
+    if (liveSend) {
+      liveSend.removeAttribute('aria-busy');
+      liveSend.disabled = !(String(liveInput?.value || '').trim() || stagedAttachments.length) || attachmentsReading > 0;
+      liveSend.setAttribute('aria-disabled', String(liveSend.disabled));
+      liveSend.setAttribute('aria-label', 'Send message');
+      liveSend.title = 'Send message';
     }
-    try {
-      const liveInput = $('bot-chat-input');
-      if (liveInput) liveInput.disabled = false;
-      panel()?.querySelector('[data-ovyx-native-send]')?.removeAttribute('aria-busy');
-      syncNativeComposerState();
-    } catch (_) {}
-    if (!hasActiveRequest || (stopRequested && !controller && !activeAssistantStream)) return;
 
-    // Reconcile both the in-memory queue and visible queued rows. The DOM pass
-    // is a defensive fallback if a composer rerender replaced a queued row
-    // after it was added to assistantQueue.
-    const cancelled = assistantQueue.splice(0);
-    const historyRoot = $('bot-chat-history');
-    const queuedRows = new Set([
-      ...cancelled.map(item => item?.row).filter(Boolean),
-      ...Array.from(historyRoot?.querySelectorAll('.ovyx-native-message.is-queued') || []),
-    ]);
-    queuedRows.forEach(row => {
-      try {
-        row.classList.remove('is-queued');
-        row.classList.add('is-cancelled');
-        let status = row.querySelector('.ovyx-native-queue-status');
-        if (!status) {
-          status = document.createElement('span');
-          status.className = 'ovyx-native-queue-status';
-          (row.querySelector('.ovyx-native-message-content') || row).appendChild(status);
-        }
-        status.textContent = 'Not sent · cancelled';
-      } catch (_) {}
-    });
-
-    // Preserve the already-rendered words and remove the cursor. A detached
-    // transcript row must not prevent the request from reaching its finally block.
-    const activeStream = activeAssistantStream;
-    try { activeStream?.cancel('Response stopped.'); } catch (_) {}
-    // Keep task status consistent with the cancelled request.
-    setWorkspaceTaskStatus('complete', 'The current response was stopped. No queued messages were sent.');
+    // DOM queue/stream cleanup is intentionally deferred out of the click stack.
+    // The request's finally block remains responsible for releasing its lock;
+    // this pass immediately marks queued prompts cancelled and preserves visible
+    // streamed text without competing with the abort continuation.
     setTimeout(() => {
+      const cancelled = assistantQueue.splice(0);
+      const historyRoot = $('bot-chat-history');
+      const queuedRows = new Set([
+        ...cancelled.map(item => item?.row).filter(Boolean),
+        ...Array.from(historyRoot?.querySelectorAll('.ovyx-native-message.is-queued') || []),
+      ]);
+      queuedRows.forEach(row => {
+        try {
+          row.classList.remove('is-queued');
+          row.classList.add('is-cancelled');
+          let status = row.querySelector('.ovyx-native-queue-status');
+          if (!status) {
+            status = document.createElement('span');
+            status.className = 'ovyx-native-queue-status';
+            (row.querySelector('.ovyx-native-message-content') || row).appendChild(status);
+          }
+          status.textContent = 'Not sent · cancelled';
+        } catch (_) {}
+      });
+
+      const activeStream = activeAssistantStream;
+      try { activeStream?.cancel('Response stopped.'); } catch (_) {}
+      setWorkspaceTaskStatus('complete', 'The current response was stopped. No queued messages were sent.');
       responseToast('Stopped the current response and cleared queued messages.', 'info');
     }, 0);
   }
