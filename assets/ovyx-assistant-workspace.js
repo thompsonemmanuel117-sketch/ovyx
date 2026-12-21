@@ -1274,8 +1274,10 @@
       const target = event.target instanceof Element
         ? event.target.closest('[data-ovyx-native-stop]')
         : null;
-      const activePanel = panel();
-      if (!target || !activePanel?.contains(target)) return;
+      // A composer remount can detach the clicked Stop node just before
+      // dispatch. The data attribute is specific to this native control, so
+      // handle it even when the original node is no longer under the live panel.
+      if (!target) return;
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation?.();
