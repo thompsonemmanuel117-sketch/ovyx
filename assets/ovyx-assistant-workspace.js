@@ -1987,18 +1987,26 @@
     // the click; the stale control must still be reconciled in that case.
     const stopButton = panel()?.querySelector('[data-ovyx-native-stop]');
     if (stopButton) stopButton.hidden = true;
-    if (stopRequested) return;
-    if ((!busy && !activeAssistantAbortController && !activeAssistantStream) ||
-        (assistantActionPhase && !activeAssistantStream)) {
-      syncNativeComposerState();
-      return;
-    }
-    stopRequested = true;
+    // Always reconcile the visible composer before any idempotency/phase
+    // return. A repeated Stop can arrive after the first abort has set the
+    // stop flag but before its async finally block has completed.
     const controller = activeAssistantAbortController;
-    try { controller?.abort('Stopped by user'); } catch (_) {}
-    // Stop has been requested, so the active send control must no longer
-    // announce an in-progress operation while the abort continuation unwinds.
-    try { panel()?.querySelector('[data-ovyx-native-send]')?.removeAttribute('aria-busy'); } catch (_) {}
+    const hasActiveRequest = busy || !!controller || !!activeAssistantStream;
+    if (hasActiveRequest && !stopRequested) {
+      stopRequested = true;
+      try { controller?.abort('Stopped by user'); } catch (_) {}
+    }
+    if (hasActiveRequest) {
+      busy = false;
+      assistantActionPhase = false;
+    }
+    try {
+      const liveInput = $('bot-chat-input');
+      if (liveInput) liveInput.disabled = false;
+      panel()?.querySelector('[data-ovyx-native-send]')?.removeAttribute('aria-busy');
+      syncNativeComposerState();
+    } catch (_) {}
+    if (!hasActiveRequest || (stopRequested && !controller && !activeAssistantStream)) return;
 
     // Reconcile both the in-memory queue and visible queued rows. The DOM pass
     // is a defensive fallback if a composer rerender replaced a queued row
@@ -2027,17 +2035,7 @@
     // transcript row must not prevent the request from reaching its finally block.
     const activeStream = activeAssistantStream;
     try { activeStream?.cancel('Response stopped.'); } catch (_) {}
-    // Release the visible composer immediately. The request still owns its
-    // abort signal until its async continuation reaches finally; request IDs
-    // prevent that older continuation from resetting a newer send.
-    busy = false;
-    assistantActionPhase = false;
-    try {
-      const input = $('bot-chat-input');
-      if (input) input.disabled = false;
-      panel()?.querySelector('[data-ovyx-native-send]')?.removeAttribute('aria-busy');
-      syncNativeComposerState();
-    } catch (_) {}
+    // Keep task status consistent with the cancelled request.
     setWorkspaceTaskStatus('complete', 'The current response was stopped. No queued messages were sent.');
     setTimeout(() => {
       responseToast('Stopped the current response and cleared queued messages.', 'info');
