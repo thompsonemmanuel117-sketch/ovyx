@@ -863,23 +863,12 @@ try {
         const hold = streamHoldNextRequest;
         streamHoldNextRequest = false;
         if (hold) {
-          // Keep the first request open until the browser aborts it. A static
-          // route.fulfill response completes too quickly to test Stop reliably.
-          const request = route.request();
-          const aborted = await new Promise(resolve => {
-            const timer = setTimeout(() => {
-              page.off('requestfailed', onRequestFailed);
-              resolve(false);
-            }, 10000);
-            const onRequestFailed = failedRequest => {
-              if (failedRequest !== request) return;
-              clearTimeout(timer);
-              page.off('requestfailed', onRequestFailed);
-              resolve(true);
-            };
-            page.on('requestfailed', onRequestFailed);
-          });
-          if (aborted) return;
+          // Keep the intercepted response open briefly so Stop can abort the
+          // in-flight client request and cancel its queue. Do not wait for a
+          // requestfailed event here: Playwright keeps intercepted requests
+          // paused until this route handler resolves, which can deadlock the
+          // browser-side cancellation test.
+          await new Promise(resolve => setTimeout(resolve, 1200));
         }
         const answer = 'The Assistant is streaming live.';
         const completed = {
