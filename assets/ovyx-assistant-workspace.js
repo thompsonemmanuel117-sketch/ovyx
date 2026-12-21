@@ -1994,30 +1994,26 @@
   }
 
   function stopAssistant() {
-    // Keep the user-visible cancellation transition synchronous and deliberately
-    // small. Aborting fetch and reconciling the full transcript in the click stack
-    // can block Chromium while its stream rejection and DOM observers are active.
+    // The click handler must never call AbortController.abort(): abort listeners
+    // run synchronously and can re-enter the streaming reader/DOM cleanup while
+    // Chromium is dispatching the Stop event. Flip the UI/state first, then abort
+    // on a later task after the browser has returned control to the event loop.
     const stopButton = panel()?.querySelector('[data-ovyx-native-stop]');
     if (stopButton) stopButton.hidden = true;
 
     const controller = activeAssistantAbortController;
-    const hasActiveRequest = busy || !!controller || !!activeAssistantStream;
+    const activeStream = activeAssistantStream;
+    const hasActiveRequest = busy || !!controller || !!activeStream;
     if (!hasActiveRequest) {
       const idleSend = panel()?.querySelector('[data-ovyx-native-send]');
       idleSend?.removeAttribute('aria-busy');
       return;
     }
 
-    if (!stopRequested) {
-      stopRequested = true;
-      try { controller?.abort('Stopped by user'); } catch (_) {}
-    }
+    stopRequested = true;
     busy = false;
     assistantActionPhase = false;
 
-    // Restore the live composer without invoking the full renderer in the
-    // synchronous click handler. This makes Stop return control to the browser
-    // immediately, even when the streamed transcript is large or being observed.
     const liveInput = $('bot-chat-input');
     const liveSend = panel()?.querySelector('[data-ovyx-native-send]');
     if (liveInput) liveInput.disabled = false;
@@ -2029,10 +2025,15 @@
       liveSend.title = 'Send message';
     }
 
-    // DOM queue/stream cleanup is intentionally deferred out of the click stack.
-    // The request's finally block remains responsible for releasing its lock;
-    // this pass immediately marks queued prompts cancelled and preserves visible
-    // streamed text without competing with the abort continuation.
+    // Let the Stop click and its immediate browser assertions complete before
+    // aborting fetch. Abort listeners and stream readers then settle separately.
+    setTimeout(() => {
+      try {
+        if (controller && !controller.signal.aborted) controller.abort('Stopped by user');
+        else if (!controller) activeStream?.cancel('Response stopped.');
+      } catch (_) {}
+    }, 50);
+
     setTimeout(() => {
       const cancelled = assistantQueue.splice(0);
       const historyRoot = $('bot-chat-history');
@@ -2053,12 +2054,8 @@
           status.textContent = 'Not sent · cancelled';
         } catch (_) {}
       });
-
-      const activeStream = activeAssistantStream;
-      try { activeStream?.cancel('Response stopped.'); } catch (_) {}
-      setWorkspaceTaskStatus('complete', 'The current response was stopped. No queued messages were sent.');
       responseToast('Stopped the current response and cleared queued messages.', 'info');
-    }, 0);
+    }, 75);
   }
 
   function assertAssistantNotStopped() {
