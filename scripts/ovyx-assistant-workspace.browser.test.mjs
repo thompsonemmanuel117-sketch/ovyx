@@ -1036,6 +1036,8 @@ try {
     console.log('[' + target.name + '] Stop stage: click returned; checking immediate cancellation state.');
     const immediateStopState = await page.evaluate(() => ({
       stopHidden: document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-stop]')?.hidden ?? null,
+      sendExists: !!document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-send]'),
+      sendHtml: document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-send]')?.outerHTML || null,
       sendBusy: document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-send]')?.getAttribute('aria-busy') || null,
       streamingRows: document.querySelectorAll('#bot-chat-history .ovyx-native-message.is-assistant.is-streaming').length,
       queuedRows: document.querySelectorAll('#bot-chat-history .ovyx-native-message.is-queued').length,
@@ -1066,8 +1068,10 @@ try {
       await panel.locator('[data-ovyx-native-send]:not([aria-busy])').waitFor({ state: 'attached', timeout: 12000 });
     } catch (error) {
       const stopDiagnostic = await page.evaluate(() => ({
-        sendBusy: document.querySelector('[data-ovyx-native-send]')?.getAttribute('aria-busy') || null,
-        stopHidden: document.querySelector('[data-ovyx-native-stop]')?.hidden ?? null,
+        sendExists: !!document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-send]'),
+        sendHtml: document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-send]')?.outerHTML || null,
+        sendBusy: document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-send]')?.getAttribute('aria-busy') || null,
+        stopHidden: document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-stop]')?.hidden ?? null,
         streamingRows: Array.from(document.querySelectorAll('#bot-chat-history .ovyx-native-message.is-assistant')).slice(-3).map(row => ({
           classes: row.className, text: row.textContent.slice(0, 180), cursor: !!row.querySelector('.ovyx-native-stream-cursor')
         })),
