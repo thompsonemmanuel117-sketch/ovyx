@@ -41,18 +41,21 @@ try {
       }
       document.body.classList.add('ovyx-webstudio-active');
     });
-    await page.waitForFunction(() =>
-      window.WebStudio?.__ovyxResponsePresentationBound === true,
-      null,
-      { timeout: 30000, polling: 100 }
-    );
+    // The response-presentation hook binds when the Web Studio view is
+    // activated. Wait for the real public navigation transition first; waiting
+    // for the hook before activation creates a mobile-only readiness deadlock.
     await page.waitForFunction(() =>
       String(window.KernelState?.activeView || '').replace(/^view-/, '') === 'webstudio' &&
       !document.getElementById('view-webstudio')?.classList.contains('hidden') &&
       !!document.getElementById('ws-agent-thread') &&
       document.getElementById('ws-chat-composer')?.dataset.ovyxPulseComposer === '1',
       null,
-      { timeout: 30000 }
+      { timeout: 45000, polling: 100 }
+    );
+    await page.waitForFunction(() =>
+      window.WebStudio?.__ovyxResponsePresentationBound === true,
+      null,
+      { timeout: 45000, polling: 100 }
     );
 
     // Seed a disposable browser-only project before applying edits. The real
