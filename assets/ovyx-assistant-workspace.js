@@ -3308,22 +3308,36 @@
         bot.pushMsg('OVYX ERROR: ' + String(error?.message || 'OVYX AI could not complete that request.'));
       }
     } finally {
+      // Release the request lock and composer before touching optional activity
+      // UI. Activity nodes can be detached during a panel remount; an exception
+      // there must never leave Send permanently marked busy.
+      const wasStopped = stopRequested;
       busy = false;
       assistantActionPhase = false;
       activeAssistantAbortController = null;
       activeAssistantStream = null;
-      const wasStopped = stopRequested;
       stopRequested = false;
-      finishAssistantActivity(workspaceTaskStatus === 'error' ? 'error' : 'complete',
-        workspaceTaskStatus === 'error'
-          ? (workspaceTaskMessage || 'The request ended with an issue. Review the activity details.')
-          : (wasStopped ? 'Response stopped. Queued messages were cleared.' : 'Response ready. Open the activity details to review the project checks and actions performed.'));
-      input.disabled = false;
-      if (sendButton) sendButton.removeAttribute('aria-busy');
-      syncNativeComposerState();
-      input.focus();
-      const root = $('bot-chat-history');
-      if (root) root.scrollTop = root.scrollHeight;
+      try {
+        if (input) input.disabled = false;
+        const liveSendButton = panel()?.querySelector('[data-ovyx-native-send]');
+        liveSendButton?.removeAttribute('aria-busy');
+        if (sendButton && sendButton !== liveSendButton) sendButton.removeAttribute('aria-busy');
+        syncNativeComposerState();
+      } catch (composerCleanupError) {
+        // Best-effort fallback for a composer that was replaced during Stop.
+        try { panel()?.querySelector('[data-ovyx-native-send]')?.removeAttribute('aria-busy'); } catch (_) {}
+      }
+      try {
+        finishAssistantActivity(workspaceTaskStatus === 'error' ? 'error' : 'complete',
+          workspaceTaskStatus === 'error'
+            ? (workspaceTaskMessage || 'The request ended with an issue. Review the activity details.')
+            : (wasStopped ? 'Response stopped. Queued messages were cleared.' : 'Response ready. Open the activity details to review the project checks and actions performed.'));
+      } catch (_) {}
+      try { input?.focus(); } catch (_) {}
+      try {
+        const root = $('bot-chat-history');
+        if (root) root.scrollTop = root.scrollHeight;
+      } catch (_) {}
       if (!wasStopped && assistantQueue.length) {
         const nextQueued = assistantQueue.shift();
         setTimeout(() => { void send(nextQueued); }, 0);
