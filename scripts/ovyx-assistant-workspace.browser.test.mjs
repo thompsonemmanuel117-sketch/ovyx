@@ -862,9 +862,26 @@ try {
         streamRequestCount += 1;
         const hold = streamHoldNextRequest;
         streamHoldNextRequest = false;
-        const answer = hold
-          ? 'This is a long response that remains visible while OVYX carefully streams each word. ' + Array.from({ length: 100 }, (_, index) => 'continuation' + index).join(' ')
-          : 'The Assistant is streaming live.';
+        if (hold) {
+          // Keep the first request open until the browser aborts it. A static
+          // route.fulfill response completes too quickly to test Stop reliably.
+          const request = route.request();
+          const aborted = await new Promise(resolve => {
+            const timer = setTimeout(() => {
+              page.off('requestfailed', onRequestFailed);
+              resolve(false);
+            }, 10000);
+            const onRequestFailed = failedRequest => {
+              if (failedRequest !== request) return;
+              clearTimeout(timer);
+              page.off('requestfailed', onRequestFailed);
+              resolve(true);
+            };
+            page.on('requestfailed', onRequestFailed);
+          });
+          if (aborted) return;
+        }
+        const answer = 'The Assistant is streaming live.';
         const completed = {
           ok: true, text: answer, message: answer, answer,
           actions: [], plan: [], provider: 'ovyx-native', routedProvider: 'cloudflare-workers-ai',
@@ -1010,9 +1027,13 @@ try {
     await streamSend.click();
     await panel.locator('[data-ovyx-native-stop]').waitFor({ state: 'visible', timeout: 5000 });
     await firstStreamRequest;
+    // The held request must remain genuinely in flight until Stop aborts it.
+    // The streaming row is created before the network response, so this checks
+    // that the request entered the native streaming path without racing a
+    // completed fixture response.
     await page.waitForFunction(() => {
       const row = document.querySelector('#bot-chat-history .ovyx-native-message.is-assistant.is-streaming');
-      return row?.textContent?.includes('This is a long response');
+      return !!row;
     }, null, { timeout: 5000 });
     await streamComposer.fill('Queue a follow-up that should be cancelled');
     await streamSend.click();
