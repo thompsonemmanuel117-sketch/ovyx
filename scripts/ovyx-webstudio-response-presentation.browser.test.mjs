@@ -29,9 +29,16 @@ try {
     );
     await page.waitForSelector('#ws-chat-composer #ws-chat-input', { state: 'attached', timeout: 45000 });
     await page.evaluate(() => {
-      const route = window.OVYXRouteAuthority?.go;
-      if (typeof route !== 'function') throw new Error('Final OVYX route authority is unavailable.');
-      route('webstudio', { force: true });
+      // Navigate through the same public shell entry point used by the app.
+      // The lower-level route authority can update the route model without
+      // completing the mobile shell's active-view/layout transition.
+      const navigate = window.switchView || window.Router?.go;
+      if (typeof navigate === 'function') navigate('webstudio');
+      else {
+        const route = window.OVYXRouteAuthority?.go;
+        if (typeof route !== 'function') throw new Error('OVYX Web Studio navigation is unavailable.');
+        route('webstudio', { force: true });
+      }
       document.body.classList.add('ovyx-webstudio-active');
     });
     await page.waitForFunction(() =>
