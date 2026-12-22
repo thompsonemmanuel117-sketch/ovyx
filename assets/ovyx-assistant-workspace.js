@@ -464,6 +464,7 @@
       @media(max-width:560px){.ovyx-native-response-actions{gap:5px!important}.ovyx-native-response-actions button{min-height:30px!important;padding:6px 7px!important;font-size:9px!important}}
       #kernel-brain-bot-panel.ovyx-native-workspace #bot-chat-history>.ovyx-native-activity{
         display:none!important;
+      }
       /* Ordinary AI chat: keep the transcript calm and readable while leaving
          internal activity nodes and their data available to the runtime. */
       #kernel-brain-bot-panel.ovyx-native-workspace #bot-chat-history{
@@ -475,11 +476,6 @@
       @keyframes ovyxNativeCursorBlink{to{visibility:hidden}}
       @media(prefers-reduced-motion:reduce){
         #kernel-brain-bot-panel.ovyx-native-workspace .ovyx-native-stream-cursor{animation:none!important}
-      }
-        width:min(94%,760px)!important;max-width:100%!important;padding:12px 14px!important;
-        border:1px solid rgba(83,216,238,.18)!important;border-radius:15px!important;
-        background:linear-gradient(135deg,rgba(83,216,238,.055),rgba(141,124,255,.035))!important;
-        color:#d9dee5!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.025)!important;
       }
       #kernel-brain-bot-panel.ovyx-native-workspace .ovyx-native-activity-avatar{width:31px!important;height:31px!important;flex-basis:31px!important;border-radius:10px!important}
       #kernel-brain-bot-panel.ovyx-native-workspace .ovyx-native-activity-avatar svg{width:29px!important;height:29px!important;border-radius:9px!important}
