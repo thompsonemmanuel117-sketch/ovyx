@@ -2009,6 +2009,7 @@
 
     const controller = activeAssistantAbortController;
     const activeStream = activeAssistantStream;
+    const stoppedRequestId = activeAssistantRequestId;
     const hasActiveRequest = busy || !!controller || !!activeStream;
     if (!hasActiveRequest) {
       const idleSend = panel()?.querySelector('[data-ovyx-native-send]');
@@ -2043,6 +2044,31 @@
         else if (!controller) activeStream?.cancel('Response stopped.');
       } catch (_) {}
     }, 50);
+
+    // Abort should normally unwind the fetch/reader and reach send()'s finally
+    // block. Some browser/stream implementations leave a pending read unresolved
+    // after cancellation, though. A guarded watchdog releases only this stopped
+    // request's UI lock; invalidating its ID prevents its late finally block from
+    // changing a newer request's composer or transcript state.
+    setTimeout(() => {
+      if (!stopRequested || activeAssistantRequestId !== stoppedRequestId) return;
+      try { activeAssistantStream?.cancel('Response stopped.'); } catch (_) {}
+      activeAssistantRequestId = null;
+      busy = false;
+      assistantActionPhase = false;
+      activeAssistantAbortController = null;
+      activeAssistantStream = null;
+      stopRequested = false;
+      try {
+        const currentPanel = panel();
+        const currentInput = currentPanel?.querySelector('#bot-chat-input');
+        const currentSend = currentPanel?.querySelector('[data-ovyx-native-send]');
+        if (currentInput) currentInput.disabled = false;
+        currentSend?.removeAttribute('aria-busy');
+        syncNativeComposerState();
+        currentInput?.focus();
+      } catch (_) {}
+    }, 1500);
 
     // Queue rows are cheap local DOM state, so mark them cancelled before
     // returning from the Stop click. This keeps the queue and composer state
