@@ -1019,7 +1019,6 @@
       ...(prompt ? [{ role: 'user', content: prompt }] : []),
     ];
     if (!nextMessages.length) throw new Error('Please enter a message for OVYX AI.');
-    const token = await readToken();
     const controller = new AbortController();
     const callerSignal = options.signal || null;
     const abortFromCaller = () => { try { controller.abort(callerSignal?.reason || 'Stopped by user'); } catch (_) {} };
@@ -1043,6 +1042,10 @@
     const streaming = options.stream === true;
     const timer = setTimeout(() => controller.abort('AI request timed out'), 56000);
     try {
+      // Token refresh can itself be asynchronous. Race it against the caller's
+      // abort signal too, otherwise Stop during auth refresh leaves send() busy
+      // forever before the network request is even created.
+      const token = await withCallerAbort(readToken());
       const response = await withCallerAbort(fetch('/api/ai/ovyx', {
         method: 'POST',
         credentials: 'same-origin',
