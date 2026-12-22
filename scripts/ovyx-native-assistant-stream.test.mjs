@@ -68,6 +68,15 @@ assert.equal((runtime.match(/await streamView\.finish\(result\.text\);\s*assertA
   'A stopped response must not proceed into workspace actions after its visible stream is cancelled.');
 assert.equal((runtime.match(/if \(stopRequested \|\| activeAssistantRequestId !== requestId\) streamView\.cancel\('Response stopped\.'\)/g) || []).length, 2,
   'Both native Assistant streaming loops must cancel the paced renderer when the user stops or their request loses ownership.');
+assert.match(runtime, /function awaitAssistantRequest\(requestId, pending\)/,
+  'Stop must be able to release send() while workspace context preflight is still pending.');
+const nativeSendStart = runtime.indexOf('async function send(queuedItem = null) {');
+const nativeSendEnd = runtime.indexOf('\n  function askAssistantTask', nativeSendStart);
+const nativeSendHandler = nativeSendStart >= 0 && nativeSendEnd > nativeSendStart ? runtime.slice(nativeSendStart, nativeSendEnd) : '';
+assert.match(nativeSendHandler, /awaitAssistantRequest\(requestId, resolveWorkspaceContext\(\)\)/,
+  'Workspace context preflight must race the active Stop signal.');
+assert.match(nativeSendHandler, /awaitAssistantRequest\(requestId, workspaceToolRequest\(/,
+  'Workspace inspection calls must race the active Stop signal.');
 assert.match(runtime, /function assertAssistantNotStopped/);
 assert.match(runtime, /function createNativeAssistantStream/);
 assert.match(runtime, /send\(nextQueued\)/);
