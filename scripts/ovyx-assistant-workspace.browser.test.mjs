@@ -1132,7 +1132,7 @@ try {
     assert.equal(streamRequestCount, 2, '[' + target.name + '] a subsequent streamed request should complete after Stop.');
     streamTestMode = false;
 
-    const activityText = await activity.evaluate(node => String(node.textContent || ''));
+    const activityText = await activity.first().evaluate(node => String(node.textContent || ''));
     assert.ok(activityText.toLowerCase().includes('searching saved project source for'), '[' + target.name + '] internal activity data must retain the actual project search operation');
     assert.ok(activityText.includes('toggleMobileMenu') && activityText.includes('aria-expanded'), '[' + target.name + '] internal activity data must retain the actual search terms');
     assert.match(activityText, /Search complete: 4 match\(es\).*checked 176 source file\(s\)/i, '[' + target.name + '] internal activity data must retain actual search counts and searched-file coverage');
