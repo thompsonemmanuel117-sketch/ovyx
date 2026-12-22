@@ -2090,6 +2090,21 @@
     }, 75);
   }
 
+  function awaitAssistantRequest(requestId, pending) {
+    const controller = activeAssistantAbortController;
+    const signal = controller?.signal;
+    if (stopRequested || activeAssistantRequestId !== requestId || signal?.aborted) {
+      return Promise.reject(Object.assign(new Error('Response stopped.'), { name: 'AbortError', code: 'OVYX_NATIVE_AI_STOPPED' }));
+    }
+    if (!signal) return Promise.resolve(pending);
+    let onAbort;
+    const stopped = new Promise((_, reject) => {
+      onAbort = () => reject(Object.assign(new Error('Response stopped.'), { name: 'AbortError', code: 'OVYX_NATIVE_AI_STOPPED' }));
+      signal.addEventListener('abort', onAbort, { once: true });
+    });
+    return Promise.race([Promise.resolve(pending), stopped]).finally(() => signal.removeEventListener('abort', onAbort));
+  }
+
   function assertAssistantNotStopped(requestId) {
     if (stopRequested || (Number.isFinite(requestId) && activeAssistantRequestId !== requestId)) {
       throw Object.assign(new Error('Response stopped.'), { name: 'AbortError', code: 'OVYX_NATIVE_AI_STOPPED' });
@@ -3134,7 +3149,7 @@
     setAssistantActivityStage('inspecting', 'Checking the active project, source inventory and current workspace context…');
     const needsWorkspaceInspection = /(?:\b(?:my|this|current|active)\s+project\b|\bworkspace\b|\b(?:broken|fix|repair|debug|diagnos|inspect|undo|restore)\b|\bfind why\b|\bcheck whether (?:the )?fix\b|\b(?:search|find|look for|locate|trace|study|investigate)\b.{0,80}\b(?:project|file|source|code|component|function|class|selector|setting|reference|implementation|usage|logic|feature|workspace)\b)/i.test(prompt);
     try {
-      const contextResult = await resolveWorkspaceContext();
+      const contextResult = await awaitAssistantRequest(requestId, resolveWorkspaceContext());
       assertAssistantNotStopped(requestId);
       const context = contextResult.context;
       const activeProjectId = String(context?.activeProject?.id || window.KernelState?.activeProject?.id || window.ProjectStore?.current?.id || '');
@@ -3144,22 +3159,23 @@
       let serverDiagnostics = null;
       let serverToolError = '';
       try {
-        serverWorkspace = await workspaceToolRequest({
+        serverWorkspace = await awaitAssistantRequest(requestId, workspaceToolRequest({
           operation: 'snapshot',
           ...(activeProjectId ? { projectId: activeProjectId } : {}),
-        });
+        }));
         assertAssistantNotStopped(requestId);
         const shouldDiagnose = /\b(diagnos|debug|broken|bug|repair|fix|not working|doesn.?t work|inspect|malfunction|error)\b/i.test(prompt);
         const serverProjectId = String(serverWorkspace?.activeProject?.id || '');
         if (shouldDiagnose && serverProjectId) {
           setAssistantActivityStage('diagnosing', 'Checking the saved project for structural issues and source-level problems…');
-          const diagnosticResult = await workspaceToolRequest({ operation: 'diagnose', projectId: serverProjectId });
+          const diagnosticResult = await awaitAssistantRequest(requestId, workspaceToolRequest({ operation: 'diagnose', projectId: serverProjectId }));
           assertAssistantNotStopped(requestId);
           serverDiagnostics = diagnosticResult.diagnostics || null;
         }
       } catch (error) {
         serverToolError = String(error?.message || 'Saved workspace details are not available right now.');
       }
+      assertAssistantNotStopped(requestId);
       if (serverWorkspace?.activeProject?.id) {
         setWorkspaceTaskStatus('inspected', 'Reviewed saved app details for ' + String(serverWorkspace.activeProject.name || serverWorkspace.activeProject.id) + '.');
       } else if (context?.activeProject?.id) {
