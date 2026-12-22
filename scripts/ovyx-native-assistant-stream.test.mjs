@@ -31,6 +31,11 @@ assert.match(runtime, /eventName === 'token'/);
 assert.match(runtime, /eventName === 'complete'/);
 assert.match(runtime, /eventName === 'error'/);
 assert.match(runtime, /signal:\s*activeAssistantAbortController\?\.signal/);
+const nativeGenerateStart = runtime.indexOf('async function nativeGenerate(');
+const tokenRead = runtime.indexOf('const token = await withCallerAbort(readToken());', nativeGenerateStart);
+const abortRace = runtime.indexOf('const callerAbortPromise = callerSignal ? new Promise', nativeGenerateStart);
+assert.ok(abortRace >= 0 && tokenRead > abortRace,
+  'Stop cancellation must be installed before asynchronous token refresh so auth cannot strand the composer busy.');
 assert.match(runtime, /function createNativeWordStream/);
 assert.match(runtime, /setTimeout\(flushOne, 25\)/);
 assert.match(runtime, /const MAX_ASSISTANT_QUEUE = 8/);
