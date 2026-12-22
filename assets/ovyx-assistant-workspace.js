@@ -1290,7 +1290,10 @@
   function syncNativeComposerState() {
     const p = panel();
     bindNativeStopControl();
-    const input = $('bot-chat-input');
+    // Prefer the composer inside the live Assistant panel. Other hidden views can
+    // retain a duplicate legacy ID; a document-wide lookup would then sync the
+    // wrong input and leave the visible Send button disabled after Stop.
+    const input = p?.querySelector('#bot-chat-input') || $('bot-chat-input');
     if (input && input.dataset.ovyxNativeComposerInputSync !== '1') {
       input.dataset.ovyxNativeComposerInputSync = '1';
       input.addEventListener('input', () => syncNativeComposerState());
@@ -3981,7 +3984,7 @@
         syncNativeComposerState();
       }, true);
     }
-    const input = $('bot-chat-input');
+    const input = p.querySelector('#bot-chat-input') || $('bot-chat-input');
     if (input && input.dataset.ovyxNativeKeyboard !== '1') {
       input.dataset.ovyxNativeKeyboard = '1';
       input.addEventListener('focus', () => {
