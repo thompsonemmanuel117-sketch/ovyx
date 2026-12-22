@@ -2006,14 +2006,18 @@
     }
 
     stopRequested = true;
-    busy = false;
+    // Keep the request lock until the aborted fetch/reader reaches send()'s
+    // finally block. Releasing it in the click handler lets a new send start
+    // while the old stream is still unwinding and sharing stop/stream state.
     assistantActionPhase = false;
 
     const liveInput = (panel()?.querySelector('#bot-chat-input') || $('bot-chat-input'));
     const liveSend = panel()?.querySelector('[data-ovyx-native-send]');
     if (liveInput) liveInput.disabled = false;
     if (liveSend) {
-      liveSend.removeAttribute('aria-busy');
+      // Preserve aria-busy until the owning request's finally block releases
+      // the lock. The user may type, but Send remains a queued action until
+      // cleanup has completed and the normal composer sync removes this marker.
       liveSend.disabled = !(String(liveInput?.value || '').trim() || stagedAttachments.length) || attachmentsReading > 0;
       liveSend.setAttribute('aria-disabled', String(liveSend.disabled));
       liveSend.setAttribute('aria-label', 'Send message');
