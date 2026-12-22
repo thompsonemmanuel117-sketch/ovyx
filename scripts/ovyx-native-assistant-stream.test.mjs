@@ -57,8 +57,8 @@ assert.match(stopHandler, /setTimeout\(\(\) => \{[\s\S]*controller\?\.abort\('St
 assert.ok(runtime.includes("controller?.abort('Stopped by user')"));
 assert.equal((runtime.match(/await streamView\.finish\(result\.text\);\s*assertAssistantNotStopped\(requestId\);/g) || []).length, 2,
   'A stopped response must not proceed into workspace actions after its visible stream is cancelled.');
-assert.equal((runtime.match(/if \(stopRequested\) streamView\.cancel\('Response stopped\.'\)/g) || []).length, 2,
-  'Both native Assistant streaming loops must cancel the paced renderer immediately when the user stops.');
+assert.equal((runtime.match(/if \(stopRequested \|\| activeAssistantRequestId !== requestId\) streamView\.cancel\('Response stopped\.'\)/g) || []).length, 2,
+  'Both native Assistant streaming loops must cancel the paced renderer when the user stops or their request loses ownership.');
 assert.match(runtime, /function assertAssistantNotStopped/);
 assert.match(runtime, /function createNativeAssistantStream/);
 assert.match(runtime, /send\(nextQueued\)/);
