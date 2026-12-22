@@ -21,6 +21,7 @@
   const NATIVE_RESPONSE_BOT_MARK = "<svg viewBox=\"0 0 64 64\" aria-hidden=\"true\"><defs><linearGradient id=\"ovyxNativeDiamondGold\" x1=\"0\" y1=\"1\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#8d5a15\"/><stop offset=\".48\" stop-color=\"#fff0b0\"/><stop offset=\"1\" stop-color=\"#d49a36\"/></linearGradient></defs><path d=\"M32 5 54 18 54 46 32 59 10 46 10 18Z\" fill=\"none\" stroke=\"url(#ovyxNativeDiamondGold)\" stroke-width=\"3\" stroke-linejoin=\"round\"/><path d=\"M32 16 43 23 43 41 32 48 21 41 21 23Z\" fill=\"rgba(232,182,79,.09)\" stroke=\"url(#ovyxNativeDiamondGold)\" stroke-width=\"2.4\" stroke-linejoin=\"round\"/><path d=\"M10 18 32 16 54 18 M10 46 32 48 54 46 M32 5 32 16 M32 48 32 59\" fill=\"none\" stroke=\"#e8c36f\" stroke-opacity=\".8\" stroke-width=\"1.3\"/></svg>";
   let busy = false;
   let assistantQueue = [];
+  let cancelledAssistantQueueRows = [];
   let activeAssistantAbortController = null;
   let lastAssistantStreamRow = null;
   let activeAssistantStream = null;
@@ -1991,6 +1992,26 @@
     return stream;
   }
 
+  function preserveCancelledAssistantQueueRows(rows = cancelledAssistantQueueRows) {
+    const root = $('bot-chat-history');
+    if (!root || !Array.isArray(rows)) return;
+    rows.forEach(row => {
+      if (!row || !row.classList) return;
+      try {
+        if (!root.contains(row)) root.appendChild(row);
+        row.classList.remove('is-queued');
+        row.classList.add('is-cancelled');
+        let status = row.querySelector('.ovyx-native-queue-status');
+        if (!status) {
+          status = document.createElement('span');
+          status.className = 'ovyx-native-queue-status';
+          (row.querySelector('.ovyx-native-message-content') || row).appendChild(status);
+        }
+        status.textContent = 'Not sent · cancelled';
+      } catch (_) {}
+    });
+  }
+
   function stopAssistant() {
     // The click handler must never call AbortController.abort(): abort listeners
     // run synchronously and can re-enter the streaming reader/DOM cleanup while
@@ -2053,23 +2074,11 @@
     // atomic for the next task without invoking abort listeners or a full render.
     const cancelled = assistantQueue.splice(0);
     const historyRoot = $('bot-chat-history');
-    const queuedRows = new Set([
+    cancelledAssistantQueueRows = Array.from(new Set([
       ...cancelled.map(item => item?.row).filter(Boolean),
       ...Array.from(historyRoot?.querySelectorAll('.ovyx-native-message.is-queued') || []),
-    ]);
-    queuedRows.forEach(row => {
-      try {
-        row.classList.remove('is-queued');
-        row.classList.add('is-cancelled');
-        let status = row.querySelector('.ovyx-native-queue-status');
-        if (!status) {
-          status = document.createElement('span');
-          status.className = 'ovyx-native-queue-status';
-          (row.querySelector('.ovyx-native-message-content') || row).appendChild(status);
-        }
-        status.textContent = 'Not sent · cancelled';
-      } catch (_) {}
-    });
+    ]));
+    preserveCancelledAssistantQueueRows();
     // Rebind composer synchronization to the current live input after any
     // in-flight panel remount. The input listener keeps Send enabled as the
     // user types the next prompt, without relying on stale node references.
@@ -3425,6 +3434,12 @@
       const ownsRequest = activeAssistantRequestId === requestId;
       const wasStopped = stopRequested;
       if (ownsRequest) {
+        if (wasStopped) {
+          // Stream cleanup can detach transcript nodes; restore cancelled queue rows
+          // after the request has unwound so the cancellation remains visible.
+          preserveCancelledAssistantQueueRows();
+          cancelledAssistantQueueRows = [];
+        }
         busy = false;
         assistantActionPhase = false;
         activeAssistantAbortController = null;
