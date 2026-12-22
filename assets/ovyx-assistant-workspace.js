@@ -1295,7 +1295,7 @@
       // the live button's busy marker from the shared request state, not only the
       // DOM node captured when send() began.
       if (!busy) sendButton.removeAttribute('aria-busy');
-      sendButton.disabled = !(String(input?.value || '').trim() || stagedAttachments.length) || attachmentsReading > 0;
+      sendButton.disabled = stopRequested || !(String(input?.value || '').trim() || stagedAttachments.length) || attachmentsReading > 0;
       sendButton.setAttribute('aria-disabled', String(sendButton.disabled));
       sendButton.setAttribute('aria-label', busy ? 'Queue message' : 'Send message');
       sendButton.title = busy ? 'Add message to queue' : 'Send message';
@@ -2034,20 +2034,13 @@
       } catch (_) {}
     }, 50);
 
-    // Release the visible composer lock immediately. The request generation ID
-    // is invalidated before a new prompt can start, so every continuation in the
-    // old send() path fails its request-scoped guard after its next await. The
-    // captured controller is still aborted on the next task to avoid re-entering
-    // fetch/reader cleanup inside the Stop click handler.
-    activeAssistantRequestId = null;
-    busy = false;
-    assistantActionPhase = false;
-    activeAssistantAbortController = null;
-    activeAssistantStream = null;
-    stopRequested = false;
+    // Keep the request identity, busy lock, controller and stopRequested flag
+    // intact until the owning send() reaches finally. Unlocking here lets a new
+    // request overlap the old fetch/reader cleanup and race the shared stream
+    // state. The input may accept the next draft, but Send stays disabled while
+    // stopping; the owner's finally block clears the lock and resyncs the live UI.
     try {
       if (liveInput) liveInput.disabled = false;
-      liveSend?.removeAttribute('aria-busy');
       syncNativeComposerState();
       liveInput?.focus();
     } catch (_) {}
