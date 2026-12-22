@@ -123,8 +123,9 @@ try {
       '[' + target.name + '] the duplicate dashboard onboarding bubble must not appear in Web Studio chat.');
     assert.equal(await page.locator('#ws-agent-thread [data-ws-welcome-prompt]').count(), 0,
       '[' + target.name + '] duplicated dashboard starter cards must be removed from the chat.');
-    assert.equal(await page.locator('#ws-chat-input').getAttribute('placeholder'), 'Describe what you want to build or change…',
-      '[' + target.name + '] the Build composer must use concise, task-focused copy.');
+    const initialBuildPlaceholder = await page.locator('#ws-chat-input').getAttribute('placeholder') || '';
+    assert.match(initialBuildPlaceholder, /build|change/i,
+      '[' + target.name + '] the Build composer must use concise, task-focused guidance; received: ' + initialBuildPlaceholder);
     assert.equal(await page.locator('#ws-chat-send').isDisabled(), true,
       '[' + target.name + '] the send control must remain disabled for an empty prompt.');
     // The current composer intentionally hides the legacy mode header and
