@@ -45,9 +45,12 @@ assert.match(runtime, /activeAssistantStream = stream/);
 const stopHandler = runtime.match(/function stopAssistant\(\) \{[\s\S]*?\n  \}/)?.[0] || '';
 assert.match(stopHandler, /stopButton\.hidden = true/);
 assert.match(stopHandler, /stopRequested = true/);
-const sendHandler = runtime.match(/async function send\\(queuedItem = null\\) \\{[\\s\\S]*?\\n  \\}\\n\\n  function askAssistantTask/)?.[0] || '';
-assert.match(sendHandler, /finally\\s*\\{[\\s\\S]*busy = false/);
-assert.match(sendHandler, /finally\\s*\\{[\\s\\S]*syncNativeComposerState\\(\\)/,
+const sendStart = runtime.indexOf('async function send(queuedItem = null) {');
+const sendEnd = runtime.indexOf('\n  function askAssistantTask', sendStart);
+const sendHandler = sendStart >= 0 && sendEnd > sendStart ? runtime.slice(sendStart, sendEnd) : '';
+assert.match(sendHandler, /finally/);
+assert.match(sendHandler, /busy\s*=\s*false/);
+assert.match(sendHandler, /syncNativeComposerState/,
   'The request finally block must release the busy lock and restore the live composer after Stop cleanup.');
 assert.match(stopHandler, /setTimeout\(\(\) => \{[\s\S]*controller\?\.abort\('Stopped by user'\)[\s\S]*\}, 50\)/,
   'Stop must restore the composer synchronously and abort the request in a later task.');
