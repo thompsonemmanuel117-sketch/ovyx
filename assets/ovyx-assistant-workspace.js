@@ -112,7 +112,7 @@
   }
 
   function syncUnderlyingBottomNavigation(forceHidden, changedNodes = []) {
-    const input = $('bot-chat-input');
+    const input = (panel()?.querySelector('#bot-chat-input') || $('bot-chat-input'));
     const activePanel = panel();
     const composerFocused = Boolean(input && document.activeElement === input && activePanel?.contains(input));
     // The panel can open without focusing the composer (for example after
@@ -1194,7 +1194,7 @@
       responseToast('Voice input is not supported in this browser. You can still type your message.', 'warning');
       return;
     }
-    const input = $('bot-chat-input');
+    const input = (panel()?.querySelector('#bot-chat-input') || $('bot-chat-input'));
     if (!input) return;
     let recognition;
     try {
@@ -1281,7 +1281,7 @@
     // Prefer the composer inside the live Assistant panel. Other hidden views can
     // retain a duplicate legacy ID; a document-wide lookup would then sync the
     // wrong input and leave the visible Send button disabled after Stop.
-    const input = p?.querySelector('#bot-chat-input') || $('bot-chat-input');
+    const input = p?.querySelector('#bot-chat-input') || (panel()?.querySelector('#bot-chat-input') || $('bot-chat-input'));
     if (input && input.dataset.ovyxNativeComposerInputSync !== '1') {
       input.dataset.ovyxNativeComposerInputSync = '1';
       input.addEventListener('input', () => syncNativeComposerState());
@@ -1522,7 +1522,7 @@
       const existingInputRow = footer.querySelector('#bot-chat-input')?.parentElement;
       if (existingInputRow) {
         existingInputRow.classList.add('ovyx-native-composer');
-        let input = $('bot-chat-input');
+        let input = (panel()?.querySelector('#bot-chat-input') || $('bot-chat-input'));
         if (input && input.tagName !== 'TEXTAREA') {
           const textarea = document.createElement('textarea');
           textarea.id = input.id;
@@ -2009,7 +2009,7 @@
     busy = false;
     assistantActionPhase = false;
 
-    const liveInput = $('bot-chat-input');
+    const liveInput = (panel()?.querySelector('#bot-chat-input') || $('bot-chat-input'));
     const liveSend = panel()?.querySelector('[data-ovyx-native-send]');
     if (liveInput) liveInput.disabled = false;
     if (liveSend) {
@@ -3019,7 +3019,7 @@
   }
 
   async function send(queuedItem = null) {
-    const input = $('bot-chat-input');
+    const input = (panel()?.querySelector('#bot-chat-input') || $('bot-chat-input'));
     if (attachmentsReading && !queuedItem) {
       responseToast('OVYX is still preparing the selected files. Send again when the file cards finish loading.', 'info');
       return;
@@ -3421,7 +3421,7 @@
   }
 
   function askAssistantTask(prompt) {
-    const input = $('bot-chat-input');
+    const input = (panel()?.querySelector('#bot-chat-input') || $('bot-chat-input'));
     if (!input) {
       push('The message box is not available on this screen. Reopen OVYX AI and try again.');
       return;
@@ -3589,7 +3589,7 @@
     if (action === 'new-chat') {
       history = [];
       conversationId = newConversationId();
-      const input = $('bot-chat-input');
+      const input = (panel()?.querySelector('#bot-chat-input') || $('bot-chat-input'));
       if (input) input.value = '';
       stagedAttachments = [];
       renderNativeAttachmentStrip();
@@ -3886,7 +3886,7 @@
           void submitAssistantResponseFeedback(responseAction, row, action === 'helpful' ? 'up' : 'down');
         } else if (action === 'retry') {
           const prompt = String(row.dataset.ovyxNativeRetryPrompt || '').trim();
-          const input = $('bot-chat-input');
+          const input = (panel()?.querySelector('#bot-chat-input') || $('bot-chat-input'));
           if (!prompt) { responseToast('The original prompt is not available for retry.', 'warning'); return; }
           if (busy) { responseToast('OVYX AI is still working on another request.', 'info'); return; }
           if (!input) { responseToast('The assistant composer is not available.', 'warning'); return; }
@@ -3972,7 +3972,7 @@
         syncNativeComposerState();
       }, true);
     }
-    const input = p.querySelector('#bot-chat-input') || $('bot-chat-input');
+    const input = p.querySelector('#bot-chat-input') || (panel()?.querySelector('#bot-chat-input') || $('bot-chat-input'));
     if (input && input.dataset.ovyxNativeKeyboard !== '1') {
       input.dataset.ovyxNativeKeyboard = '1';
       input.addEventListener('focus', () => {
