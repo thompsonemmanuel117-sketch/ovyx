@@ -999,10 +999,11 @@ try {
     const savedCopy = await page.getByText(/The saved change was verified/i).innerText();
     assert.doesNotMatch(savedCopy, /server read-back verification/i, '[' + target.name + '] user-facing save feedback must avoid implementation-level wording');
 
-    const activity = panel.locator('.ovyx-native-activity');
-    // data-stage belongs to the activity card itself, not a nested child.
+    const activity = panel.locator('.ovyx-native-activity').last();
+    // Multiple completed activities may remain in the internal transcript.
+    // Inspect the newest card without triggering Playwright strict-mode errors.
     await activity.waitFor({ state: 'attached', timeout: 5000 });
-    await page.locator('.ovyx-native-activity[data-completed="true"]').waitFor({ state: 'attached', timeout: 5000 });
+    await panel.locator('.ovyx-native-activity[data-completed="true"]').last().waitFor({ state: 'attached', timeout: 5000 });
     const activityVisibility = await activity.evaluateAll(nodes => ({
       count: nodes.length,
       allHidden: nodes.length > 0 && nodes.every(node => getComputedStyle(node).display === 'none'),
