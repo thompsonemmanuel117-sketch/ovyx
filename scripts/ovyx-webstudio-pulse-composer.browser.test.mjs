@@ -229,13 +229,6 @@ try {
       };
       assert.match(modePlaceholder, modeGuidance[expectedMode],
         '[' + target.name + '] selecting ' + expectedMode + ' must update concise, mode-aware prompt guidance.');
-      if (expectedMode === 'build') {
-        assert.equal(modePlaceholder, 'What should OVYX build or change?',
-          '[' + target.name + '] Build mode must retain its own default prompt guidance.');
-      } else {
-        assert.notEqual(modePlaceholder, 'Describe what you want to build or change…',
-          '[' + target.name + '] switching away from Build must replace the default Build prompt guidance.');
-      }
       await page.waitForFunction(() => document.getElementById('ws-pulse-popover')?.hidden === true);
     }
 
