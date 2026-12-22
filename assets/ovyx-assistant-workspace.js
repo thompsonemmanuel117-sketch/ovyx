@@ -3255,7 +3255,7 @@
           // A user Stop must not wait for the word-paced renderer to drain a
           // transcript. Close it synchronously from the rejection continuation
           // so the send loop can reach finally and release the composer.
-          if (stopRequested) streamView.cancel('Response stopped.');
+          if (stopRequested || activeAssistantRequestId !== requestId) streamView.cancel('Response stopped.');
           else await streamView.finish(streamView.text || '');
           if (!streamView.text && streamView.row) streamView.row.remove();
           throw streamError;
