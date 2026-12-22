@@ -45,6 +45,10 @@ assert.match(runtime, /activeAssistantStream = stream/);
 const stopHandler = runtime.match(/function stopAssistant\(\) \{[\s\S]*?\n  \}/)?.[0] || '';
 assert.match(stopHandler, /stopButton\.hidden = true/);
 assert.match(stopHandler, /stopRequested = true/);
+assert.doesNotMatch(stopHandler, /activeAssistantRequestId = null|busy = false|stopRequested = false/,
+  'Stop must retain request ownership and the busy lock until the owning send() finally block completes.');
+assert.match(runtime, /sendButton\.disabled = stopRequested \|\|/,
+  'The composer may accept a draft while stopping, but must not dispatch another request before cleanup completes.');
 const sendStart = runtime.indexOf('async function send(queuedItem = null) {');
 const sendEnd = runtime.indexOf('\n  function askAssistantTask', sendStart);
 const sendHandler = sendStart >= 0 && sendEnd > sendStart ? runtime.slice(sendStart, sendEnd) : '';
