@@ -77,6 +77,12 @@ assert.match(nativeSendHandler, /awaitAssistantRequest\(requestId, resolveWorksp
   'Workspace context preflight must race the active Stop signal.');
 assert.match(nativeSendHandler, /awaitAssistantRequest\(requestId, workspaceToolRequest\(/,
   'Workspace inspection calls must race the active Stop signal.');
+assert.match(runtime, /function preserveCancelledAssistantQueueRows/,
+  'Cancelled queued prompts must remain visible after stream cleanup.');
+assert.match(runtime, /cancelledAssistantQueueRows = Array\.from\(new Set\(/,
+  'Stop must retain references to queued transcript rows until the active request unwinds.');
+assert.match(runtime, /if \(wasStopped\) \{[\s\S]{0,260}preserveCancelledAssistantQueueRows\(\)/,
+  'The request finally block must restore cancelled queue rows after stream cleanup.');
 assert.match(runtime, /function assertAssistantNotStopped/);
 assert.match(runtime, /function createNativeAssistantStream/);
 assert.match(runtime, /send\(nextQueued\)/);
