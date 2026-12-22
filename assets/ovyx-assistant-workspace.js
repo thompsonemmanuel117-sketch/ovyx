@@ -2034,30 +2034,23 @@
       } catch (_) {}
     }, 50);
 
-    // Abort should normally unwind the fetch/reader and reach send()'s finally
-    // block. Some browser/stream implementations leave a pending read unresolved
-    // after cancellation, though. A guarded watchdog releases only this stopped
-    // request's UI lock; invalidating its ID prevents its late finally block from
-    // changing a newer request's composer or transcript state.
-    setTimeout(() => {
-      if (!stopRequested || activeAssistantRequestId !== stoppedRequestId) return;
-      try { activeAssistantStream?.cancel('Response stopped.'); } catch (_) {}
-      activeAssistantRequestId = null;
-      busy = false;
-      assistantActionPhase = false;
-      activeAssistantAbortController = null;
-      activeAssistantStream = null;
-      stopRequested = false;
-      try {
-        const currentPanel = panel();
-        const currentInput = currentPanel?.querySelector('#bot-chat-input');
-        const currentSend = currentPanel?.querySelector('[data-ovyx-native-send]');
-        if (currentInput) currentInput.disabled = false;
-        currentSend?.removeAttribute('aria-busy');
-        syncNativeComposerState();
-        currentInput?.focus();
-      } catch (_) {}
-    }, 1500);
+    // Release the visible composer lock immediately. The request generation ID
+    // is invalidated before a new prompt can start, so every continuation in the
+    // old send() path fails its request-scoped guard after its next await. The
+    // captured controller is still aborted on the next task to avoid re-entering
+    // fetch/reader cleanup inside the Stop click handler.
+    activeAssistantRequestId = null;
+    busy = false;
+    assistantActionPhase = false;
+    activeAssistantAbortController = null;
+    activeAssistantStream = null;
+    stopRequested = false;
+    try {
+      if (liveInput) liveInput.disabled = false;
+      liveSend?.removeAttribute('aria-busy');
+      syncNativeComposerState();
+      liveInput?.focus();
+    } catch (_) {}
 
     // Queue rows are cheap local DOM state, so mark them cancelled before
     // returning from the Stop click. This keeps the queue and composer state
@@ -2090,8 +2083,10 @@
     }, 75);
   }
 
-  function assertAssistantNotStopped() {
-    if (stopRequested) throw Object.assign(new Error('Response stopped.'), { name: 'AbortError', code: 'OVYX_NATIVE_AI_STOPPED' });
+  function assertAssistantNotStopped(requestId) {
+    if (stopRequested || (Number.isFinite(requestId) && activeAssistantRequestId !== requestId)) {
+      throw Object.assign(new Error('Response stopped.'), { name: 'AbortError', code: 'OVYX_NATIVE_AI_STOPPED' });
+    }
   }
 
   const ASSISTANT_ACTIVITY_LABELS = Object.freeze({
@@ -3133,7 +3128,7 @@
     const needsWorkspaceInspection = /(?:\b(?:my|this|current|active)\s+project\b|\bworkspace\b|\b(?:broken|fix|repair|debug|diagnos|inspect|undo|restore)\b|\bfind why\b|\bcheck whether (?:the )?fix\b|\b(?:search|find|look for|locate|trace|study|investigate)\b.{0,80}\b(?:project|file|source|code|component|function|class|selector|setting|reference|implementation|usage|logic|feature|workspace)\b)/i.test(prompt);
     try {
       const contextResult = await resolveWorkspaceContext();
-      assertAssistantNotStopped();
+      assertAssistantNotStopped(requestId);
       const context = contextResult.context;
       const activeProjectId = String(context?.activeProject?.id || window.KernelState?.activeProject?.id || window.ProjectStore?.current?.id || '');
       setAssistantActivityStage(activeProjectId ? 'inspecting' : 'thinking',
@@ -3146,13 +3141,13 @@
           operation: 'snapshot',
           ...(activeProjectId ? { projectId: activeProjectId } : {}),
         });
-        assertAssistantNotStopped();
+        assertAssistantNotStopped(requestId);
         const shouldDiagnose = /\b(diagnos|debug|broken|bug|repair|fix|not working|doesn.?t work|inspect|malfunction|error)\b/i.test(prompt);
         const serverProjectId = String(serverWorkspace?.activeProject?.id || '');
         if (shouldDiagnose && serverProjectId) {
           setAssistantActivityStage('diagnosing', 'Checking the saved project for structural issues and source-level problems…');
           const diagnosticResult = await workspaceToolRequest({ operation: 'diagnose', projectId: serverProjectId });
-          assertAssistantNotStopped();
+          assertAssistantNotStopped(requestId);
           serverDiagnostics = diagnosticResult.diagnostics || null;
         }
       } catch (error) {
@@ -3216,7 +3211,7 @@
       // The model cannot invoke writes directly: workspace_patch still goes through
       // the explicit human preview/approval flow in runActions().
       while (toolRounds < 4) {
-        assertAssistantNotStopped();
+        assertAssistantNotStopped(requestId);
         const streamView = createNativeAssistantStream(bot, pendingThinkingRow);
         pendingThinkingRow = null;
         try {
@@ -3236,7 +3231,7 @@
             onToken: streamView.onToken,
           });
           await streamView.finish(result.text);
-          assertAssistantNotStopped();
+          assertAssistantNotStopped(requestId);
         } catch (streamError) {
           // A user Stop must not wait for the word-paced renderer to drain a
           // transcript. Close it synchronously from the rejection continuation
@@ -3303,7 +3298,7 @@
         setAssistantActivityStage(primaryActivity?.stage || 'inspecting', activityMessage);
         setWorkspaceTaskStatus('running', activityMessage);
         const outcomes = await Promise.all(distinctActions.map(executeWorkspaceReadAction));
-        assertAssistantNotStopped();
+        assertAssistantNotStopped(requestId);
         toolCallCount += distinctActions.length;
         outcomes.forEach((outcome, index) => recordAssistantActivity(describeWorkspaceToolOutcome(distinctActions[index], outcome)));
         workspaceToolResults.push(...outcomes);
@@ -3322,7 +3317,7 @@
       // unsupported diagnosis or proceeding with an ungrounded edit.
       if (!result) {
         setAssistantActivityStage('thinking', 'Reviewing the collected evidence and preparing a grounded answer…');
-        assertAssistantNotStopped();
+        assertAssistantNotStopped(requestId);
         const streamView = createNativeAssistantStream(bot);
         try {
           result = await nativeGenerate({
@@ -3344,7 +3339,7 @@
             onToken: streamView.onToken,
           });
           await streamView.finish(result.text);
-          assertAssistantNotStopped();
+          assertAssistantNotStopped(requestId);
         } catch (streamError) {
           // A user Stop must not wait for the word-paced renderer to drain a
           // transcript. Close it synchronously from the rejection continuation
@@ -3390,7 +3385,7 @@
         setWorkspaceTaskStatus(serverWorkspace?.activeProject?.id ? 'inspected' : (context?.activeProject?.id ? 'local' : 'details'),
           serverWorkspace?.activeProject?.id ? 'Workspace inspection completed; the assistant response is ready.' : 'Response completed using the available context; check whether additional project details are needed.');
       }
-      assertAssistantNotStopped();
+      assertAssistantNotStopped(requestId);
       assistantActionPhase = true;
       syncNativeComposerState();
       await runActions(result.actions);
@@ -3399,7 +3394,8 @@
         pendingThinkingRow.remove();
         pendingThinkingRow = null;
       }
-      const userStoppedRequest = stopRequested || error?.code === 'OVYX_NATIVE_AI_STOPPED' || error?.name === 'AbortError';
+      const userStoppedRequest = stopRequested || activeAssistantRequestId !== requestId ||
+        error?.code === 'OVYX_NATIVE_AI_STOPPED' || error?.name === 'AbortError';
       const ownsRequest = activeAssistantRequestId === requestId;
       // A stopped or superseded request must not overwrite the status or
       // transcript belonging to a newer request.
