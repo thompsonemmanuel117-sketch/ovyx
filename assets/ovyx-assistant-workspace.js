@@ -11,8 +11,7 @@
     const key = String(id || '');
     const activePanel = panel();
     if (key && key !== 'kernel-brain-bot-panel' && activePanel) {
-      const scoped = activePanel.querySelector('#' + (window.CSS?.escape ? CSS.escape(key) : key.replace(/[^a-zA-Z0-9_-]/g, '\\\\  const $ = id => document.getElementById(id);
-  const panel = () => $('kernel-brain-bot-panel');')));
+      const scoped = Array.from(activePanel.querySelectorAll('[id]')).find(node => node.id === key);
       if (scoped) return scoped;
     }
     return document.getElementById(key);
