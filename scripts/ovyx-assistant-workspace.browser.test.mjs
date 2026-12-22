@@ -1120,8 +1120,8 @@ try {
       const send = document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-send]');
       return input?.value === 'Show me a streamed answer' && send && !send.disabled;
     }, null, { polling: 100, timeout: 12000 });
-    assert.equal(await streamSend.isVisible(), true, '[' + item.pr + '] recovered Send control must remain visible.');
-    assert.equal(await streamSend.isDisabled(), false, '[' + item.pr + '] recovered Send control must be enabled for the next prompt.');
+    assert.equal(await streamSend.isVisible(), true, '[' + target.name + '] recovered Send control must remain visible.');
+    assert.equal(await streamSend.isDisabled(), false, '[' + target.name + '] recovered Send control must be enabled for the next prompt.');
     // Dispatch the real DOM click event after checking enabled state. Playwright's
     // stability wait can hang on the composer's continuous micro-motion styles.
     await streamSend.evaluate(button => button.click());
