@@ -55,7 +55,7 @@ assert.match(sendHandler, /syncNativeComposerState/,
 assert.match(stopHandler, /setTimeout\(\(\) => \{[\s\S]*controller\?\.abort\('Stopped by user'\)[\s\S]*\}, 50\)/,
   'Stop must restore the composer synchronously and abort the request in a later task.');
 assert.ok(runtime.includes("controller?.abort('Stopped by user')"));
-assert.equal((runtime.match(/await streamView\.finish\(result\.text\);\s*assertAssistantNotStopped\(\);/g) || []).length, 2,
+assert.equal((runtime.match(/await streamView\.finish\(result\.text\);\s*assertAssistantNotStopped\(requestId\);/g) || []).length, 2,
   'A stopped response must not proceed into workspace actions after its visible stream is cancelled.');
 assert.equal((runtime.match(/if \(stopRequested\) streamView\.cancel\('Response stopped\.'\)/g) || []).length, 2,
   'Both native Assistant streaming loops must cancel the paced renderer immediately when the user stops.');
