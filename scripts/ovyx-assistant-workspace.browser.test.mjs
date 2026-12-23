@@ -1151,29 +1151,44 @@ try {
       window.__ovyxAssistantSendIconBeforeInput = button.firstElementChild;
     });
     const recoveredInput = page.locator('#kernel-brain-bot-panel #bot-chat-input');
-    const recoveredSend = page.locator('#kernel-brain-bot-panel [data-ovyx-native-send]');
     await recoveredInput.fill('Show me a streamed answer');
     await page.waitForFunction(() => {
       const button = document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-send]');
       return !!button && window.__ovyxAssistantSendIconBeforeInput === button.firstElementChild;
     }, null, { polling: 100, timeout: 3000 });
-    // The native composer coalesces input sizing/state updates through RAF.
-    // Flush a final input event and wait for its real enabled state before send.
-    await streamComposer.dispatchEvent('input');
+    // Flush the composer input state, then verify and click the same live Send
+    // node in one browser task. The panel may reconcile the button between
+    // separate Playwright locator calls while Stop cleanup settles.
+    await page.evaluate(() => {
+      const input = document.querySelector('#kernel-brain-bot-panel #bot-chat-input');
+      input?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
     await page.waitForFunction(() => {
       const input = document.querySelector('#kernel-brain-bot-panel #bot-chat-input');
       const send = document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-send]');
-      return input?.value === 'Show me a streamed answer' && send && !send.disabled;
+      return input?.value === 'Show me a streamed answer' && send?.isConnected && !send.disabled;
     }, null, { polling: 100, timeout: 12000 });
-    assert.equal(await recoveredSend.isVisible(), true, '[' + target.name + '] recovered Send control must remain visible.');
-    assert.equal(await recoveredSend.isDisabled(), false, '[' + target.name + '] recovered Send control must be enabled for the next prompt.');
-    // Dispatch the real DOM click event after checking enabled state. Playwright's
-    // stability wait can hang on the composer's continuous micro-motion styles.
-    await page.evaluate(() => {
-      const button = document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-send]');
-      if (!button?.isConnected || button.disabled) throw new Error('Assistant Send control did not become enabled after Stop recovery.');
+    const recoveryClick = await page.evaluate(() => {
+      const root = document.getElementById('kernel-brain-bot-panel');
+      const button = root?.querySelector('[data-ovyx-native-send]');
+      const style = button ? getComputedStyle(button) : null;
+      const rect = button?.getBoundingClientRect();
+      const state = {
+        connected: !!button?.isConnected,
+        visible: !!button && !button.hidden && style?.display !== 'none' &&
+          style?.visibility !== 'hidden' && !!rect?.width && !!rect?.height,
+        disabled: button?.disabled ?? true,
+        ariaLabel: button?.getAttribute('aria-label') ?? null,
+      };
+      if (!state.connected || !state.visible || state.disabled) {
+        throw new Error('Assistant Send control did not become ready after Stop recovery: ' + JSON.stringify(state));
+      }
       button.click();
+      return state;
     });
+    assert.equal(recoveryClick.connected, true, '[' + target.name + '] recovered Send control must remain connected.');
+    assert.equal(recoveryClick.visible, true, '[' + target.name + '] recovered Send control must remain visible.');
+    assert.equal(recoveryClick.disabled, false, '[' + target.name + '] recovered Send control must be enabled for the next prompt.');
     const streamedAnswer = panel.locator('#bot-chat-history .ovyx-native-message.is-assistant').filter({ hasText: 'The Assistant is streaming live.' }).last();
     try {
       await streamedAnswer.waitFor({ state: 'visible', timeout: 12000 });
