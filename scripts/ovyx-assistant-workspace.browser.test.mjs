@@ -1139,7 +1139,14 @@ try {
       return !!panel?.isConnected && !!input?.isConnected && !input.disabled &&
         !input.readOnly && !send?.hasAttribute('aria-busy') && stop?.hidden === true;
     }, null, { timeout: 8000 });
+    await streamSend.evaluate(button => {
+      window.__ovyxAssistantSendIconBeforeInput = button.firstElementChild;
+    });
     await streamComposer.fill('Show me a streamed answer');
+    await page.waitForFunction(() => {
+      const button = document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-send]');
+      return !!button && window.__ovyxAssistantSendIconBeforeInput === button.firstElementChild;
+    }, null, { polling: 100, timeout: 3000 });
     // The native composer coalesces input sizing/state updates through RAF.
     // Flush a final input event and wait for its real enabled state before send.
     await streamComposer.dispatchEvent('input');
