@@ -61,8 +61,8 @@ assert.match(sendHandler, /finally/);
 assert.match(sendHandler, /busy\s*=\s*false/);
 assert.match(sendHandler, /syncNativeComposerState/,
   'The request finally block must release the busy lock and restore the live composer after Stop cleanup.');
-assert.match(stopHandler, /setTimeout\(\(\) => \{[\s\S]*controller\?\.abort\('Stopped by user'\)[\s\S]*\}, 50\)/,
-  'Stop must restore the composer synchronously and abort the request in a later task.');
+assert.match(stopHandler, /setTimeout\(\(\) => \{[\s\S]*activeStream\?\.cancel\('Response stopped\.'\)[\s\S]*controller\.abort\('Stopped by user'\)[\s\S]*\}, 50\)/,
+  'Stop must cancel any pending word-paced transcript render and abort the network request in a later task.');
 assert.ok(runtime.includes("controller?.abort('Stopped by user')"));
 assert.equal((runtime.match(/await streamView\.finish\(result\.text\);\s*assertAssistantNotStopped\(requestId\);/g) || []).length, 2,
   'A stopped response must not proceed into workspace actions after its visible stream is cancelled.');
