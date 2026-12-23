@@ -101,10 +101,29 @@ try {
       W.liveAiActive = false;
       window.__ovyxPresentationRequest = W.callAI({ mode: 'ask', prompt: 'Check response activity.' }, W.requestEpoch).catch(error => { if (error?.name === 'AbortError') return { aborted: true }; throw error; });
     });
-    await page.waitForFunction(() => {
-      const activity = document.querySelector('#ws-agent-thread [data-ovyx-activity]');
-      return activity?.textContent === 'Generating changes';
-    }, null, { timeout: 10000 });
+    try {
+      await page.waitForFunction(() => {
+        const W = window.WebStudio;
+        return W?.liveAiActive === true && W?.__ovyxActivityStage === 'generating';
+      }, null, { timeout: 10000 });
+    } catch (error) {
+      const state = await page.evaluate(() => {
+        const W = window.WebStudio;
+        const activity = document.querySelector('#ws-agent-thread [data-ovyx-activity]');
+        return {
+          activeView: window.KernelState?.activeView,
+          bound: W?.__ovyxResponsePresentationBound,
+          stageWrapper: W?.callAI?.__ovyxStageWrapped,
+          liveAiActive: W?.liveAiActive,
+          activityStage: W?.__ovyxActivityStage,
+          pendingBuild: W?.pendingBuild,
+          activityText: activity?.textContent || null,
+          activityDisplay: activity ? getComputedStyle(activity).display : null,
+          requestStarted: typeof window.__ovyxResolvePresentationRequest === 'function'
+        };
+      });
+      throw new Error('Web Studio did not enter its generating lifecycle stage: ' + JSON.stringify(state) + ' (' + error.message + ')');
+    }
     await page.evaluate(() => window.__ovyxResolvePresentationRequest?.({ message: 'The request completed.' }));
     await page.evaluate(async () => { await window.__ovyxPresentationRequest; });
     await page.evaluate(() => {
