@@ -1066,7 +1066,11 @@ try {
     }
     console.log('[' + target.name + '] Stop stage: verifying composer cleanup.');
     try {
-      await panel.locator('[data-ovyx-native-send]:not([aria-busy])').waitFor({ state: 'attached', timeout: 12000 });
+      await page.waitForFunction(() => {
+        const livePanel = document.getElementById('kernel-brain-bot-panel');
+        const liveSend = livePanel?.querySelector('[data-ovyx-native-send]');
+        return !!liveSend?.isConnected && !liveSend.hasAttribute('aria-busy');
+      }, null, { polling: 100, timeout: 12000 });
     } catch (error) {
       const stopDiagnostic = await page.evaluate(() => ({
         sendExists: !!document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-send]'),
