@@ -3237,7 +3237,7 @@
         const streamView = createNativeAssistantStream(bot, pendingThinkingRow);
         pendingThinkingRow = null;
         try {
-          result = await nativeGenerate({
+          result = await awaitAssistantRequest(requestId, nativeGenerate({
             mode: 'workspace-copilot-native',
             prompt,
             messages: roundMessages,
@@ -3251,7 +3251,7 @@
             stream: true,
             signal: activeAssistantAbortController?.signal,
             onToken: streamView.onToken,
-          });
+          }));
           await streamView.finish(result.text);
           assertAssistantNotStopped(requestId);
         } catch (streamError) {
@@ -3342,7 +3342,7 @@
         assertAssistantNotStopped(requestId);
         const streamView = createNativeAssistantStream(bot);
         try {
-          result = await nativeGenerate({
+          result = await awaitAssistantRequest(requestId, nativeGenerate({
             mode: 'workspace-copilot-native',
             prompt,
             messages: [
@@ -3359,7 +3359,7 @@
             stream: true,
             signal: activeAssistantAbortController?.signal,
             onToken: streamView.onToken,
-          });
+          }));
           await streamView.finish(result.text);
           assertAssistantNotStopped(requestId);
         } catch (streamError) {
