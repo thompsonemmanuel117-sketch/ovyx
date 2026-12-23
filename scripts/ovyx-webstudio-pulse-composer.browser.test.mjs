@@ -107,7 +107,7 @@ try {
       // The private route authority is a lower-level guard, not the view switch.
       const navigate = window.switchView || window.Router?.go;
       if (typeof navigate !== 'function') throw new Error('OVYX workspace navigation is unavailable.');
-      navigate('webstudio');
+      await Promise.resolve(navigate('webstudio'));
       document.body.classList.add('ovyx-webstudio-active');
     });
     await page.waitForFunction(
