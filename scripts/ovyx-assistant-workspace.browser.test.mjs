@@ -1218,14 +1218,23 @@ try {
     assert.ok(activityText.toLowerCase().includes('read src/menu.js completely') || activityText.toLowerCase().includes('read src\\menu.js completely'), '[' + target.name + '] internal activity data must retain the source-read outcome');
     assert.match(activityText, /Response ready/i, '[' + target.name + '] internal activity data must retain the completed response state');
 
+    const ownedProjectWorkflow = workspaceCalls.slice(0, 6);
     assert.deepEqual(
-      workspaceCalls.map(call => call.operation),
+      ownedProjectWorkflow.map(call => call.operation),
       ['snapshot', 'diagnose', 'search', 'read_file', 'prepare_patch', 'apply_patch'],
       `[${target.name}] the assistant must execute the owned-project read and approved-write workflow in order`,
     );
-    assert.equal(workspaceCalls.at(-1).confirm, true, `[${target.name}] apply_patch must carry explicit approval`);
-    assert.equal(workspaceCalls.at(-1).expectedUpdateTime, 'revision-1', `[${target.name}] write must be tied to the preview revision`);
-    assert.equal(aiPayloads.length, 3, `[${target.name}] the native model should reason again after search findings and source contents are returned`);
+    // The two streaming regression prompts also run the normal workspace
+    // context/snapshot preflight. Keep those calls separate from the six-step
+    // source-edit workflow instead of treating valid follow-up snapshots as
+    // unexpected extra project operations.
+    const streamContextCalls = workspaceCalls.slice(6);
+    assert.ok(streamContextCalls.length <= 4 && streamContextCalls.every(call => call.operation === 'snapshot'),
+      `[${target.name}] follow-up streaming requests may perform bounded read-only workspace snapshots only: ${JSON.stringify(streamContextCalls.map(call => call.operation))}`);
+    const approvedPatch = ownedProjectWorkflow.find(call => call.operation === 'apply_patch');
+    assert.equal(approvedPatch?.confirm, true, `[${target.name}] apply_patch must carry explicit approval`);
+    assert.equal(approvedPatch?.expectedUpdateTime, 'revision-1', `[${target.name}] write must be tied to the preview revision`);
+    assert.equal(aiPayloads.length, 5, `[${target.name}] the three-step agent workflow and two streaming requests must all reach the native model`);
     const attachedReferenceContext = aiPayloads[0]?.context?.userAttachments || [];
     assert.equal(attachedReferenceContext.length, 2, '[' + target.name + '] submitted AI request must carry both selected file references.');
     assert.equal(attachedReferenceContext[0]?.name, 'assistant-reference.md', '[' + target.name + '] extracted text should keep its original filename.');
