@@ -40,8 +40,8 @@ assert.match(runtime, /function createNativeWordStream/);
 assert.match(runtime, /setTimeout\(flushOne, 25\)/);
 assert.match(runtime, /const MAX_ASSISTANT_QUEUE = 8/);
 assert.match(runtime, /function stopAssistant\(/);
-assert.match(runtime, /setTimeout\(\(\) => \{[\s\S]*controller\?\.abort\('Stopped by user'\)[\s\S]*\}, 50\)/,
-  'Stop must defer AbortController listeners until after the click event has returned.');
+assert.match(runtime, /setTimeout\(\(\) => \{[\s\S]*activeStream\?\.cancel\('Response stopped\.'\)[\s\S]*controller\.abort\('Stopped by user'\)[\s\S]*\}, 50\)/,
+  'Stop must cancel the paced renderer and defer AbortController listeners until after the click event has returned.');
 assert.match(runtime, /const callerAbortPromise = callerSignal \? new Promise/);
 assert.match(runtime, /Promise\.race\(\[promise, callerAbortPromise\]\)/);
 assert.match(runtime, /withCallerAbort\(reader\.read\(\)\)/);
