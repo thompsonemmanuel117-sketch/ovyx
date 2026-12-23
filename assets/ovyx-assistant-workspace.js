@@ -2055,35 +2055,15 @@
       liveSend.title = 'Send message';
     }
 
-    // Let the Stop click and its immediate browser assertions complete before
-    // aborting fetch. Abort listeners and stream readers then settle separately.
-    setTimeout(() => {
-      // The network request can finish before the word-paced transcript renderer
-      // drains its pending text. In that state aborting the fetch does nothing:
-      // send() is waiting on streamView.finish(). Cancel the renderer as well so
-      // its finish promise resolves immediately and the owning send() reaches
-      // finally to release the busy lock. This is idempotent with the stream-error
-      // cleanup path and does not start a second request.
-      try { activeStream?.cancel('Response stopped.'); } catch (_) {}
-      try {
-        if (controller && !controller.signal.aborted) controller.abort('Stopped by user');
-      } catch (_) {}
-    }, 50);
+    // Cancel the local word-paced renderer immediately, after the Stop state
+    // is committed. This is synchronous and does not invoke fetch abort listeners.
+    // It also settles any outstanding renderer finish promise so send() can reach
+    // its owning finally block without waiting for another animation/timer frame.
+    try { activeStream?.cancel('Response stopped.'); } catch (_) {}
 
-    // Keep the request identity, busy lock, controller and stopRequested flag
-    // intact until the owning send() reaches finally. Unlocking here lets a new
-    // request overlap the old fetch/reader cleanup and race the shared stream
-    // state. The input may accept the next draft, but Send stays disabled while
-    // stopping; the owner's finally block clears the lock and resyncs the live UI.
-    try {
-      if (liveInput) liveInput.disabled = false;
-      syncNativeComposerState();
-      liveInput?.focus();
-    } catch (_) {}
-
-    // Queue rows are cheap local DOM state, so mark them cancelled before
-    // returning from the Stop click. This keeps the queue and composer state
-    // atomic for the next task without invoking abort listeners or a full render.
+    // Mark queued rows before aborting the network request. Keep the request lock
+    // owned by send() until its finally block releases it; do not focus or run
+    // repeated composer synchronization from inside the Stop event.
     const cancelled = assistantQueue.splice(0);
     const historyRoot = $('bot-chat-history');
     cancelledAssistantQueueRows = Array.from(new Set([
@@ -2091,10 +2071,19 @@
       ...Array.from(historyRoot?.querySelectorAll('.ovyx-native-message.is-queued') || []),
     ]));
     preserveCancelledAssistantQueueRows();
-    // Rebind composer synchronization to the current live input after any
-    // in-flight panel remount. The input listener keeps Send enabled as the
-    // user types the next prompt, without relying on stale node references.
-    syncNativeComposerState();
+
+    try {
+      if (liveInput) liveInput.disabled = false;
+      syncNativeComposerState();
+    } catch (_) {}
+
+    // Abort after the click dispatch has completed, without relying on a
+    // throttled 50ms timer. The owner still performs the authoritative cleanup.
+    queueMicrotask(() => {
+      try {
+        if (controller && !controller.signal.aborted) controller.abort('Stopped by user');
+      } catch (_) {}
+    });
     setTimeout(() => {
       responseToast('Stopped the current response and cleared queued messages.', 'info');
     }, 75);
