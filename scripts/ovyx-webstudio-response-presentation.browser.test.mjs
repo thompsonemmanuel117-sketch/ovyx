@@ -104,7 +104,7 @@ try {
     try {
       await page.waitForFunction(() => {
         const W = window.WebStudio;
-        return W?.liveAiActive === true && W?.__ovyxActivityStage === 'generating';
+        return W?.__ovyxActivityStage === 'generating' && typeof window.__ovyxResolvePresentationRequest === 'function';
       }, null, { timeout: 10000 });
     } catch (error) {
       const state = await page.evaluate(() => {
