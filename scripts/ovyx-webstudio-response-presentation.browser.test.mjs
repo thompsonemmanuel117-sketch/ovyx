@@ -188,10 +188,10 @@ try {
       window.__ovyxStreamPaintMessageId = message.id;
       W.updateMessage(message.id, 'OVYX is progressively streaming this answer.', { streaming: true });
     });
-    await page.waitForFunction(() => document.querySelector('#ws-agent-thread .ovyx-ws-msg.agent .ovyx-ws-msg-body')?.textContent.includes('progressively streaming'),
+    await page.waitForFunction(() => document.querySelector('#ws-agent-thread .ovyx-ws-msg.agent [data-ws-message-body]')?.textContent.includes('progressively streaming'),
       null, { timeout: 10000 });
     await page.evaluate(() => window.WebStudio.updateMessage(window.__ovyxStreamPaintMessageId, 'OVYX finished streaming this answer.', { streaming: false }));
-    assert.match(await page.locator('#ws-agent-thread .ovyx-ws-msg.agent .ovyx-ws-msg-body').last().innerText(), /finished streaming/,
+    assert.match(await page.locator('#ws-agent-thread .ovyx-ws-msg.agent [data-ws-message-body]').last().innerText(), /finished streaming/,
       '[' + target.name + '] the final non-streaming answer must replace the live text cleanly.');
 
 
