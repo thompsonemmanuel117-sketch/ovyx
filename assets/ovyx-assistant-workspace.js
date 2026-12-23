@@ -1305,10 +1305,6 @@
     // retain a duplicate legacy ID; a document-wide lookup would then sync the
     // wrong input and leave the visible Send button disabled after Stop.
     const input = p?.querySelector('#bot-chat-input') || (panel()?.querySelector('#bot-chat-input') || $('bot-chat-input'));
-    if (input && input.dataset.ovyxNativeComposerInputSync !== '1') {
-      input.dataset.ovyxNativeComposerInputSync = '1';
-      input.addEventListener('input', () => syncNativeComposerState());
-    }
     const sendButton = p?.querySelector('[data-ovyx-native-send]');
     const stopButton = p?.querySelector('[data-ovyx-native-stop]');
     const attachButton = p?.querySelector('[data-ovyx-native-attach]');
@@ -1322,7 +1318,17 @@
       sendButton.setAttribute('aria-disabled', String(sendButton.disabled));
       sendButton.setAttribute('aria-label', busy ? 'Queue message' : 'Send message');
       sendButton.title = busy ? 'Add message to queue' : 'Send message';
-      sendButton.innerHTML = '<i class="fa-solid fa-arrow-up" aria-hidden="true"></i>';
+      // Keep the native icon node stable during repeated composer syncs.
+      // Replacing identical button markup on every input event creates needless
+      // DOM churn while the streaming request is releasing its Stop lock.
+      const sendIcon = sendButton.firstElementChild;
+      if (sendButton.children.length !== 1 || !sendIcon || sendIcon.tagName !== 'I' ||
+          !sendIcon.classList.contains('fa-arrow-up') || sendIcon.getAttribute('aria-hidden') !== 'true') {
+        const icon = document.createElement('i');
+        icon.className = 'fa-solid fa-arrow-up';
+        icon.setAttribute('aria-hidden', 'true');
+        sendButton.replaceChildren(icon);
+      }
     }
     if (stopButton) {
       // Bind cancellation directly to the live Stop node as well as the
@@ -4067,11 +4073,9 @@
       input.addEventListener('keyup', event => event.stopPropagation());
       input.addEventListener('keypress', event => event.stopPropagation());
       input.addEventListener('input', () => {
-        // Keep the Send/Queue state synchronous with the actual input value.
-        // requestAnimationFrame is only for layout work; it may be delayed while
-        // the browser is recovering from an aborted stream or a viewport change.
-        syncNativeComposerState();
-        // Coalesce rapid keystrokes into one layout measurement per frame.
+        // The document-level capture listener owns synchronous Send/Queue state
+        // for both the current composer and any remounted input. This listener
+        // only coalesces textarea layout measurement into one frame.
         if (composerResizeFrame) return;
         const resizeComposer = () => {
           composerResizeFrame = 0;
@@ -4082,7 +4086,6 @@
           const nextHeight = Math.max(42, Math.min(input.scrollHeight || 42, maxHeight));
           if (input.style.height !== nextHeight + 'px') input.style.height = nextHeight + 'px';
           input.style.overflowY = input.scrollHeight > maxHeight + 1 ? 'auto' : 'hidden';
-          syncNativeComposerState();
         };
         if (typeof window.requestAnimationFrame === 'function') {
           composerResizeFrame = window.requestAnimationFrame(resizeComposer);
