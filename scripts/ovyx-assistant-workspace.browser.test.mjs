@@ -1175,7 +1175,35 @@ try {
       button.click();
     });
     const streamedAnswer = panel.locator('#bot-chat-history .ovyx-native-message.is-assistant').filter({ hasText: 'The Assistant is streaming live.' }).last();
-    await streamedAnswer.waitFor({ state: 'visible', timeout: 12000 });
+    try {
+      await streamedAnswer.waitFor({ state: 'visible', timeout: 12000 });
+    } catch (error) {
+      const followUpStreamDiagnostic = await page.evaluate(() => {
+        const root = document.getElementById('kernel-brain-bot-panel');
+        const input = root?.querySelector('#bot-chat-input');
+        const send = root?.querySelector('[data-ovyx-native-send]');
+        const stop = root?.querySelector('[data-ovyx-native-stop]');
+        return {
+          inputValue: input?.value ?? null,
+          inputDisabled: input?.disabled ?? null,
+          sendDisabled: send?.disabled ?? null,
+          sendBusy: send?.getAttribute('aria-busy') ?? null,
+          sendLabel: send?.getAttribute('aria-label') ?? null,
+          stopHidden: stop?.hidden ?? null,
+          messages: Array.from(root?.querySelectorAll('#bot-chat-history .ovyx-native-message') || []).slice(-8).map(node => ({
+            classes: node.className,
+            text: String(node.textContent || '').slice(0, 180),
+          })),
+          activity: root?.querySelector('.ovyx-native-activity')?.innerText || '',
+        };
+      }).catch(diagnosticError => ({ diagnosticError: String(diagnosticError?.message || diagnosticError) }));
+      console.error('[' + target.name + '] Follow-up stream recovery diagnostic: ' + JSON.stringify({
+        streamRequestCount,
+        aiCalls: aiPayloads.map(payload => ({ prompt: String(payload.prompt || '').slice(0, 120), stream: payload.stream === true })),
+        followUpStreamDiagnostic,
+      }));
+      throw error;
+    }
     assert.equal(aiPayloads.at(-1)?.stream, true, '[' + target.name + '] native Assistant requests must opt into SSE streaming.');
     assert.equal(await streamedAnswer.locator('.ovyx-native-stream-cursor').count(), 0,
       '[' + target.name + '] completed assistant messages must remove the streaming cursor.');
