@@ -2069,9 +2069,15 @@
     // Let the Stop click and its immediate browser assertions complete before
     // aborting fetch. Abort listeners and stream readers then settle separately.
     setTimeout(() => {
+      // The network request can finish before the word-paced transcript renderer
+      // drains its pending text. In that state aborting the fetch does nothing:
+      // send() is waiting on streamView.finish(). Cancel the renderer as well so
+      // its finish promise resolves immediately and the owning send() reaches
+      // finally to release the busy lock. This is idempotent with the stream-error
+      // cleanup path and does not start a second request.
+      try { activeStream?.cancel('Response stopped.'); } catch (_) {}
       try {
-        if (controller && !controller.signal.aborted) controller?.abort('Stopped by user');
-        else if (!controller) activeStream?.cancel('Response stopped.');
+        if (controller && !controller.signal.aborted) controller.abort('Stopped by user');
       } catch (_) {}
     }, 50);
 
