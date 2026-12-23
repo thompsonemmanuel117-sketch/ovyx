@@ -124,10 +124,8 @@ try {
       });
       throw new Error('Web Studio did not enter its generating lifecycle stage: ' + JSON.stringify(state) + ' (' + error.message + ')');
     }
-    const activity = page.locator('#ws-agent-thread [data-ovyx-activity]');
-    await activity.waitFor({ state: 'attached', timeout: 10000 });
-    assert.equal(await activity.textContent(), 'Generating changes',
-      '[' + target.name + '] the internal activity state must retain the accurate generating stage even though activity is hidden from the customer transcript.');
+    assert.equal(await page.locator('#ws-agent-thread [data-ovyx-activity]').count(), 0,
+      '[' + target.name + '] generating state must remain internal and must not render a customer-facing activity card.');
     await page.evaluate(() => window.__ovyxResolvePresentationRequest?.({ message: 'The request completed.' }));
     await page.evaluate(async () => { await window.__ovyxPresentationRequest; });
     await page.evaluate(() => {
