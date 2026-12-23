@@ -1087,7 +1087,35 @@ try {
 
     // Stop cancels generation and queued prompts; it must leave the already-open
     // Assistant workspace available for the next message without reopening it.
-    await panel.locator('#bot-chat-input').waitFor({ state: 'visible', timeout: 5000 });
+    try {
+      await panel.locator('#bot-chat-input').waitFor({ state: 'visible', timeout: 5000 });
+    } catch (error) {
+      const composerVisibilityDiagnostic = await page.evaluate(() => {
+        const root = document.getElementById('kernel-brain-bot-panel');
+        const input = root?.querySelector('#bot-chat-input');
+        const footer = input?.closest('footer') || input?.parentElement?.parentElement;
+        const describe = node => {
+          if (!node) return null;
+          const style = window.getComputedStyle(node);
+          const rect = node.getBoundingClientRect();
+          return {
+            tag: node.tagName, id: node.id || '', className: typeof node.className === 'string' ? node.className : '',
+            connected: node.isConnected, hidden: !!node.hidden, disabled: !!node.disabled,
+            display: style.display, visibility: style.visibility, opacity: style.opacity,
+            width: Math.round(rect.width), height: Math.round(rect.height),
+            parent: node.parentElement ? node.parentElement.tagName + '.' + String(node.parentElement.className || '') : null,
+          };
+        };
+        return {
+          activeView: window.KernelState?.activeView || null,
+          panel: describe(root), input: describe(input), footer: describe(footer),
+          inputMatches: root ? root.querySelectorAll('#bot-chat-input').length : 0,
+          panelHtmlTail: root?.innerHTML?.slice(-1800) || null,
+        };
+      }).catch(diagnosticError => ({ diagnosticError: String(diagnosticError?.message || diagnosticError) }));
+      console.error('[' + target.name + '] Stop recovery visibility diagnostic: ' + JSON.stringify(composerVisibilityDiagnostic));
+      throw error;
+    }
     const recoveredComposer = await page.evaluate(() => {
       const panel = document.getElementById('kernel-brain-bot-panel');
       const input = panel?.querySelector('#bot-chat-input');
