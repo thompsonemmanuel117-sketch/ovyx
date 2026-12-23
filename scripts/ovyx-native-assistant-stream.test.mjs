@@ -40,7 +40,7 @@ assert.match(runtime, /function createNativeWordStream/);
 assert.match(runtime, /setTimeout\(flushOne, 25\)/);
 assert.match(runtime, /const MAX_ASSISTANT_QUEUE = 8/);
 assert.match(runtime, /function stopAssistant\(/);
-assert.match(runtime, /setTimeout\(\(\) => \{[\s\S]*activeStream\?\.cancel\('Response stopped\.'\)[\s\S]*controller\.abort\('Stopped by user'\)[\s\S]*\}, 50\)/,
+assert.match(runtime, /activeStream\?\.cancel\('Response stopped\.'\)[\s\S]*queueMicrotask\(\(\) => \{[\s\S]*controller\.abort\('Stopped by user'\)[\s\S]*\}\)/,
   'Stop must cancel the paced renderer and defer AbortController listeners until after the click event has returned.');
 assert.match(runtime, /const callerAbortPromise = callerSignal \? new Promise/);
 assert.match(runtime, /Promise\.race\(\[promise, callerAbortPromise\]\)/);
@@ -61,7 +61,7 @@ assert.match(sendHandler, /finally/);
 assert.match(sendHandler, /busy\s*=\s*false/);
 assert.match(sendHandler, /syncNativeComposerState/,
   'The request finally block must release the busy lock and restore the live composer after Stop cleanup.');
-assert.match(stopHandler, /setTimeout\(\(\) => \{[\s\S]*activeStream\?\.cancel\('Response stopped\.'\)[\s\S]*controller\.abort\('Stopped by user'\)[\s\S]*\}, 50\)/,
+assert.match(stopHandler, /activeStream\?\.cancel\('Response stopped\.'\)[\s\S]*queueMicrotask\(\(\) => \{[\s\S]*controller\.abort\('Stopped by user'\)[\s\S]*\}\)/,
   'Stop must cancel any pending word-paced transcript render and abort the network request in a later task.');
 assert.ok(runtime.includes("controller.abort('Stopped by user')"));
 assert.equal((runtime.match(/await streamView\.finish\(result\.text\);\s*assertAssistantNotStopped\(requestId\);/g) || []).length, 2,
