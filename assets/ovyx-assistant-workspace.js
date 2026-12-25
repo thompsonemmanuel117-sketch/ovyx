@@ -3466,7 +3466,11 @@
           const root = $('bot-chat-history');
           if (root) root.scrollTop = root.scrollHeight;
         } catch (_) {}
-        if (!wasStopped && assistantQueue.length) {
+        // Stop clears prompts that were queued before the user cancelled.
+        // A fresh prompt submitted while the stopped request is unwinding is a
+        // new action, not part of that cancelled batch; drain it after this
+        // request releases its lock so it cannot remain stranded in the queue.
+        if (assistantQueue.length) {
           const nextQueued = assistantQueue.shift();
           setTimeout(() => { void send(nextQueued); }, 0);
         }
