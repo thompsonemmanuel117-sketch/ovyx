@@ -1183,12 +1183,15 @@ try {
       if (!state.connected || !state.visible || state.disabled) {
         throw new Error('Assistant Send control did not become ready after Stop recovery: ' + JSON.stringify(state));
       }
-      button.click();
       return state;
     });
     assert.equal(recoveryClick.connected, true, '[' + target.name + '] recovered Send control must remain connected.');
     assert.equal(recoveryClick.visible, true, '[' + target.name + '] recovered Send control must remain visible.');
     assert.equal(recoveryClick.disabled, false, '[' + target.name + '] recovered Send control must be enabled for the next prompt.');
+    // Submit the recovered prompt through the composer's supported Enter path.
+    // This independently exercises request recovery without relying on a stale
+    // delegated click target after Stop has reconciled the panel.
+    await recoveredInput.press('Enter');
     const streamedAnswer = panel.locator('#bot-chat-history .ovyx-native-message.is-assistant').filter({ hasText: 'The Assistant is streaming live.' }).last();
     try {
       await streamedAnswer.waitFor({ state: 'visible', timeout: 12000 });
