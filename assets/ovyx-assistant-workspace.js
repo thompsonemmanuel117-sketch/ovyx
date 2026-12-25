@@ -3167,7 +3167,14 @@
     setAssistantActivityStage('inspecting', 'Checking the active project, source inventory and current workspace context…');
     const needsWorkspaceInspection = /(?:\b(?:my|this|current|active)\s+project\b|\bworkspace\b|\b(?:broken|fix|repair|debug|diagnos|inspect|undo|restore)\b|\bfind why\b|\bcheck whether (?:the )?fix\b|\b(?:search|find|look for|locate|trace|study|investigate)\b.{0,80}\b(?:project|file|source|code|component|function|class|selector|setting|reference|implementation|usage|logic|feature|workspace)\b)/i.test(prompt);
     try {
-      const contextResult = await awaitAssistantRequest(requestId, resolveWorkspaceContext());
+      // Ordinary chat does not need a full project scan. Re-running the
+      // scanner for every general question adds avoidable work and can leave
+      // cancelled scans competing with the next request after Stop. Keep the
+      // lightweight local snapshot for chat; perform the bounded scan only
+      // when the prompt actually asks OVYX to inspect the workspace.
+      const contextResult = needsWorkspaceInspection
+        ? await awaitAssistantRequest(requestId, resolveWorkspaceContext())
+        : { context: localWorkspaceSnapshot(), limited: true };
       assertAssistantNotStopped(requestId);
       const context = contextResult.context;
       const activeProjectId = String(context?.activeProject?.id || window.KernelState?.activeProject?.id || window.ProjectStore?.current?.id || '');
@@ -3176,22 +3183,24 @@
       let serverWorkspace = null;
       let serverDiagnostics = null;
       let serverToolError = '';
-      try {
-        serverWorkspace = await awaitAssistantRequest(requestId, workspaceToolRequest({
-          operation: 'snapshot',
-          ...(activeProjectId ? { projectId: activeProjectId } : {}),
-        }));
-        assertAssistantNotStopped(requestId);
-        const shouldDiagnose = /\b(diagnos|debug|broken|bug|repair|fix|not working|doesn.?t work|inspect|malfunction|error)\b/i.test(prompt);
-        const serverProjectId = String(serverWorkspace?.activeProject?.id || '');
-        if (shouldDiagnose && serverProjectId) {
-          setAssistantActivityStage('diagnosing', 'Checking the saved project for structural issues and source-level problems…');
-          const diagnosticResult = await awaitAssistantRequest(requestId, workspaceToolRequest({ operation: 'diagnose', projectId: serverProjectId }));
+      if (needsWorkspaceInspection) {
+        try {
+          serverWorkspace = await awaitAssistantRequest(requestId, workspaceToolRequest({
+            operation: 'snapshot',
+            ...(activeProjectId ? { projectId: activeProjectId } : {}),
+          }));
           assertAssistantNotStopped(requestId);
-          serverDiagnostics = diagnosticResult.diagnostics || null;
+          const shouldDiagnose = /\b(diagnos|debug|broken|bug|repair|fix|not working|doesn.?t work|inspect|malfunction|error)\b/i.test(prompt);
+          const serverProjectId = String(serverWorkspace?.activeProject?.id || '');
+          if (shouldDiagnose && serverProjectId) {
+            setAssistantActivityStage('diagnosing', 'Checking the saved project for structural issues and source-level problems…');
+            const diagnosticResult = await awaitAssistantRequest(requestId, workspaceToolRequest({ operation: 'diagnose', projectId: serverProjectId }));
+            assertAssistantNotStopped(requestId);
+            serverDiagnostics = diagnosticResult.diagnostics || null;
+          }
+        } catch (error) {
+          serverToolError = String(error?.message || 'Saved workspace details are not available right now.');
         }
-      } catch (error) {
-        serverToolError = String(error?.message || 'Saved workspace details are not available right now.');
       }
       assertAssistantNotStopped(requestId);
       if (serverWorkspace?.activeProject?.id) {
