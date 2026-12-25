@@ -93,7 +93,7 @@ try {
         .filter(src => /\/assets\/ovyx-assistant-workspace\.js(?:\?|$)/.test(src))
     );
     assert.ok(assistantAssetSources.length, `[${target.name}] assistant workspace asset was not fetched`);
-    assert.ok(assistantAssetSources.some(src => /[?&]v=20261126-1(?:&|$)/.test(src)),
+    assert.ok(assistantAssetSources.some(src => /[?&]v=20261220-7(?:&|$)/.test(src)),
       `[${target.name}] the updated assistant runtime cache version was not loaded: ${assistantAssetSources.join(', ')}`);
     const assistantStyleSources = await page.evaluate(() =>
       performance.getEntriesByType('resource')
@@ -240,6 +240,7 @@ try {
       composerHintAbsent: !document.querySelector('#kernel-brain-bot-panel .ovyx-native-composer-hint'),
       conciseWelcome: document.querySelector('#bot-chat-history .ovyx-native-welcome-prompt')?.textContent === 'What can I help you with?',
       placeholder: document.getElementById('bot-chat-input')?.getAttribute('placeholder'),
+      stopButtonHidden: document.querySelector('[data-ovyx-native-stop]')?.hidden ?? null,
       composer: (() => {
         const root = document.querySelector('#kernel-brain-bot-panel .ovyx-native-composer');
         const width = selector => root?.querySelector(selector)?.getBoundingClientRect().width || 0;
@@ -261,6 +262,8 @@ try {
       '[' + target.name + '] empty chat must use one short welcome prompt instead of a long UX paragraph.');
     assert.equal(cleanChrome.placeholder, 'Message OVYX AI…',
       '[' + target.name + '] composer placeholder must be concise and conversational.');
+    assert.equal(cleanChrome.stopButtonHidden, true,
+      '[' + target.name + '] Stop control must be hidden while the Assistant is idle.');
     assert.equal(cleanChrome.composer.display, 'grid',
       '[' + target.name + '] composer must use the compact four-column layout.');
     assert.ok(cleanChrome.composer.height <= 82,
@@ -719,6 +722,9 @@ try {
     const repairedSource = "export function toggleMobileMenu(button, menu) { menu.hidden = !menu.hidden; button.setAttribute('aria-expanded', String(!menu.hidden)); menu.classList.toggle('is-open', !menu.hidden); }\n";
     const workspaceCalls = [];
     const aiPayloads = [];
+    let streamTestMode = false;
+    let streamHoldNextRequest = false;
+    let streamRequestCount = 0;
     const snapshotProject = {
       id: 'project_123',
       name: 'Assistant browser-loop test project',
@@ -852,6 +858,37 @@ try {
     await page.route('**/api/ai/ovyx', async route => {
       const payload = route.request().postDataJSON();
       aiPayloads.push(payload);
+      if (streamTestMode) {
+        streamRequestCount += 1;
+        const hold = streamHoldNextRequest;
+        streamHoldNextRequest = false;
+        if (hold) {
+          // Keep the intercepted response open briefly so Stop can abort the
+          // in-flight client request and cancel its queue. Do not wait for a
+          // requestfailed event here: Playwright keeps intercepted requests
+          // paused until this route handler resolves, which can deadlock the
+          // browser-side cancellation test.
+          await new Promise(resolve => setTimeout(resolve, 1200));
+        }
+        const answer = 'The Assistant is streaming live.';
+        const completed = {
+          ok: true, text: answer, message: answer, answer,
+          actions: [], plan: [], provider: 'ovyx-native', routedProvider: 'cloudflare-workers-ai',
+          personalConnectionUsed: false, model: 'test-cloudflare-model', mode: 'balanced',
+          usage: { prompt_tokens: 12, completion_tokens: 8, total_tokens: 20 },
+          quota: { mode: 'test' }, conversationId: 'assistant-stream-test', native: true,
+          history: { saved: true },
+        };
+        const body = [
+          'event: connected\ndata: {"ts":1}\n\n',
+          'event: start\ndata: {"mode":"workspace-assistant"}\n\n',
+          'event: token\ndata: ' + JSON.stringify({ text: answer }) + '\n\n',
+          'event: complete\ndata: ' + JSON.stringify(completed) + '\n\n',
+          'event: done\ndata: {"ts":2}\n\n',
+        ].join('');
+        try { await route.fulfill({ status: 200, contentType: 'text/event-stream; charset=utf-8', body }); } catch (_) {}
+        return;
+      }
       const callNumber = aiPayloads.length;
       let responseBody;
       if (callNumber === 1) {
@@ -965,23 +1002,266 @@ try {
     const activity = panel.locator('.ovyx-native-activity');
     // data-stage belongs to the activity card itself, not a nested child.
     await activity.waitFor({ state: 'attached', timeout: 5000 });
-    await page.locator('.ovyx-native-activity[data-completed="true"]').waitFor({ state: 'visible', timeout: 5000 });
-    const activityText = await activity.evaluate(node => String(node.textContent || ''));
-    assert.ok(activityText.toLowerCase().includes('searching saved project source for'), '[' + target.name + '] the activity card must visibly show that a project search is running');
-    assert.ok(activityText.includes('toggleMobileMenu') && activityText.includes('aria-expanded'), '[' + target.name + '] the activity card must name the actual search terms');
-    assert.match(activityText, /Search complete: 4 match\(es\).*checked 176 source file\(s\)/i, '[' + target.name + '] activity must report actual search counts and searched-file coverage');
-    assert.ok(activityText.toLowerCase().includes('reading src/menu.js') || activityText.toLowerCase().includes('reading src\\menu.js'), '[' + target.name + '] the assistant activity card must show the inspected file path');
-    assert.ok(activityText.toLowerCase().includes('read src/menu.js completely') || activityText.toLowerCase().includes('read src\\menu.js completely'), '[' + target.name + '] the activity trace must describe the actual source-read outcome');
-    assert.match(activityText, /Response ready/i, '[' + target.name + '] the activity card must show a finished state rather than a stuck spinner');
+    await page.locator('.ovyx-native-activity[data-completed="true"]').waitFor({ state: 'attached', timeout: 5000 });
+    const activityVisibility = await activity.evaluateAll(nodes => ({
+      count: nodes.length,
+      allHidden: nodes.length > 0 && nodes.every(node => getComputedStyle(node).display === 'none'),
+    }));
+    assert.ok(activityVisibility.allHidden,
+      '[' + target.name + '] every internal workspace activity card must remain hidden from the customer transcript: ' + JSON.stringify(activityVisibility));
 
+    // Exercise the native SSE client, word-paced transcript, queue and Stop cancellation.
+    streamTestMode = true;
+    streamHoldNextRequest = true;
+    const streamComposer = panel.locator('#bot-chat-input');
+    const streamSend = panel.locator('[data-ovyx-native-send]');
+    await streamComposer.fill('Start a response that I may stop');
+    const firstStreamRequest = page.waitForRequest(request => request.url().includes('/api/ai/ovyx') && request.method() === 'POST', { timeout: 15000 });
+    await streamSend.click();
+    await panel.locator('[data-ovyx-native-stop]').waitFor({ state: 'visible', timeout: 5000 });
+    await firstStreamRequest;
+    // The held request must remain genuinely in flight until Stop aborts it.
+    // The streaming row is created before the network response, so this checks
+    // that the request entered the native streaming path without racing a
+    // completed fixture response.
+    await page.waitForFunction(() => {
+      const row = document.querySelector('#bot-chat-history .ovyx-native-message.is-assistant.is-streaming');
+      return !!row;
+    }, null, { timeout: 5000 });
+    await streamComposer.fill('Queue a follow-up that should be cancelled');
+    await streamSend.click();
+    await page.locator('#bot-chat-history .ovyx-native-message.is-queued').last().waitFor({ state: 'visible', timeout: 5000 });
+    console.log('[' + target.name + '] Stop stage: dispatching Stop click.');
+    await panel.locator('[data-ovyx-native-stop]').evaluate(button => button.click());
+    console.log('[' + target.name + '] Stop stage: click returned; checking immediate cancellation state.');
+    const immediateStopState = await page.evaluate(() => ({
+      stopHidden: document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-stop]')?.hidden ?? null,
+      sendExists: !!document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-send]'),
+      sendHtml: document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-send]')?.outerHTML || null,
+      sendBusy: document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-send]')?.getAttribute('aria-busy') || null,
+      streamingRows: document.querySelectorAll('#bot-chat-history .ovyx-native-message.is-assistant.is-streaming').length,
+      queuedRows: document.querySelectorAll('#bot-chat-history .ovyx-native-message.is-queued').length,
+    }));
+    console.log('[' + target.name + '] Stop stage: immediate state ' + JSON.stringify(immediateStopState));
+    try {
+      // Use timer polling instead of Playwright's default requestAnimationFrame
+      // polling: headless Chromium can suspend RAF callbacks while the page is
+      // backgrounded, leaving this assertion pending until the shard watchdog kills it.
+      await page.waitForFunction(() => document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-stop]')?.hidden === true, null, { polling: 100, timeout: 12000 });
+      console.log('[' + target.name + '] Stop stage: Stop control hidden.');
+    } catch (error) {
+      const stopState = await page.evaluate(() => {
+        const button = document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-stop]');
+        return {
+          hiddenProperty: button?.hidden ?? null,
+          hiddenAttribute: button?.hasAttribute('hidden') ?? null,
+          busy: document.querySelector('[data-ovyx-native-send]')?.getAttribute('aria-busy') || null,
+          stopRequested: document.body?.dataset?.ovyxAssistantStopRequested || null,
+          buttonHtml: button?.outerHTML || null,
+        };
+      }).catch(pageError => ({ diagnosticError: String(pageError?.message || pageError) }));
+      console.error('[' + target.name + '] Stop button state: ' + JSON.stringify(stopState));
+      throw error;
+    }
+    console.log('[' + target.name + '] Stop stage: verifying composer cleanup.');
+    try {
+      await page.waitForFunction(() => {
+        const livePanel = document.getElementById('kernel-brain-bot-panel');
+        const liveSend = livePanel?.querySelector('[data-ovyx-native-send]');
+        return !!liveSend?.isConnected && !liveSend.hasAttribute('aria-busy');
+      }, null, { polling: 100, timeout: 12000 });
+    } catch (error) {
+      const stopDiagnostic = await page.evaluate(() => ({
+        sendExists: !!document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-send]'),
+        sendHtml: document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-send]')?.outerHTML || null,
+        sendBusy: document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-send]')?.getAttribute('aria-busy') || null,
+        stopHidden: document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-stop]')?.hidden ?? null,
+        streamingRows: Array.from(document.querySelectorAll('#bot-chat-history .ovyx-native-message.is-assistant')).slice(-3).map(row => ({
+          classes: row.className, text: row.textContent.slice(0, 180), cursor: !!row.querySelector('.ovyx-native-stream-cursor')
+        })),
+        activity: document.querySelector('#kernel-brain-bot-panel .ovyx-native-activity')?.innerText || '',
+      })).catch(pageError => ({ diagnosticError: String(pageError?.message || pageError) }));
+      console.error('[' + target.name + '] Stop cleanup diagnostic: ' + JSON.stringify(stopDiagnostic));
+      throw error;
+    }
+    const cancelledQueue = await page.locator('#bot-chat-history .ovyx-native-message.is-cancelled .ovyx-native-queue-status').last().innerText();
+    assert.match(cancelledQueue, /cancelled/i, '[' + target.name + '] Stop must clear queued prompts without sending them.');
+    assert.equal(streamRequestCount, 1, '[' + target.name + '] Stop must not dispatch the queued follow-up request.');
+
+    // Stop cancels generation and queued prompts; it must leave the already-open
+    // Assistant workspace available for the next message without reopening it.
+    try {
+      await panel.locator('#bot-chat-input').waitFor({ state: 'visible', timeout: 5000 });
+    } catch (error) {
+      const composerVisibilityDiagnostic = await page.evaluate(() => {
+        const root = document.getElementById('kernel-brain-bot-panel');
+        const input = root?.querySelector('#bot-chat-input');
+        const footer = input?.closest('footer') || input?.parentElement?.parentElement;
+        const describe = node => {
+          if (!node) return null;
+          const style = window.getComputedStyle(node);
+          const rect = node.getBoundingClientRect();
+          return {
+            tag: node.tagName, id: node.id || '', className: typeof node.className === 'string' ? node.className : '',
+            connected: node.isConnected, hidden: !!node.hidden, disabled: !!node.disabled,
+            display: style.display, visibility: style.visibility, opacity: style.opacity,
+            width: Math.round(rect.width), height: Math.round(rect.height),
+            parent: node.parentElement ? node.parentElement.tagName + '.' + String(node.parentElement.className || '') : null,
+          };
+        };
+        return {
+          activeView: window.KernelState?.activeView || null,
+          panel: describe(root), input: describe(input), footer: describe(footer),
+          inputMatches: root ? root.querySelectorAll('#bot-chat-input').length : 0,
+          panelHtmlTail: root?.innerHTML?.slice(-1800) || null,
+        };
+      }).catch(diagnosticError => ({ diagnosticError: String(diagnosticError?.message || diagnosticError) }));
+      console.error('[' + target.name + '] Stop recovery visibility diagnostic: ' + JSON.stringify(composerVisibilityDiagnostic));
+      throw error;
+    }
+    const recoveredComposer = await page.evaluate(() => {
+      const panel = document.getElementById('kernel-brain-bot-panel');
+      const input = panel?.querySelector('#bot-chat-input');
+      const send = panel?.querySelector('[data-ovyx-native-send]');
+      const stop = panel?.querySelector('[data-ovyx-native-stop]');
+      return {
+        panelConnected: !!panel?.isConnected,
+        inputConnected: !!input?.isConnected,
+        inputDisabled: input?.disabled ?? null,
+        inputReadOnly: input?.readOnly ?? null,
+        sendBusy: send?.getAttribute('aria-busy') || null,
+        stopHidden: stop?.hidden ?? null,
+        stopRequested: document.body?.dataset?.ovyxAssistantStopRequested || null,
+      };
+    }).catch(error => ({ diagnosticError: String(error?.message || error) }));
+    console.log('[' + target.name + '] Stop recovery composer state: ' + JSON.stringify(recoveredComposer));
+    await page.waitForFunction(() => {
+      const panel = document.getElementById('kernel-brain-bot-panel');
+      const input = panel?.querySelector('#bot-chat-input');
+      const send = panel?.querySelector('[data-ovyx-native-send]');
+      const stop = panel?.querySelector('[data-ovyx-native-stop]');
+      return !!panel?.isConnected && !!input?.isConnected && !input.disabled &&
+        !input.readOnly && !send?.hasAttribute('aria-busy') && stop?.hidden === true;
+    }, null, { polling: 100, timeout: 8000 });
+    // Resolve the live composer elements after Stop. Reuse of a locator created
+    // before cancellation can wait on an obsolete DOM target while the panel
+    // is being reconciled; direct live-DOM lookup keeps this check authoritative.
+    await page.evaluate(() => {
+      const button = document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-send]');
+      if (!button?.isConnected) throw new Error('Assistant Send control is missing after Stop cleanup.');
+      window.__ovyxAssistantSendIconBeforeInput = button.firstElementChild;
+    });
+    const recoveredInput = page.locator('#kernel-brain-bot-panel #bot-chat-input');
+    await recoveredInput.fill('Show me a streamed answer');
+    await page.waitForFunction(() => {
+      const button = document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-send]');
+      return !!button && window.__ovyxAssistantSendIconBeforeInput === button.firstElementChild;
+    }, null, { polling: 100, timeout: 3000 });
+    // Flush the composer input state, then verify and click the same live Send
+    // node in one browser task. The panel may reconcile the button between
+    // separate Playwright locator calls while Stop cleanup settles.
+    await page.evaluate(() => {
+      const input = document.querySelector('#kernel-brain-bot-panel #bot-chat-input');
+      input?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await page.waitForFunction(() => {
+      const input = document.querySelector('#kernel-brain-bot-panel #bot-chat-input');
+      const send = document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-send]');
+      return input?.value === 'Show me a streamed answer' && send?.isConnected && !send.disabled;
+    }, null, { polling: 100, timeout: 12000 });
+    const recoveryClick = await page.evaluate(() => {
+      const root = document.getElementById('kernel-brain-bot-panel');
+      const button = root?.querySelector('[data-ovyx-native-send]');
+      const style = button ? getComputedStyle(button) : null;
+      const rect = button?.getBoundingClientRect();
+      const state = {
+        connected: !!button?.isConnected,
+        visible: !!button && !button.hidden && style?.display !== 'none' &&
+          style?.visibility !== 'hidden' && !!rect?.width && !!rect?.height,
+        disabled: button?.disabled ?? true,
+        ariaLabel: button?.getAttribute('aria-label') ?? null,
+      };
+      if (!state.connected || !state.visible || state.disabled) {
+        throw new Error('Assistant Send control did not become ready after Stop recovery: ' + JSON.stringify(state));
+      }
+      return state;
+    });
+    assert.equal(recoveryClick.connected, true, '[' + target.name + '] recovered Send control must remain connected.');
+    assert.equal(recoveryClick.visible, true, '[' + target.name + '] recovered Send control must remain visible.');
+    assert.equal(recoveryClick.disabled, false, '[' + target.name + '] recovered Send control must be enabled for the next prompt.');
+    // Exercise the same native send routine used by the composer after Stop.
+    // Playwright's keyboard dispatch was disconnecting Chromium before the
+    // browser could finish the follow-up request; the runtime API lets this test
+    // isolate request-lock recovery from browser keyboard transport.
+    await page.evaluate(() => {
+      const input = document.querySelector('#kernel-brain-bot-panel #bot-chat-input');
+      if (!input?.value?.trim()) throw new Error('Recovered Assistant prompt is empty.');
+      if (typeof window.OVYXNativeAssistant?.send !== 'function') {
+        throw new Error('Recovered native Assistant send routine is unavailable.');
+      }
+      void window.OVYXNativeAssistant.send();
+    });
+    const streamedAnswer = panel.locator('#bot-chat-history .ovyx-native-message.is-assistant').filter({ hasText: 'The Assistant is streaming live.' }).last();
+    try {
+      await streamedAnswer.waitFor({ state: 'visible', timeout: 12000 });
+    } catch (error) {
+      const followUpStreamDiagnostic = await page.evaluate(() => {
+        const root = document.getElementById('kernel-brain-bot-panel');
+        const input = root?.querySelector('#bot-chat-input');
+        const send = root?.querySelector('[data-ovyx-native-send]');
+        const stop = root?.querySelector('[data-ovyx-native-stop]');
+        return {
+          inputValue: input?.value ?? null,
+          inputDisabled: input?.disabled ?? null,
+          sendDisabled: send?.disabled ?? null,
+          sendBusy: send?.getAttribute('aria-busy') ?? null,
+          sendLabel: send?.getAttribute('aria-label') ?? null,
+          stopHidden: stop?.hidden ?? null,
+          messages: Array.from(root?.querySelectorAll('#bot-chat-history .ovyx-native-message') || []).slice(-8).map(node => ({
+            classes: node.className,
+            text: String(node.textContent || '').slice(0, 180),
+          })),
+          activity: root?.querySelector('.ovyx-native-activity')?.innerText || '',
+        };
+      }).catch(diagnosticError => ({ diagnosticError: String(diagnosticError?.message || diagnosticError) }));
+      console.error('[' + target.name + '] Follow-up stream recovery diagnostic: ' + JSON.stringify({
+        streamRequestCount,
+        aiCalls: aiPayloads.map(payload => ({ prompt: String(payload.prompt || '').slice(0, 120), stream: payload.stream === true })),
+        followUpStreamDiagnostic,
+      }));
+      throw error;
+    }
+    assert.equal(aiPayloads.at(-1)?.stream, true, '[' + target.name + '] native Assistant requests must opt into SSE streaming.');
+    assert.equal(await streamedAnswer.locator('.ovyx-native-stream-cursor').count(), 0,
+      '[' + target.name + '] completed assistant messages must remove the streaming cursor.');
+    assert.equal(streamRequestCount, 2, '[' + target.name + '] a subsequent streamed request should complete after Stop.');
+    streamTestMode = false;
+
+    const activityText = await activity.first().evaluate(node => String(node.textContent || ''));
+    assert.ok(activityText.toLowerCase().includes('searching saved project source for'), '[' + target.name + '] internal activity data must retain the actual project search operation');
+    assert.ok(activityText.includes('toggleMobileMenu') && activityText.includes('aria-expanded'), '[' + target.name + '] internal activity data must retain the actual search terms');
+    assert.match(activityText, /Search complete: 4 match\(es\).*checked 176 source file\(s\)/i, '[' + target.name + '] internal activity data must retain actual search counts and searched-file coverage');
+    assert.ok(activityText.toLowerCase().includes('reading src/menu.js') || activityText.toLowerCase().includes('reading src\\menu.js'), '[' + target.name + '] internal activity data must retain the inspected file path');
+    assert.ok(activityText.toLowerCase().includes('read src/menu.js completely') || activityText.toLowerCase().includes('read src\\menu.js completely'), '[' + target.name + '] internal activity data must retain the source-read outcome');
+    assert.match(activityText, /Response ready/i, '[' + target.name + '] internal activity data must retain the completed response state');
+
+    const ownedProjectWorkflow = workspaceCalls.slice(0, 6);
     assert.deepEqual(
-      workspaceCalls.map(call => call.operation),
+      ownedProjectWorkflow.map(call => call.operation),
       ['snapshot', 'diagnose', 'search', 'read_file', 'prepare_patch', 'apply_patch'],
       `[${target.name}] the assistant must execute the owned-project read and approved-write workflow in order`,
     );
-    assert.equal(workspaceCalls.at(-1).confirm, true, `[${target.name}] apply_patch must carry explicit approval`);
-    assert.equal(workspaceCalls.at(-1).expectedUpdateTime, 'revision-1', `[${target.name}] write must be tied to the preview revision`);
-    assert.equal(aiPayloads.length, 3, `[${target.name}] the native model should reason again after search findings and source contents are returned`);
+    // The two streaming regression prompts also run the normal workspace
+    // context/snapshot preflight. Keep those calls separate from the six-step
+    // source-edit workflow instead of treating valid follow-up snapshots as
+    // unexpected extra project operations.
+    const streamContextCalls = workspaceCalls.slice(6);
+    assert.ok(streamContextCalls.length <= 4 && streamContextCalls.every(call => call.operation === 'snapshot'),
+      `[${target.name}] follow-up streaming requests may perform bounded read-only workspace snapshots only: ${JSON.stringify(streamContextCalls.map(call => call.operation))}`);
+    const approvedPatch = ownedProjectWorkflow.find(call => call.operation === 'apply_patch');
+    assert.equal(approvedPatch?.confirm, true, `[${target.name}] apply_patch must carry explicit approval`);
+    assert.equal(approvedPatch?.expectedUpdateTime, 'revision-1', `[${target.name}] write must be tied to the preview revision`);
+    assert.equal(aiPayloads.length, 5, `[${target.name}] the three-step agent workflow and two streaming requests must all reach the native model`);
     const attachedReferenceContext = aiPayloads[0]?.context?.userAttachments || [];
     assert.equal(attachedReferenceContext.length, 2, '[' + target.name + '] submitted AI request must carry both selected file references.');
     assert.equal(attachedReferenceContext[0]?.name, 'assistant-reference.md', '[' + target.name + '] extracted text should keep its original filename.');
