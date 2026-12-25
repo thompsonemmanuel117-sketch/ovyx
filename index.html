@@ -3234,7 +3234,7 @@
         this.ensureProjectGraph();this.syncGraphToProject();
       },
       runTests(includeDetails){
-        this.ensureProjectGraph();const problems=[];const files=this.graph.files||{};for(const [path,file] of Object.entries(files)){
+        const graph=this.ensureProjectGraph();const problems=[];if(!graph?.files||!window.KernelState?.activeProject){const details='Select or restore a project before running local checks.';this.runtimeLog.push({kind:'error',text:details});this.renderConsole();return {ok:false,summary:'No active project is available for local checks.',details};}const files=graph.files;for(const [path,file] of Object.entries(files)){
           const content=String(file?.content??'');if(/\.json$/i.test(path)){try{JSON.parse(content)}catch(e){problems.push(`${path}: invalid JSON (${e.message})`)}}
           if(/\.js$|\.mjs$|\.ts$|\.tsx$|\.jsx$/i.test(path)&&content.trim()){try{new Function(content)}catch(e){problems.push(`${path}: JavaScript syntax error (${e.message})`)}}
           if(/\.css$/i.test(path)){const a=(content.match(/\{/g)||[]).length,b=(content.match(/\}/g)||[]).length;if(a!==b)problems.push(`${path}: CSS braces are unbalanced (${a} opening / ${b} closing)`) }
