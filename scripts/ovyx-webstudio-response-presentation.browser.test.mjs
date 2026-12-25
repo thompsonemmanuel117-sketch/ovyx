@@ -73,6 +73,9 @@ try {
       }
       if (!project.id) project.id = 'response-presentation-browser-project';
       if (!Array.isArray(project.pages) || project.pages.length === 0) project.pages = [{ name: 'Home', sections: [] }];
+      // Retain the disposable fixture reference in case the shell's route
+      // reconciliation clears activeProject while the browser test is running.
+      window.__ovyxResponsePresentationProject = project;
       W.graph = null;
       W.ensureProjectGraph();
       if (!Object.keys(W.graph?.files || {}).length) throw new Error('The response presentation project fixture did not produce source files.');
@@ -151,7 +154,19 @@ try {
       { timeout: 10000 }
     );
 
-    const verification = await page.evaluate(() => window.WebStudio.runTests(false));
+    const verification = await page.evaluate(() => {
+      const W = window.WebStudio;
+      const K = window.KernelState;
+      if (!K.activeProject && window.__ovyxResponsePresentationProject) {
+        K.activeProject = window.__ovyxResponsePresentationProject;
+      }
+      W.graph = null;
+      const graph = W.ensureProjectGraph();
+      if (!graph?.files || !Object.keys(graph.files).length) {
+        throw new Error('The response presentation verification fixture lost its active project source graph.');
+      }
+      return W.runTests(false);
+    });
     assert.equal(verification.ok, true, '[' + target.name + '] valid fixture source should pass local project checks.');
     await page.waitForFunction(() =>
       document.querySelector('#ws-agent-thread [data-ovyx-activity]')?.textContent === 'Checking the project',
