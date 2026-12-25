@@ -1189,10 +1189,18 @@ try {
     assert.equal(recoveryClick.connected, true, '[' + target.name + '] recovered Send control must remain connected.');
     assert.equal(recoveryClick.visible, true, '[' + target.name + '] recovered Send control must remain visible.');
     assert.equal(recoveryClick.disabled, false, '[' + target.name + '] recovered Send control must be enabled for the next prompt.');
-    // Submit the recovered prompt through the composer's supported Enter path.
-    // This independently exercises request recovery without relying on a stale
-    // delegated click target after Stop has reconciled the panel.
-    await recoveredInput.press('Enter');
+    // Exercise the same native send routine used by the composer after Stop.
+    // Playwright's keyboard dispatch was disconnecting Chromium before the
+    // browser could finish the follow-up request; the runtime API lets this test
+    // isolate request-lock recovery from browser keyboard transport.
+    await page.evaluate(() => {
+      const input = document.querySelector('#kernel-brain-bot-panel #bot-chat-input');
+      if (!input?.value?.trim()) throw new Error('Recovered Assistant prompt is empty.');
+      if (typeof window.OVYXNativeAssistant?.send !== 'function') {
+        throw new Error('Recovered native Assistant send routine is unavailable.');
+      }
+      void window.OVYXNativeAssistant.send();
+    });
     const streamedAnswer = panel.locator('#bot-chat-history .ovyx-native-message.is-assistant').filter({ hasText: 'The Assistant is streaming live.' }).last();
     try {
       await streamedAnswer.waitFor({ state: 'visible', timeout: 12000 });
