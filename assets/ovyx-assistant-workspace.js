@@ -3228,7 +3228,10 @@
         serverDiagnostics,
         serverToolError: serverToolError || null,
         workspace: context,
-        diagnostics: window.OVYXWorkspaceCopilot?.diagnose?.() || null,
+        // Deep diagnostics can traverse the saved project and editor state.
+        // Keep them out of ordinary chat so Stop/retry stays responsive; run
+        // them only when the prompt explicitly requests project inspection.
+        diagnostics: needsWorkspaceInspection ? (window.OVYXWorkspaceCopilot?.diagnose?.() || null) : null,
         contextLimited: contextResult.limited,
         contextWarning: context.contextWarning || null,
         assistantPolicy: 'OVYX native workspace assistant. Use authenticated read-only workspace tools when source evidence is missing. Context scanning is optional: use saved serverWorkspace data and serverDiagnostics when available, and always use the local snapshot as a fallback when deeper scans are unavailable. Any source edit requires a real file preview plus explicit user approval; only report a saved edit when the server confirms read-back verification.',
