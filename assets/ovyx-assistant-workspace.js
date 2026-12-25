@@ -4045,6 +4045,21 @@
         syncNativeComposerState();
       }, true);
     }
+    // Bind Enter at the document boundary so the current composer keeps
+    // working even if Stop cleanup replaces the textarea node. A direct
+    // listener on the first textarea is lost when the shell remounts it.
+    if (document.documentElement?.dataset.ovyxAssistantComposerKeyboardDelegate !== '1') {
+      document.documentElement.dataset.ovyxAssistantComposerKeyboardDelegate = '1';
+      document.addEventListener('keydown', event => {
+        const target = event.target;
+        if (target?.id !== 'bot-chat-input' || !panel()?.contains(target)) return;
+        event.stopPropagation();
+        if (event.key === 'Enter' && !event.shiftKey) {
+          event.preventDefault();
+          send();
+        }
+      }, true);
+    }
     const input = p.querySelector('#bot-chat-input') || (panel()?.querySelector('#bot-chat-input') || $('bot-chat-input'));
     if (input && input.dataset.ovyxNativeKeyboard !== '1') {
       input.dataset.ovyxNativeKeyboard = '1';
@@ -4055,15 +4070,6 @@
       input.addEventListener('blur', () => {
         syncAssistantVisualViewport();
         syncUnderlyingBottomNavigation(false);
-      });
-      input.addEventListener('keydown', event => {
-        // Composer keystrokes belong to OVYX AI, never to dashboard-level
-        // keyboard shortcuts or navigation handlers.
-        event.stopPropagation();
-        if (event.key === 'Enter' && !event.shiftKey) {
-          event.preventDefault();
-          send();
-        }
       });
       input.addEventListener('keyup', event => event.stopPropagation());
       input.addEventListener('keypress', event => event.stopPropagation());
