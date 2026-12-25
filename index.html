@@ -3096,8 +3096,18 @@
             window.__ovyxAskTokenRuntimeProbe={token,requestEpoch:this.requestEpoch,current,aiFrozen:this.aiFrozen,threadLength:this.thread.length,appendMessageType:typeof this.appendMessage};
             if(!current)return;
             streamedText+=String(delta||'');
-            if(!streamingMessage)streamingMessage=this.appendMessage('agent',streamedText,{streaming:true});
-            else this.updateMessage(streamingMessage.id,streamedText,{streaming:true});
+            if(!streamingMessage){
+              const beforeLength=Array.isArray(this.thread)?this.thread.length:0;
+              const appended=this.appendMessage('agent',streamedText,{streaming:true});
+              streamingMessage=appended||this.thread?.[this.thread.length-1]||null;
+              // Keep the first streamed token visible even if an installed
+              // presentation wrapper fails to return the appended message.
+              if(Array.isArray(this.thread)&&this.thread.length===beforeLength){
+                streamingMessage={id:'ws-stream-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7),role:'agent',text:streamedText,at:Date.now(),streaming:true};
+                this.thread.push(streamingMessage);
+                this.renderThread();
+              }
+            }else this.updateMessage(streamingMessage.id,streamedText,{streaming:true});
           };
           const askPayload={mode:'ask',prompt:text,attachments:Array.isArray(attachments)?attachments:this.attachmentPayload(),project:this.compactProject(),files:this.serializeGraphForAI(),__ovyxOnToken:onAskToken};
           const result=await this.callAI(askPayload,token,onAskToken);
@@ -3224,7 +3234,7 @@
         this.ensureProjectGraph();this.syncGraphToProject();
       },
       runTests(includeDetails){
-        this.ensureProjectGraph();const problems=[];const files=this.graph.files||{};for(const [path,file] of Object.entries(files)){
+        const graph=this.ensureProjectGraph();const problems=[];if(!graph?.files||!window.KernelState?.activeProject){const details='Select or restore a project before running local checks.';this.runtimeLog.push({kind:'error',text:details});this.renderConsole();return {ok:false,summary:'No active project is available for local checks.',details};}const files=graph.files;for(const [path,file] of Object.entries(files)){
           const content=String(file?.content??'');if(/\.json$/i.test(path)){try{JSON.parse(content)}catch(e){problems.push(`${path}: invalid JSON (${e.message})`)}}
           if(/\.js$|\.mjs$|\.ts$|\.tsx$|\.jsx$/i.test(path)&&content.trim()){try{new Function(content)}catch(e){problems.push(`${path}: JavaScript syntax error (${e.message})`)}}
           if(/\.css$/i.test(path)){const a=(content.match(/\{/g)||[]).length,b=(content.match(/\}/g)||[]).length;if(a!==b)problems.push(`${path}: CSS braces are unbalanced (${a} opening / ${b} closing)`) }

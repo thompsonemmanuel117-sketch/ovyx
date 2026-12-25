@@ -23,25 +23,39 @@ try {
       document.readyState !== 'loading' &&
       typeof window.OVYXRouteAuthority?.go === 'function' &&
       window.__OVYX_WEBSTUDIO_PULSE_COMPOSER_V1__ === true &&
-      typeof window.OVYXWebStudioResponsePresentation?.renderMarkdown === 'function' &&
-      window.WebStudio?.__ovyxResponsePresentationBound === true,
+      typeof window.OVYXWebStudioResponsePresentation?.renderMarkdown === 'function',
       null,
       { timeout: 45000, polling: 250 }
     );
     await page.waitForSelector('#ws-chat-composer #ws-chat-input', { state: 'attached', timeout: 45000 });
     await page.evaluate(() => {
-      const route = window.OVYXRouteAuthority?.go;
-      if (typeof route !== 'function') throw new Error('Final OVYX route authority is unavailable.');
-      route('webstudio', { force: true });
+      // Navigate through the same public shell entry point used by the app.
+      // The lower-level route authority can update the route model without
+      // completing the mobile shell's active-view/layout transition.
+      const navigate = window.switchView || window.Router?.go;
+      if (typeof navigate === 'function') navigate('webstudio');
+      else {
+        const route = window.OVYXRouteAuthority?.go;
+        if (typeof route !== 'function') throw new Error('OVYX Web Studio navigation is unavailable.');
+        route('webstudio', { force: true });
+      }
       document.body.classList.add('ovyx-webstudio-active');
     });
+    // The response-presentation hook binds when the Web Studio view is
+    // activated. Wait for the real public navigation transition first; waiting
+    // for the hook before activation creates a mobile-only readiness deadlock.
     await page.waitForFunction(() =>
       String(window.KernelState?.activeView || '').replace(/^view-/, '') === 'webstudio' &&
       !document.getElementById('view-webstudio')?.classList.contains('hidden') &&
       !!document.getElementById('ws-agent-thread') &&
       document.getElementById('ws-chat-composer')?.dataset.ovyxPulseComposer === '1',
       null,
-      { timeout: 30000 }
+      { timeout: 45000, polling: 100 }
+    );
+    await page.waitForFunction(() =>
+      window.WebStudio?.__ovyxResponsePresentationBound === true,
+      null,
+      { timeout: 45000, polling: 100 }
     );
 
     // Seed a disposable browser-only project before applying edits. The real
@@ -59,6 +73,9 @@ try {
       }
       if (!project.id) project.id = 'response-presentation-browser-project';
       if (!Array.isArray(project.pages) || project.pages.length === 0) project.pages = [{ name: 'Home', sections: [] }];
+      // Retain the disposable fixture reference in case the shell's route
+      // reconciliation clears activeProject while the browser test is running.
+      window.__ovyxResponsePresentationProject = project;
       W.graph = null;
       W.ensureProjectGraph();
       if (!Object.keys(W.graph?.files || {}).length) throw new Error('The response presentation project fixture did not produce source files.');
@@ -87,10 +104,33 @@ try {
       W.liveAiActive = false;
       window.__ovyxPresentationRequest = W.callAI({ mode: 'ask', prompt: 'Check response activity.' }, W.requestEpoch).catch(error => { if (error?.name === 'AbortError') return { aborted: true }; throw error; });
     });
-    await page.waitForFunction(() => {
-      const activity = document.querySelector('#ws-agent-thread [data-ovyx-activity]');
-      return activity?.textContent === 'Generating changes';
-    }, null, { timeout: 10000 });
+    try {
+      await page.waitForFunction(() => {
+        const W = window.WebStudio;
+        return W?.__ovyxActivityStage === 'generating' && typeof window.__ovyxResolvePresentationRequest === 'function';
+      }, null, { timeout: 10000 });
+    } catch (error) {
+      const state = await page.evaluate(() => {
+        const W = window.WebStudio;
+        const activity = document.querySelector('#ws-agent-thread [data-ovyx-activity]');
+        return {
+          activeView: window.KernelState?.activeView,
+          bound: W?.__ovyxResponsePresentationBound,
+          stageWrapper: W?.callAI?.__ovyxStageWrapped,
+          liveAiActive: W?.liveAiActive,
+          activityStage: W?.__ovyxActivityStage,
+          pendingBuild: W?.pendingBuild,
+          activityText: activity?.textContent || null,
+          activityDisplay: activity ? getComputedStyle(activity).display : null,
+          requestStarted: typeof window.__ovyxResolvePresentationRequest === 'function'
+        };
+      });
+      throw new Error('Web Studio did not enter its generating lifecycle stage: ' + JSON.stringify(state) + ' (' + error.message + ')');
+    }
+    const activity = page.locator('#ws-agent-thread [data-ovyx-activity]');
+    await activity.waitFor({ state: 'attached', timeout: 10000 });
+    assert.equal(await activity.textContent(), 'Generating changes',
+      '[' + target.name + '] the internal activity state must retain the accurate generating stage even though activity is hidden from the customer transcript.');
     await page.evaluate(() => window.__ovyxResolvePresentationRequest?.({ message: 'The request completed.' }));
     await page.evaluate(async () => { await window.__ovyxPresentationRequest; });
     await page.evaluate(() => {
@@ -114,7 +154,19 @@ try {
       { timeout: 10000 }
     );
 
-    const verification = await page.evaluate(() => window.WebStudio.runTests(false));
+    const verification = await page.evaluate(() => {
+      const W = window.WebStudio;
+      const K = window.KernelState;
+      if (!K.activeProject && window.__ovyxResponsePresentationProject) {
+        K.activeProject = window.__ovyxResponsePresentationProject;
+      }
+      W.graph = null;
+      const graph = W.ensureProjectGraph();
+      if (!graph?.files || !Object.keys(graph.files).length) {
+        throw new Error('The response presentation verification fixture lost its active project source graph.');
+      }
+      return W.runTests(false);
+    });
     assert.equal(verification.ok, true, '[' + target.name + '] valid fixture source should pass local project checks.');
     await page.waitForFunction(() =>
       document.querySelector('#ws-agent-thread [data-ovyx-activity]')?.textContent === 'Checking the project',
@@ -151,10 +203,10 @@ try {
       window.__ovyxStreamPaintMessageId = message.id;
       W.updateMessage(message.id, 'OVYX is progressively streaming this answer.', { streaming: true });
     });
-    await page.waitForFunction(() => document.querySelector('#ws-agent-thread .ovyx-ws-msg.agent .ovyx-ws-msg-body')?.textContent.includes('progressively streaming'),
+    await page.waitForFunction(() => document.querySelector('#ws-agent-thread .ovyx-ws-msg.agent [data-ws-message-body]')?.textContent.includes('progressively streaming'),
       null, { timeout: 10000 });
     await page.evaluate(() => window.WebStudio.updateMessage(window.__ovyxStreamPaintMessageId, 'OVYX finished streaming this answer.', { streaming: false }));
-    assert.match(await page.locator('#ws-agent-thread .ovyx-ws-msg.agent .ovyx-ws-msg-body').last().innerText(), /finished streaming/,
+    assert.match(await page.locator('#ws-agent-thread .ovyx-ws-msg.agent [data-ws-message-body]').last().innerText(), /finished streaming/,
       '[' + target.name + '] the final non-streaming answer must replace the live text cleanly.');
 
 
