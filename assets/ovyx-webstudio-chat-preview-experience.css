@@ -227,3 +227,6 @@ body.ovyx-webstudio-active #view-webstudio .ovyx-ws-live-agent{display:none!impo
  body.ovyx-webstudio-active #view-webstudio .ovyx-ws-followup{font-size:10px}
 }
 @media(prefers-reduced-motion:reduce){body.ovyx-webstudio-active #view-webstudio .ovyx-ws-stream-cursor{animation:none}}
+
+/* Keep the Ask transcript focused on messages and compact response actions. */
+body.ovyx-webstudio-active #view-webstudio .ovyx-ws-suggested-followups{display:none!important}
