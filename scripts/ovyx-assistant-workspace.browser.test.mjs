@@ -725,6 +725,7 @@ try {
     let streamTestMode = false;
     let streamHoldNextRequest = false;
     let streamHoldReleased = false;
+    let streamHoldSettled = false;
     let releaseStreamHold = null;
     let streamRequestCount = 0;
     const snapshotProject = {
@@ -871,6 +872,7 @@ try {
           await new Promise(resolve => { releaseStreamHold = resolve; });
           streamHoldReleased = true;
           try { await route.abort('aborted'); } catch (_) {}
+          finally { streamHoldSettled = true; }
           return;
         }
         const answer = 'The Assistant is streaming live.';
@@ -1109,7 +1111,7 @@ try {
     await new Promise((resolve, reject) => {
       const started = Date.now();
       const poll = () => {
-        if (streamHoldReleased) return resolve();
+        if (streamHoldSettled) return resolve();
         if (Date.now() - started > 10000) return reject(new Error('The held Assistant SSE fixture did not release after Stop.'));
         setTimeout(poll, 50);
       };
