@@ -724,6 +724,7 @@ try {
     const aiPayloads = [];
     let streamTestMode = false;
     let streamHoldNextRequest = false;
+    let streamHoldReleased = false;
     let streamRequestCount = 0;
     const snapshotProject = {
       id: 'project_123',
@@ -868,7 +869,8 @@ try {
           // requestfailed event here: Playwright keeps intercepted requests
           // paused until this route handler resolves, which can deadlock the
           // browser-side cancellation test.
-          await new Promise(resolve => setTimeout(resolve, 1200));
+          await new Promise(resolve => setTimeout(resolve, 8000));
+          streamHoldReleased = true;
         }
         const answer = 'The Assistant is streaming live.';
         const completed = {
@@ -1033,6 +1035,8 @@ try {
     await streamSend.click();
     await page.locator('#bot-chat-history .ovyx-native-message.is-queued').last().waitFor({ state: 'visible', timeout: 5000 });
     console.log('[' + target.name + '] Stop stage: dispatching Stop click.');
+    assert.equal(streamHoldReleased, false,
+      '[' + target.name + '] Stop must abort the first SSE request while its response is still held by the fixture.');
     await panel.locator('[data-ovyx-native-stop]').evaluate(button => button.click());
     console.log('[' + target.name + '] Stop stage: click returned; checking immediate cancellation state.');
     const immediateStopState = await page.evaluate(() => ({
