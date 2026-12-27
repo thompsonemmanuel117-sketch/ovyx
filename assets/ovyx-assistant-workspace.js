@@ -1119,7 +1119,12 @@
           }
           dispatch();
         } catch (streamError) {
-          try { void reader.cancel(streamError).catch(() => {}); } catch (_) {}
+          // Wait for the response reader to release its underlying network
+          // stream before send() reaches its finally block and unlocks the
+          // composer. A fresh prompt may start immediately after Stop; leaving
+          // reader.cancel() pending lets the cancelled stream overlap the next
+          // request and can stall Chromium's network dispatcher.
+          try { await reader.cancel(streamError); } catch (_) {}
           throw streamError;
         } finally {
           try { reader.releaseLock(); } catch (_) {}
