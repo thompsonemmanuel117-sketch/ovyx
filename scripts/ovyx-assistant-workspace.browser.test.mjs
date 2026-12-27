@@ -1092,6 +1092,20 @@ try {
     const cancelledQueue = await page.locator('#bot-chat-history .ovyx-native-message.is-cancelled .ovyx-native-queue-status').last().innerText();
     assert.match(cancelledQueue, /cancelled/i, '[' + target.name + '] Stop must clear queued prompts without sending them.');
     assert.equal(streamRequestCount, 1, '[' + target.name + '] Stop must not dispatch the queued follow-up request.');
+    // The intercepted first response is deliberately held by this test's route
+    // handler. Aborting fetch releases the browser request immediately, but the
+    // Node-side route callback still owns its timer. Let that callback settle
+    // before creating a second intercepted response; overlapping paused route
+    // callbacks can starve Chromium's network dispatcher and hide real recovery.
+    await new Promise((resolve, reject) => {
+      const started = Date.now();
+      const poll = () => {
+        if (streamHoldReleased) return resolve();
+        if (Date.now() - started > 10000) return reject(new Error('The held Assistant SSE fixture did not release after Stop.'));
+        setTimeout(poll, 50);
+      };
+      poll();
+    });
 
     // Stop cancels generation and queued prompts; it must leave the already-open
     // Assistant workspace available for the next message without reopening it.
@@ -1205,9 +1219,12 @@ try {
       }
       void window.OVYXNativeAssistant.send();
     });
-    const streamedAnswer = panel.locator('#bot-chat-history .ovyx-native-message.is-assistant').filter({ hasText: 'The Assistant is streaming live.' }).last();
     try {
-      await streamedAnswer.waitFor({ state: 'visible', timeout: 12000 });
+      // Use timer polling rather than locator.waitFor's animation-frame polling:
+      // headless Chromium can suspend RAF callbacks for a backgrounded page.
+      await page.waitForFunction(() => Array.from(document.querySelectorAll('#kernel-brain-bot-panel #bot-chat-history .ovyx-native-message.is-assistant'))
+        .some(row => row.textContent.includes('The Assistant is streaming live.') && row.getClientRects().length > 0),
+      null, { polling: 100, timeout: 12000 });
     } catch (error) {
       const followUpStreamDiagnostic = await page.evaluate(() => {
         const root = document.getElementById('kernel-brain-bot-panel');
