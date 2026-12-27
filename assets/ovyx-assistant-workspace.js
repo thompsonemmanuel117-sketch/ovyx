@@ -2072,10 +2072,12 @@
     ]));
     preserveCancelledAssistantQueueRows();
 
-    try {
-      if (liveInput) liveInput.disabled = false;
-      syncNativeComposerState();
-    } catch (_) {}
+    // Do not run the full composer synchronizer inside the Stop event.
+    // The live input and Send control were already updated above; the owning
+    // request's finally block performs the authoritative shared-state sync
+    // after the abort race settles. Re-entering composer binding here can
+    // mutate the same controls while the delegated Stop click is still active.
+    if (liveInput) liveInput.disabled = false;
 
     // Abort after the click dispatch has completed, without relying on a
     // throttled 50ms timer. The owner still performs the authoritative cleanup.
