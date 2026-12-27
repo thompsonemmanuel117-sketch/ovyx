@@ -725,6 +725,7 @@ try {
     let streamTestMode = false;
     let streamHoldNextRequest = false;
     let streamHoldReleased = false;
+    let releaseStreamHold = null;
     let streamRequestCount = 0;
     const snapshotProject = {
       id: 'project_123',
@@ -864,13 +865,14 @@ try {
         const hold = streamHoldNextRequest;
         streamHoldNextRequest = false;
         if (hold) {
-          // Keep the intercepted response open briefly so Stop can abort the
-          // in-flight client request and cancel its queue. Do not wait for a
-          // requestfailed event here: Playwright keeps intercepted requests
-          // paused until this route handler resolves, which can deadlock the
-          // browser-side cancellation test.
-          await new Promise(resolve => setTimeout(resolve, 8000));
+          // Hold the intercepted request only until the Stop assertion fires.
+          // Once the browser aborts fetch, resolve the paused Playwright route
+          // as an abort too; fulfilling a response after the browser has
+          // cancelled it can leave Chromium's network dispatcher stuck.
+          await new Promise(resolve => { releaseStreamHold = resolve; });
           streamHoldReleased = true;
+          try { await route.abort('aborted'); } catch (_) {}
+          return;
         }
         const answer = 'The Assistant is streaming live.';
         const completed = {
@@ -1038,6 +1040,10 @@ try {
     assert.equal(streamHoldReleased, false,
       '[' + target.name + '] Stop must abort the first SSE request while its response is still held by the fixture.');
     await panel.locator('[data-ovyx-native-stop]').evaluate(button => button.click());
+    // Release the paused route immediately after Stop; the fixture aborts the
+    // intercepted request instead of trying to fulfill a response the browser
+    // has already cancelled. This keeps the network dispatcher responsive.
+    releaseStreamHold?.();
     console.log('[' + target.name + '] Stop stage: click returned; checking immediate cancellation state.');
     const immediateStopState = await page.evaluate(() => ({
       stopHidden: document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-stop]')?.hidden ?? null,
