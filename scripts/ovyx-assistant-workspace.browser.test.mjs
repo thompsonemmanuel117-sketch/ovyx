@@ -1040,11 +1040,13 @@ try {
     const heldStreamRequest = await firstStreamRequest;
     const firstStreamAbort = page.waitForEvent('requestfailed', request => request === heldStreamRequest, { timeout: 8000 });
     await panel.locator('[data-ovyx-native-stop]').evaluate(button => button.click());
-    // Do not release the Node-side route until Chromium confirms that the
-    // browser fetch was aborted. This removes the race between Stop's abort
-    // microtask and the test fixture's response/route completion.
-    await firstStreamAbort;
+    // Release the intercepted route immediately after Stop is dispatched.
+    // Waiting for requestfailed before releasing this route deadlocks: the
+    // browser cannot finish the aborted fetch while Playwright still owns the
+    // paused route callback. Abort the route first, then verify Chromium saw
+    // the request fail before allowing the next prompt.
     releaseStreamHold?.();
+    await firstStreamAbort;
     console.log('[' + target.name + '] Stop stage: click returned; checking immediate cancellation state.');
     const immediateStopState = await page.evaluate(() => ({
       stopHidden: document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-stop]')?.hidden ?? null,
