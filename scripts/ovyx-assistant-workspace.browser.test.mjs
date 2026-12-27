@@ -871,7 +871,27 @@ try {
           // cancelled it can leave Chromium's network dispatcher stuck.
           await new Promise(resolve => { releaseStreamHold = resolve; });
           streamHoldReleased = true;
-          try { await route.abort('aborted'); } catch (_) {}
+          // Let the browser receive a finite SSE response after Stop has
+          // aborted its fetch signal. The client-side abort race must win;
+          // fulfilling this route avoids leaving Chromium's intercepted
+          // network request in an aborted/paused state during the next send.
+          const stoppedAnswer = 'This response was stopped.';
+          const stoppedPayload = {
+            ok: true, text: stoppedAnswer, message: stoppedAnswer, answer: stoppedAnswer,
+            actions: [], plan: [], provider: 'ovyx-native', routedProvider: 'cloudflare-workers-ai',
+            personalConnectionUsed: false, model: 'test-cloudflare-model', mode: 'balanced',
+            usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+            quota: { mode: 'test' }, conversationId: 'assistant-stream-test', native: true,
+            history: { saved: true },
+          };
+          const stoppedBody = [
+            'event: connected\\ndata: {"ts":1}\\n\\n',
+            'event: start\\ndata: {"mode":"workspace-assistant"}\\n\\n',
+            'event: token\\ndata: ' + JSON.stringify({ text: stoppedAnswer }) + '\\n\\n',
+            'event: complete\\ndata: ' + JSON.stringify(stoppedPayload) + '\\n\\n',
+            'event: done\\ndata: {"ts":2}\\n\\n',
+          ].join('');
+          try { await route.fulfill({ status: 200, contentType: 'text/event-stream; charset=utf-8', body: stoppedBody }); } catch (_) {}
           return;
         }
         const answer = 'The Assistant is streaming live.';
