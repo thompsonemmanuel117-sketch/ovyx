@@ -865,33 +865,12 @@ try {
         const hold = streamHoldNextRequest;
         streamHoldNextRequest = false;
         if (hold) {
-          // Hold the intercepted request only until the Stop assertion fires.
-          // Once the browser aborts fetch, resolve the paused Playwright route
-          // as an abort too; fulfilling a response after the browser has
-          // cancelled it can leave Chromium's network dispatcher stuck.
+          // Keep the request paused until the browser confirms that Stop
+          // aborted fetch. Then close the intercepted route as an abort; never
+          // send a synthetic completion to a request the user cancelled.
           await new Promise(resolve => { releaseStreamHold = resolve; });
           streamHoldReleased = true;
-          // Let the browser receive a finite SSE response after Stop has
-          // aborted its fetch signal. The client-side abort race must win;
-          // fulfilling this route avoids leaving Chromium's intercepted
-          // network request in an aborted/paused state during the next send.
-          const stoppedAnswer = 'This response was stopped.';
-          const stoppedPayload = {
-            ok: true, text: stoppedAnswer, message: stoppedAnswer, answer: stoppedAnswer,
-            actions: [], plan: [], provider: 'ovyx-native', routedProvider: 'cloudflare-workers-ai',
-            personalConnectionUsed: false, model: 'test-cloudflare-model', mode: 'balanced',
-            usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
-            quota: { mode: 'test' }, conversationId: 'assistant-stream-test', native: true,
-            history: { saved: true },
-          };
-          const stoppedBody = [
-            'event: connected\ndata: {"ts":1}\n\n',
-            'event: start\ndata: {"mode":"workspace-assistant"}\n\n',
-            'event: token\ndata: ' + JSON.stringify({ text: stoppedAnswer }) + '\n\n',
-            'event: complete\ndata: ' + JSON.stringify(stoppedPayload) + '\n\n',
-            'event: done\ndata: {"ts":2}\n\n',
-          ].join('');
-          try { await route.fulfill({ status: 200, contentType: 'text/event-stream; charset=utf-8', body: stoppedBody }); } catch (_) {}
+          try { await route.abort('aborted'); } catch (_) {}
           return;
         }
         const answer = 'The Assistant is streaming live.';
@@ -1058,10 +1037,13 @@ try {
     console.log('[' + target.name + '] Stop stage: dispatching Stop click.');
     assert.equal(streamHoldReleased, false,
       '[' + target.name + '] Stop must abort the first SSE request while its response is still held by the fixture.');
+    const heldStreamRequest = await firstStreamRequest;
+    const firstStreamAbort = page.waitForEvent('requestfailed', request => request === heldStreamRequest, { timeout: 8000 });
     await panel.locator('[data-ovyx-native-stop]').evaluate(button => button.click());
-    // Release the paused route immediately after Stop; the fixture aborts the
-    // intercepted request instead of trying to fulfill a response the browser
-    // has already cancelled. This keeps the network dispatcher responsive.
+    // Do not release the Node-side route until Chromium confirms that the
+    // browser fetch was aborted. This removes the race between Stop's abort
+    // microtask and the test fixture's response/route completion.
+    await firstStreamAbort;
     releaseStreamHold?.();
     console.log('[' + target.name + '] Stop stage: click returned; checking immediate cancellation state.');
     const immediateStopState = await page.evaluate(() => ({
