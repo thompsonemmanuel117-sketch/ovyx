@@ -885,11 +885,11 @@ try {
             history: { saved: true },
           };
           const stoppedBody = [
-            'event: connected\\ndata: {"ts":1}\\n\\n',
-            'event: start\\ndata: {"mode":"workspace-assistant"}\\n\\n',
-            'event: token\\ndata: ' + JSON.stringify({ text: stoppedAnswer }) + '\\n\\n',
-            'event: complete\\ndata: ' + JSON.stringify(stoppedPayload) + '\\n\\n',
-            'event: done\\ndata: {"ts":2}\\n\\n',
+            'event: connected\ndata: {"ts":1}\n\n',
+            'event: start\ndata: {"mode":"workspace-assistant"}\n\n',
+            'event: token\ndata: ' + JSON.stringify({ text: stoppedAnswer }) + '\n\n',
+            'event: complete\ndata: ' + JSON.stringify(stoppedPayload) + '\n\n',
+            'event: done\ndata: {"ts":2}\n\n',
           ].join('');
           try { await route.fulfill({ status: 200, contentType: 'text/event-stream; charset=utf-8', body: stoppedBody }); } catch (_) {}
           return;
