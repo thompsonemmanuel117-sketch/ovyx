@@ -891,7 +891,14 @@ try {
           'event: complete\ndata: ' + JSON.stringify(completed) + '\n\n',
           'event: done\ndata: {"ts":2}\n\n',
         ].join('');
-        try { await route.fulfill({ status: 200, contentType: 'text/event-stream; charset=utf-8', body }); } catch (_) {}
+        console.log('[' + target.name + '] SSE fixture: fulfilling response ' + streamRequestCount + '.');
+        try {
+          await route.fulfill({ status: 200, contentType: 'text/event-stream; charset=utf-8', body });
+          console.log('[' + target.name + '] SSE fixture: response ' + streamRequestCount + ' fulfilled.');
+        } catch (routeError) {
+          console.error('[' + target.name + '] SSE fixture: response ' + streamRequestCount + ' failed to fulfill: ' + String(routeError?.message || routeError));
+          throw routeError;
+        }
         return;
       }
       const callNumber = aiPayloads.length;
@@ -1224,6 +1231,23 @@ try {
     // browser could finish the follow-up request; the runtime API lets this test
     // isolate request-lock recovery from browser keyboard transport.
     await page.evaluate(() => {
+      const assistant = window.OVYXNativeAssistant;
+      if (assistant && typeof assistant.send === 'function' && !assistant.send.__ovyxStopProbe) {
+        const originalSend = assistant.send;
+        const probedSend = async function (...args) {
+          console.log('[OVYX Assistant stream probe] follow-up send entered.');
+          try {
+            const value = await originalSend.apply(this, args);
+            console.log('[OVYX Assistant stream probe] follow-up send resolved.');
+            return value;
+          } catch (error) {
+            console.error('[OVYX Assistant stream probe] follow-up send rejected: ' + String(error?.stack || error));
+            throw error;
+          }
+        };
+        probedSend.__ovyxStopProbe = true;
+        assistant.send = probedSend;
+      }
       const input = document.querySelector('#kernel-brain-bot-panel #bot-chat-input');
       if (!input?.value?.trim()) throw new Error('Recovered Assistant prompt is empty.');
       if (typeof window.OVYXNativeAssistant?.send !== 'function') {
