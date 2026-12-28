@@ -237,7 +237,8 @@ try {
     });
     const lastMessage = page.locator('#ws-agent-thread .ovyx-ws-msg.agent').last();
     await lastMessage.locator('.ovyx-ws-code-card').waitFor({ state: 'visible', timeout: 10000 });
-    assert.equal(await lastMessage.locator('.ovyx-ws-code-card code').innerText(), 'const ready = true;');
+    assert.equal(await lastMessage.locator('.ovyx-ws-code-card pre').evaluate(node => node.textContent.trim()), 'const ready = true;',
+      '[' + target.name + '] formatted code must remain present in the visible code block.');
     assert.equal(await lastMessage.locator('img').count(), 0,
       '[' + target.name + '] model-provided HTML must remain text, never become an executable DOM node.');
     assert.match(await lastMessage.innerText(), /<img src=x onerror=alert\(1\)>/);
