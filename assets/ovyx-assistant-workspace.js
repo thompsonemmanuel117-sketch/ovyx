@@ -955,6 +955,7 @@
 
   async function nativeGenerate(payload = {}, options = {}) {
     const prompt = String(payload.prompt || payload.message || '').trim();
+    const streamTrace = message => { if (window.__OVYX_ASSISTANT_STREAM_TRACE__) console.error('[OVYX Assistant stream trace] ' + message); };
     const preferredMode = (() => {
       const allowed = new Set(['balanced', 'fast', 'quality']);
       try {
@@ -1036,6 +1037,7 @@
       // abort signal too, otherwise Stop during auth refresh leaves send() busy
       // forever before the network request is even created.
       const token = await withCallerAbort(readToken());
+      streamTrace('fetch start');
       const response = await withCallerAbort(fetch('/api/ai/ovyx', {
         method: 'POST',
         credentials: 'same-origin',
@@ -1058,10 +1060,12 @@
           ...(streaming ? { stream: true } : {}),
         }),
       }));
+      streamTrace('fetch response status=' + response.status + ' type=' + String(response.headers.get('content-type') || ''));
       let data = {};
       if (response.ok && streaming && /text\/event-stream/i.test(response.headers.get('content-type') || '')) {
         const reader = response.body?.getReader();
         if (!reader) throw new Error('OVYX could not open the assistant response stream.');
+        streamTrace('reader acquired');
         const decoder = new TextDecoder();
         let buffer = '';
         let eventName = '';
@@ -1074,6 +1078,7 @@
           let eventData = {};
           try { eventData = JSON.parse(raw); } catch (_) {}
           if (eventName === 'token' && typeof options.onToken === 'function' && typeof eventData.text === 'string') {
+            streamTrace('token dispatch chars=' + eventData.text.length);
             options.onToken(eventData.text);
           } else if (eventName === 'complete') {
             completed = eventData;
@@ -1087,7 +1092,9 @@
         };
         try {
           while (true) {
+            streamTrace('reader.read start');
             const part = await withCallerAbort(reader.read());
+            streamTrace('reader.read done=' + part.done + ' bytes=' + (part.value?.byteLength || 0));
             if (part.done) break;
             buffer += decoder.decode(part.value, { stream: true });
             const lines = buffer.split(/\r?\n/);
@@ -1118,6 +1125,7 @@
         } finally {
           try { reader.releaseLock(); } catch (_) {}
         }
+        streamTrace('reader finished complete=' + Boolean(completed));
         if (!completed) throw Object.assign(new Error('OVYX assistant stream ended before the response was complete.'), { code: 'OVYX_NATIVE_AI_STREAM_INCOMPLETE' });
         data = completed;
       } else {
