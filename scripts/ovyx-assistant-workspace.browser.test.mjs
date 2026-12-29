@@ -38,7 +38,15 @@ try {
       if (/ovyx-native|menuAction|workspaceTool|recoverLatestWorkspaceEdit|reviewWorkspaceEditHistory/i.test(error.message)) errors.push(error.message);
     });
     page.on('console', message => {
-      if (message.type() === 'error') bootstrapErrors.push('console: ' + message.text());
+      if (message.type() === 'error') {
+        const consoleText = message.text();
+        bootstrapErrors.push('console: ' + consoleText);
+        // Forward the follow-up send probe into the Node/Actions job log.
+        // Keeping it only in bootstrapErrors made the earlier diagnostics invisible.
+        if (consoleText.includes('[OVYX Assistant stream probe]')) {
+          console.error('[' + target.name + '] Browser console: ' + consoleText);
+        }
+      }
     });
 
     // Gate on the Assistant runtime below rather than unrelated inline scripts
