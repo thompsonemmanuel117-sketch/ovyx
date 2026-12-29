@@ -901,7 +901,16 @@ try {
         ].join('');
         console.log('[' + target.name + '] SSE fixture: fulfilling response ' + streamRequestCount + '.');
         try {
-          await route.fulfill({ status: 200, contentType: 'text/event-stream; charset=utf-8', body });
+          await route.fulfill({
+            status: 200,
+            contentType: 'text/event-stream; charset=utf-8',
+            headers: {
+              'Content-Length': String(Buffer.byteLength(body, 'utf8')),
+              'Cache-Control': 'no-store',
+              'Connection': 'close',
+            },
+            body,
+          });
           console.log('[' + target.name + '] SSE fixture: response ' + streamRequestCount + ' fulfilled.');
         } catch (routeError) {
           console.error('[' + target.name + '] SSE fixture: response ' + streamRequestCount + ' failed to fulfill: ' + String(routeError?.message || routeError));
