@@ -1235,10 +1235,10 @@ try {
       if (assistant && typeof assistant.send === 'function' && !assistant.send.__ovyxStopProbe) {
         const originalSend = assistant.send;
         const probedSend = async function (...args) {
-          console.log('[OVYX Assistant stream probe] follow-up send entered.');
+          console.error('[OVYX Assistant stream probe] follow-up send entered.');
           try {
             const value = await originalSend.apply(this, args);
-            console.log('[OVYX Assistant stream probe] follow-up send resolved.');
+            console.error('[OVYX Assistant stream probe] follow-up send resolved.');
             return value;
           } catch (error) {
             console.error('[OVYX Assistant stream probe] follow-up send rejected: ' + String(error?.stack || error));
