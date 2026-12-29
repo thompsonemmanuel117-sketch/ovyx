@@ -43,7 +43,7 @@ try {
         bootstrapErrors.push('console: ' + consoleText);
         // Forward the follow-up send probe into the Node/Actions job log.
         // Keeping it only in bootstrapErrors made the earlier diagnostics invisible.
-        if (consoleText.includes('[OVYX Assistant stream probe]')) {
+        if (consoleText.includes('[OVYX Assistant stream probe]') || consoleText.includes('[OVYX Assistant stream trace]')) {
           console.error('[' + target.name + '] Browser console: ' + consoleText);
         }
       }
@@ -1241,6 +1241,7 @@ try {
       const assistant = window.OVYXNativeAssistant;
       if (assistant && typeof assistant.send === 'function' && !assistant.send.__ovyxStopProbe) {
         const originalSend = assistant.send;
+        window.__OVYX_ASSISTANT_STREAM_TRACE__ = true;
         const probedSend = async function (...args) {
           console.error('[OVYX Assistant stream probe] follow-up send entered.');
           try {
