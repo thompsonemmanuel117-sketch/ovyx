@@ -45,11 +45,11 @@ const streamFixtureServer = createServer((request, response) => {
       'Cache-Control': 'no-cache, no-transform',
       'X-Accel-Buffering': 'no',
     });
-    response.write('event: connected\\ndata: {"ts":1}\\n\\n');
-    response.write('event: start\\ndata: {"mode":"workspace-assistant"}\\n\\n');
-    response.write('event: token\\ndata: ' + JSON.stringify({ text: answer }) + '\\n\\n');
-    response.write('event: complete\\ndata: ' + JSON.stringify(completed) + '\\n\\n');
-    response.end('event: done\\ndata: {"ts":2}\\n\\n');
+    response.write('event: connected\ndata: {"ts":1}\n\n');
+    response.write('event: start\ndata: {"mode":"workspace-assistant"}\n\n');
+    response.write('event: token\ndata: ' + JSON.stringify({ text: answer }) + '\n\n');
+    response.write('event: complete\ndata: ' + JSON.stringify(completed) + '\n\n');
+    response.end('event: done\ndata: {"ts":2}\n\n');
   });
 });
 await new Promise((resolve, reject) => {
@@ -1021,7 +1021,7 @@ try {
       {
         name: 'assistant-reference.pdf',
         mimeType: 'application/pdf',
-        buffer: Buffer.from('%PDF-1.4\\nbinary-file-fixture\\n%%EOF'),
+        buffer: Buffer.from('%PDF-1.4\nbinary-file-fixture\n%%EOF'),
       },
     ]);
     const attachmentStrip = panel.locator('.ovyx-native-attachments');
