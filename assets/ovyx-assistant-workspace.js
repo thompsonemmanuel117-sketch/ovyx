@@ -1927,86 +1927,37 @@
   }
 
   function createNativeWordStream(row) {
-    let pending = '';
+    // Render each received SSE token immediately. A timer-paced word queue can
+    // be suspended in background/headless Chromium tabs, leaving a completed
+    // network stream with a permanently "Thinking…" transcript. Browser
+    // throttling must never prevent received answer text from reaching the UI.
     let visible = '';
-    let timer = null;
     let closed = false;
-    let finishing = false;
-    let finishResolve = null;
-    const takePiece = force => {
-      const match = pending.match(/^\s*\S+\s*/);
-      if (match) return match[0];
-      if (force || pending.length > 48) return pending;
-      return '';
-    };
-    const flushOne = () => {
-      if (closed || !pending) {
-        timer = null;
-        if (finishing && finishResolve) {
-          closed = true;
-          updateAssistantStreamRow(row, visible, false);
-          row?.classList.remove('is-streaming', 'is-thinking');
-          finishResolve();
-          finishResolve = null;
-        }
-        return;
-      }
-      const piece = takePiece(finishing);
-      if (!piece) {
-        timer = setTimeout(flushOne, 25);
-        return;
-      }
-      pending = pending.slice(piece.length);
-      visible += piece;
-      updateAssistantStreamRow(row, visible, true);
-      timer = setTimeout(flushOne, 25);
-    };
     return {
       push(chunk) {
-        if (closed || finishing || !chunk) return;
-        pending += String(chunk);
-        if (!timer) timer = setTimeout(flushOne, 25);
+        if (closed || !chunk) return;
+        visible += String(chunk);
+        updateAssistantStreamRow(row, visible, true);
       },
       finish(finalText) {
         if (closed) return Promise.resolve();
-        if (typeof finalText === 'string') {
-          if (finalText.startsWith(visible)) pending = finalText.slice(visible.length);
-          else { visible = ''; pending = finalText; }
-        }
-        finishing = true;
-        if (timer) clearTimeout(timer);
-        timer = null;
-        return new Promise(resolve => {
-          finishResolve = resolve;
-          timer = setTimeout(flushOne, pending ? 25 : 0);
-        });
+        if (typeof finalText === 'string') visible = finalText;
+        closed = true;
+        updateAssistantStreamRow(row, visible, false);
+        row?.classList.remove('is-streaming', 'is-thinking');
+        return Promise.resolve();
       },
       cancel(finalText = '') {
         if (closed) return;
-        if (timer) clearTimeout(timer);
-        timer = null;
-        pending = '';
-        finishing = true;
         closed = true;
-        // The visible transcript has already been rendered word by word. Avoid
-        // running the full Markdown renderer again inside an abort continuation:
-        // remove only the cursor and preserve the current DOM/text.
         const body = row?.querySelector('.ovyx-native-message-body');
-        if (visible) {
-          row.dataset.ovyxNativeRawText = visible;
-          body?.querySelector('.ovyx-native-stream-cursor')?.remove();
-        } else {
-          const stoppedText = String(finalText || 'Response stopped.');
-          row.dataset.ovyxNativeRawText = stoppedText;
-          if (body) body.textContent = stoppedText;
-        }
+        const stoppedText = visible || String(finalText || 'Response stopped.');
+        row.dataset.ovyxNativeRawText = stoppedText;
+        if (visible) body?.querySelector('.ovyx-native-stream-cursor')?.remove();
+        else if (body) body.textContent = stoppedText;
         row?.classList.remove('is-streaming', 'is-thinking');
-        if (finishResolve) {
-          finishResolve();
-          finishResolve = null;
-        }
       },
-      get text() { return visible + pending; },
+      get text() { return visible; },
     };
   }
 
