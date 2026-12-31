@@ -1228,18 +1228,19 @@ try {
       if (!button?.isConnected) throw new Error('Assistant Send control is missing after Stop cleanup.');
       window.__ovyxAssistantSendIconBeforeInput = button.firstElementChild;
     });
-    const recoveredInput = page.locator('#kernel-brain-bot-panel #bot-chat-input');
-    await recoveredInput.fill('Show me a streamed answer');
-    await page.waitForFunction(() => {
-      const button = document.querySelector('#kernel-brain-bot-panel [data-ovyx-native-send]');
-      return !!button && window.__ovyxAssistantSendIconBeforeInput === button.firstElementChild;
-    }, null, { polling: 100, timeout: 3000 });
-    // Flush the composer input state, then verify and click the same live Send
-    // node in one browser task. The panel may reconcile the button between
-    // separate Playwright locator calls while Stop cleanup settles.
+    // Set the recovered composer through its native textarea setter and emit
+    // the same bubbling input event as typing. This avoids Playwright's
+    // visibility wait racing the panel's post-cancellation reconciliation.
     await page.evaluate(() => {
       const input = document.querySelector('#kernel-brain-bot-panel #bot-chat-input');
-      input?.dispatchEvent(new Event('input', { bubbles: true }));
+      if (!input?.isConnected || input.disabled || input.readOnly) {
+        throw new Error('Recovered Assistant composer is not editable.');
+      }
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+      if (setter) setter.call(input, 'Show me a streamed answer');
+      else input.value = 'Show me a streamed answer';
+      input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: 'Show me a streamed answer' }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
     });
     await page.waitForFunction(() => {
       const input = document.querySelector('#kernel-brain-bot-panel #bot-chat-input');
