@@ -2,10 +2,61 @@
 // Keep Settings and Assistant bootstrap regressions aligned on the same tested commit.
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { createServer } from 'node:http';
 import { installOwnerBrowserApiFixtures, startBrowserStartupProfiler } from './ovyx-owner-browser-api-fixtures.mjs';
 
 const baseURL = String(process.env.OVYX_E2E_BASE_URL || '').trim();
 if (!baseURL) throw new Error('OVYX_E2E_BASE_URL must point to the local or deployed OVYX Pages app.');
+
+// Use a real local HTTP socket for the follow-up SSE response. Playwright's
+// route.fulfill() can expose event-stream headers while Chromium's ReadableStream
+// remains pending, which does not exercise the application's real stream reader.
+const streamFixtureServer = createServer((request, response) => {
+  response.setHeader('Access-Control-Allow-Origin', '*');
+  response.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  response.setHeader(
+    'Access-Control-Allow-Headers',
+    request.headers['access-control-request-headers'] || 'authorization,content-type',
+  );
+  response.setHeader('Vary', 'Origin');
+  if (request.method === 'OPTIONS') {
+    response.writeHead(204);
+    response.end();
+    return;
+  }
+  if (request.method !== 'POST' || request.url !== '/api/ai/ovyx') {
+    response.writeHead(404);
+    response.end('Not found');
+    return;
+  }
+  request.resume();
+  request.on('end', () => {
+    const answer = 'The Assistant is streaming live.';
+    const completed = {
+      ok: true, text: answer, message: answer, answer,
+      actions: [], plan: [], provider: 'ovyx-native', routedProvider: 'cloudflare-workers-ai',
+      personalConnectionUsed: false, model: 'test-cloudflare-model', mode: 'balanced',
+      usage: { prompt_tokens: 12, completion_tokens: 8, total_tokens: 20 },
+      quota: { mode: 'test' }, conversationId: 'assistant-stream-test', native: true,
+      history: { saved: true },
+    };
+    response.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      'X-Accel-Buffering': 'no',
+    });
+    response.write('event: connected\\ndata: {"ts":1}\\n\\n');
+    response.write('event: start\\ndata: {"mode":"workspace-assistant"}\\n\\n');
+    response.write('event: token\\ndata: ' + JSON.stringify({ text: answer }) + '\\n\\n');
+    response.write('event: complete\\ndata: ' + JSON.stringify(completed) + '\\n\\n');
+    response.end('event: done\\ndata: {"ts":2}\\n\\n');
+  });
+});
+await new Promise((resolve, reject) => {
+  streamFixtureServer.once('error', reject);
+  streamFixtureServer.listen(0, '127.0.0.1', resolve);
+});
+const streamFixtureUrl = 'http://127.0.0.1:' + streamFixtureServer.address().port + '/api/ai/ovyx';
 
 const expectedActions = [
   'new-chat', 'copy-chat', 'export-chat', 'help',
@@ -883,40 +934,11 @@ try {
           finally { streamHoldSettled = true; }
           return;
         }
-        const answer = 'The Assistant is streaming live.';
-        const completed = {
-          ok: true, text: answer, message: answer, answer,
-          actions: [], plan: [], provider: 'ovyx-native', routedProvider: 'cloudflare-workers-ai',
-          personalConnectionUsed: false, model: 'test-cloudflare-model', mode: 'balanced',
-          usage: { prompt_tokens: 12, completion_tokens: 8, total_tokens: 20 },
-          quota: { mode: 'test' }, conversationId: 'assistant-stream-test', native: true,
-          history: { saved: true },
-        };
-        const body = [
-          'event: connected\ndata: {"ts":1}\n\n',
-          'event: start\ndata: {"mode":"workspace-assistant"}\n\n',
-          'event: token\ndata: ' + JSON.stringify({ text: answer }) + '\n\n',
-          'event: complete\ndata: ' + JSON.stringify(completed) + '\n\n',
-          'event: done\ndata: {"ts":2}\n\n',
-        ].join('');
-        console.log('[' + target.name + '] SSE fixture: fulfilling response ' + streamRequestCount + '.');
-        try {
-          await route.fulfill({
-            status: 200,
-            contentType: 'text/event-stream; charset=utf-8',
-            // Playwright owns transfer framing for intercepted responses. Do not
-            // inject Content-Length or Connection headers here: Chromium can
-            // receive response headers while the body reader remains pending.
-            headers: {
-              'Cache-Control': 'no-store',
-            },
-            body: Buffer.from(body, 'utf8'),
-          });
-          console.log('[' + target.name + '] SSE fixture: response ' + streamRequestCount + ' fulfilled.');
-        } catch (routeError) {
-          console.error('[' + target.name + '] SSE fixture: response ' + streamRequestCount + ' failed to fulfill: ' + String(routeError?.message || routeError));
-          throw routeError;
-        }
+        // Let Chromium read the SSE body from a real HTTP response rather than
+        // a Playwright-intercepted synthetic response. The held first request
+        // above remains intercepted so Stop cancellation is still tested.
+        console.log('[' + target.name + '] SSE fixture: forwarding response ' + streamRequestCount + ' to the local streaming server.');
+        await route.continue({ url: streamFixtureUrl });
         return;
       }
       const callNumber = aiPayloads.length;
@@ -1717,6 +1739,8 @@ try {
     process.exit(1);
   } finally {
     if (closeTimer) clearTimeout(closeTimer);
+    streamFixtureServer.closeAllConnections?.();
+    await new Promise(resolve => streamFixtureServer.close(resolve));
   }
 }
 console.log('OVYX assistant workspace browser interaction tests passed.');
