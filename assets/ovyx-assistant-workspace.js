@@ -1919,37 +1919,103 @@
   }
 
   function createNativeWordStream(row) {
-    // Render each received SSE token immediately. A timer-paced word queue can
-    // be suspended in background/headless Chromium tabs, leaving a completed
-    // network stream with a permanently "Thinking…" transcript. Browser
-    // throttling must never prevent received answer text from reaching the UI.
+    let pending = '';
     let visible = '';
+    let timer = null;
     let closed = false;
+    let finishing = false;
+    let finishResolve = null;
+    const takePiece = force => {
+      const match = pending.match(/^\\s*\\S+\\s*/);
+      if (match) return match[0];
+      if (force || pending.length > 48) return pending;
+      return '';
+    };
+    const cleanup = () => document.removeEventListener('visibilitychange', flushWhenHidden);
+    const finishNow = () => {
+      if (timer) clearTimeout(timer);
+      timer = null;
+      if (closed) return;
+      visible += pending;
+      pending = '';
+      if (finishing) closed = true;
+      updateAssistantStreamRow(row, visible, !finishing);
+      if (finishing) {
+        row?.classList.remove('is-streaming', 'is-thinking');
+        cleanup();
+        if (finishResolve) {
+          finishResolve();
+          finishResolve = null;
+        }
+      }
+    };
+    const flushWhenHidden = () => {
+      // Keep the 25ms word-by-word effect in a visible tab. If the browser
+      // backgrounds/throttles this tab, flush received text immediately so a
+      // completed SSE stream can never remain stuck behind suspended timers.
+      if (document.visibilityState !== 'visible') finishNow();
+    };
+    const flushOne = () => {
+      if (closed || !pending) {
+        timer = null;
+        if (finishing && finishResolve) finishNow();
+        return;
+      }
+      const piece = takePiece(finishing);
+      if (!piece) {
+        timer = setTimeout(flushOne, 25);
+        return;
+      }
+      pending = pending.slice(piece.length);
+      visible += piece;
+      updateAssistantStreamRow(row, visible, true);
+      timer = setTimeout(flushOne, 25);
+    };
+    document.addEventListener('visibilitychange', flushWhenHidden);
     return {
       push(chunk) {
-        if (closed || !chunk) return;
-        visible += String(chunk);
-        updateAssistantStreamRow(row, visible, true);
+        if (closed || finishing || !chunk) return;
+        pending += String(chunk);
+        if (!timer) timer = setTimeout(flushOne, 25);
       },
       finish(finalText) {
         if (closed) return Promise.resolve();
-        if (typeof finalText === 'string') visible = finalText;
-        closed = true;
-        updateAssistantStreamRow(row, visible, false);
-        row?.classList.remove('is-streaming', 'is-thinking');
-        return Promise.resolve();
+        if (typeof finalText === 'string') {
+          if (finalText.startsWith(visible)) pending = finalText.slice(visible.length);
+          else { visible = ''; pending = finalText; }
+        }
+        finishing = true;
+        if (timer) clearTimeout(timer);
+        timer = null;
+        return new Promise(resolve => {
+          finishResolve = resolve;
+          timer = setTimeout(flushOne, pending ? 25 : 0);
+        });
       },
       cancel(finalText = '') {
         if (closed) return;
+        if (timer) clearTimeout(timer);
+        timer = null;
+        pending = '';
+        finishing = true;
         closed = true;
+        cleanup();
         const body = row?.querySelector('.ovyx-native-message-body');
-        const stoppedText = visible || String(finalText || 'Response stopped.');
-        row.dataset.ovyxNativeRawText = stoppedText;
-        if (visible) body?.querySelector('.ovyx-native-stream-cursor')?.remove();
-        else if (body) body.textContent = stoppedText;
+        if (visible) {
+          row.dataset.ovyxNativeRawText = visible;
+          body?.querySelector('.ovyx-native-stream-cursor')?.remove();
+        } else {
+          const stoppedText = String(finalText || 'Response stopped.');
+          row.dataset.ovyxNativeRawText = stoppedText;
+          if (body) body.textContent = stoppedText;
+        }
         row?.classList.remove('is-streaming', 'is-thinking');
+        if (finishResolve) {
+          finishResolve();
+          finishResolve = null;
+        }
       },
-      get text() { return visible; },
+      get text() { return visible + pending; },
     };
   }
 
