@@ -904,12 +904,13 @@ try {
           await route.fulfill({
             status: 200,
             contentType: 'text/event-stream; charset=utf-8',
+            // Playwright owns transfer framing for intercepted responses. Do not
+            // inject Content-Length or Connection headers here: Chromium can
+            // receive response headers while the body reader remains pending.
             headers: {
-              'Content-Length': String(Buffer.byteLength(body, 'utf8')),
               'Cache-Control': 'no-store',
-              'Connection': 'close',
             },
-            body,
+            body: Buffer.from(body, 'utf8'),
           });
           console.log('[' + target.name + '] SSE fixture: response ' + streamRequestCount + ' fulfilled.');
         } catch (routeError) {
