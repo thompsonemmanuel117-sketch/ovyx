@@ -1307,6 +1307,7 @@ try {
       throw error;
     }
     assert.equal(aiPayloads.at(-1)?.stream, true, '[' + target.name + '] native Assistant requests must opt into SSE streaming.');
+    const streamedAnswer = page.locator('#kernel-brain-bot-panel #bot-chat-history .ovyx-native-message.is-assistant').last();
     assert.equal(await streamedAnswer.locator('.ovyx-native-stream-cursor').count(), 0,
       '[' + target.name + '] completed assistant messages must remove the streaming cursor.');
     assert.equal(streamRequestCount, 2, '[' + target.name + '] a subsequent streamed request should complete after Stop.');
