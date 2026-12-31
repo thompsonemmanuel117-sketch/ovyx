@@ -94,7 +94,7 @@
       }
       function wrap(name,stage){
         var fn=W[name];if(typeof fn!=='function'||fn.__ovyxStageWrapped)return;
-        var wrapped=function(){if(this.pendingBuild){this.__ovyxActivityStage=stage;this.liveAiActive=true;this.renderThread?.();renderPresentation(this)}return fn.apply(this,arguments)};
+        var wrapped=function(){var wasPending=this.pendingBuild===true;if(wasPending){this.__ovyxActivityStage=stage;this.liveAiActive=true;this.renderThread?.();renderPresentation(this)}var result=fn.apply(this,arguments);if(wasPending&&this.pendingBuild){this.__ovyxActivityStage=stage;this.liveAiActive=true;this.renderThread?.();renderPresentation(this)}return result};
         wrapped.__ovyxStageWrapped=true;W[name]=wrapped;
       }
       wrap('createPlan','planning');wrap('callAI','generating');wrap('applyAIResult','applying');wrap('runTests','checking');
