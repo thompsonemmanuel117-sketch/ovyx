@@ -44,12 +44,26 @@ const streamFixtureServer = createServer((request, response) => {
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache, no-transform',
       'X-Accel-Buffering': 'no',
+      'Connection': 'keep-alive',
     });
-    response.write('event: connected\ndata: {"ts":1}\n\n');
-    response.write('event: start\ndata: {"mode":"workspace-assistant"}\n\n');
-    response.write('event: token\ndata: ' + JSON.stringify({ text: answer }) + '\n\n');
-    response.write('event: complete\ndata: ' + JSON.stringify(completed) + '\n\n');
-    response.end('event: done\ndata: {"ts":2}\n\n');
+    response.flushHeaders();
+    // Send distinct SSE frames over the real socket so the browser exercises
+    // incremental ReadableStream delivery rather than one coalesced packet.
+    const frames = [
+      'event: connected\\ndata: {"ts":1}\\n\\n',
+      'event: start\\ndata: {"mode":"workspace-assistant"}\\n\\n',
+      'event: token\\ndata: ' + JSON.stringify({ text: answer }) + '\\n\\n',
+      'event: complete\\ndata: ' + JSON.stringify(completed) + '\\n\\n',
+      'event: done\\ndata: {"ts":2}\\n\\n',
+    ];
+    let frameIndex = 0;
+    const writeNextFrame = () => {
+      if (response.destroyed || response.writableEnded) return;
+      if (frameIndex >= frames.length) { response.end(); return; }
+      response.write(frames[frameIndex++]);
+      setTimeout(writeNextFrame, 10);
+    };
+    writeNextFrame();
   });
 });
 await new Promise((resolve, reject) => {
