@@ -144,6 +144,15 @@ try {
     // Verify the real apply and local-check wrappers publish their current stage.
     await page.evaluate(() => {
       const W = window.WebStudio;
+      const K = window.KernelState;
+      // The route shell can clear the active project after the earlier request
+      // lifecycle exercise. Restore the disposable fixture before applying the
+      // result so this tests a real editing session, not the no-project state.
+      if (!K.activeProject && window.__ovyxResponsePresentationProject) {
+        K.activeProject = window.__ovyxResponsePresentationProject;
+      }
+      W.graph = null;
+      W.ensureProjectGraph();
       W.pendingBuild = true;
       W.liveAiActive = false;
       W.applyAIResult({ files: { 'index.html': '<!doctype html><html><body><main>OVYX test page</main></body></html>' } });
