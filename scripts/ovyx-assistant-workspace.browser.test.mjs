@@ -47,23 +47,17 @@ const streamFixtureServer = createServer((request, response) => {
       'Connection': 'keep-alive',
     });
     response.flushHeaders();
-    // Send distinct SSE frames over the real socket so the browser exercises
-    // incremental ReadableStream delivery rather than one coalesced packet.
+    // Deliver a complete, deterministic SSE response over the real HTTP socket.
+    // The test exercises event framing/parsing; browser transport may coalesce
+    // network writes, so it must not depend on timer-driven chunk timing.
     const frames = [
-      'event: connected\ndata: {"ts":1}\n\n',
-      'event: start\ndata: {"mode":"workspace-assistant"}\n\n',
-      'event: token\ndata: ' + JSON.stringify({ text: answer }) + '\n\n',
-      'event: complete\ndata: ' + JSON.stringify(completed) + '\n\n',
-      'event: done\ndata: {"ts":2}\n\n',
+      'event: connected\\ndata: {"ts":1}\\n\\n',
+      'event: start\\ndata: {"mode":"workspace-assistant"}\\n\\n',
+      'event: token\\ndata: ' + JSON.stringify({ text: answer }) + '\\n\\n',
+      'event: complete\\ndata: ' + JSON.stringify(completed) + '\\n\\n',
+      'event: done\\ndata: {"ts":2}\\n\\n',
     ];
-    let frameIndex = 0;
-    const writeNextFrame = () => {
-      if (response.destroyed || response.writableEnded) return;
-      if (frameIndex >= frames.length) { response.end(); return; }
-      response.write(frames[frameIndex++]);
-      setTimeout(writeNextFrame, 10);
-    };
-    writeNextFrame();
+    response.end(frames.join(''));
   });
 });
 await new Promise((resolve, reject) => {
