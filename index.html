@@ -5296,6 +5296,10 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     const b=e.target.closest('.ovyx-toggle');if(!b)return;
     const map={'set-autosave':'autosave','set-confirm-delete':'confirmDelete','set-notify-build':'notifyBuild','set-notify-fail':'notifyFail','set-notify-usage':'notifyUsage','set-inspector':'inspector','set-live-preview':'livePreview','set-ai-safe':'aiSafe'};
     const k=map[b.id];if(!k)return;
+    // The Settings reliability runtime owns these persisted controls in capture
+    // phase. Do not run this legacy bubble handler as a second toggle; double
+    // handling can immediately reverse the saved value and desync the UI.
+    if(window.OVYXSettingsIntegrity&&typeof window.OVYXSettingsIntegrity.save==='function')return;
     const st=loadToggles();st[k]=!st[k];saveToggles(st);b.setAttribute('aria-checked',String(st[k]));
     toast(`${b.getAttribute('aria-label')||k}: ${st[k]?'ON':'OFF'}.`,'success');
   });

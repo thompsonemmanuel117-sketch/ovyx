@@ -61,7 +61,10 @@
     // chat redesign. Keep the underlying result metadata and verification logic.
     root.querySelectorAll('[data-ovyx-result-card],.ovyx-ws-error-card,.ovyx-ws-completion').forEach(function(n){n.remove()});
     var activity=root.querySelector('[data-ovyx-activity]');
-    if(W.liveAiActive){
+    // Keep the lifecycle indicator attached while a build operation owns the pending state.
+    // Some callAI implementations clear liveAiActive during their synchronous setup;
+    // pendingBuild + a known stage is still authoritative until the operation settles.
+    if(W.liveAiActive||(W.pendingBuild===true&&Boolean(W.__ovyxActivityStage))){
       if(!activity){activity=document.createElement('div');activity.className='ovyx-ws-live-agent ovyx-ws-activity';activity.dataset.ovyxActivity='1';activity.setAttribute('role','status');activity.setAttribute('aria-live','polite');root.append(activity)}
       activity.textContent=STAGES[W.__ovyxActivityStage]||'OVYX is working';
     }else if(activity)activity.remove();
@@ -94,7 +97,7 @@
       }
       function wrap(name,stage){
         var fn=W[name];if(typeof fn!=='function'||fn.__ovyxStageWrapped)return;
-        var wrapped=function(){if(this.pendingBuild){this.__ovyxActivityStage=stage;this.liveAiActive=true;this.renderThread?.()}return fn.apply(this,arguments)};
+        var wrapped=function(){if(this.pendingBuild){this.__ovyxActivityStage=stage;this.liveAiActive=true;this.renderThread?.();renderPresentation(this)}return fn.apply(this,arguments)};
         wrapped.__ovyxStageWrapped=true;W[name]=wrapped;
       }
       wrap('createPlan','planning');wrap('callAI','generating');wrap('applyAIResult','applying');wrap('runTests','checking');
