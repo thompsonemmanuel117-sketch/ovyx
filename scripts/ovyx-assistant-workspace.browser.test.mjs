@@ -50,11 +50,11 @@ const streamFixtureServer = createServer((request, response) => {
     // Send distinct SSE frames over the real socket so the browser exercises
     // incremental ReadableStream delivery rather than one coalesced packet.
     const frames = [
-      'event: connected\\ndata: {"ts":1}\\n\\n',
-      'event: start\\ndata: {"mode":"workspace-assistant"}\\n\\n',
-      'event: token\\ndata: ' + JSON.stringify({ text: answer }) + '\\n\\n',
-      'event: complete\\ndata: ' + JSON.stringify(completed) + '\\n\\n',
-      'event: done\\ndata: {"ts":2}\\n\\n',
+      'event: connected\ndata: {"ts":1}\n\n',
+      'event: start\ndata: {"mode":"workspace-assistant"}\n\n',
+      'event: token\ndata: ' + JSON.stringify({ text: answer }) + '\n\n',
+      'event: complete\ndata: ' + JSON.stringify(completed) + '\n\n',
+      'event: done\ndata: {"ts":2}\n\n',
     ];
     let frameIndex = 0;
     const writeNextFrame = () => {
