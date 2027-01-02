@@ -72,6 +72,8 @@ const source = fs.readFileSync(new URL('../assets/ovyx-studio-trace.js', import.
 vm.runInNewContext(source, { window, document, URL, Date, JSON, String, Number, Math, Promise });
 
 assert.equal(typeof window.__OVYX_STUDIO_TRACE__.getState, 'function');
+assert.match(source,/display:none!important/,
+  'The internal build trace must remain available to runtime diagnostics without appearing in the customer UI.');
 await window.fetch('/api/ai/gateway', {
   method: 'POST',
   body: JSON.stringify({ mode: 'assistant', prompt: 'Hello' }),

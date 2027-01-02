@@ -18,6 +18,7 @@
   let ui = null;
 
   const css = [
+    '#ovyx-studio-trace{display:none!important}',
     '#ovyx-studio-trace{position:fixed;right:18px;bottom:18px;z-index:2147483500;font:13px/1.45 Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#f4f4f5}',
     '#ovyx-studio-trace *{box-sizing:border-box}',
     '#ovyx-studio-trace .ost-toggle{display:flex;align-items:center;gap:9px;border:1px solid rgba(232,182,79,.42);border-radius:999px;padding:10px 14px;background:rgba(13,15,19,.97);color:#f7dfa0;box-shadow:0 12px 40px rgba(0,0,0,.35);cursor:pointer;font:inherit;font-weight:750}',

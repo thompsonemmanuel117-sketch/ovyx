@@ -239,6 +239,9 @@ export async function generateOvyxNativeAI(env, {
   mode = 'balanced',
   authUser = null,
   cloudflareInference = runCloudflareFreeInference,
+  stream = false,
+  onToken = null,
+  signal = null,
 } = {}) {
   const secureEnv = withCloudflareAIOnly(env);
   const normalizedMessages = normalizeOvyxNativeMessages(messages, prompt);
@@ -313,6 +316,9 @@ export async function generateOvyxNativeAI(env, {
       authUser,
       messages: [{ role: 'system', content: systemText }, ...normalizedMessages],
       maxTokens,
+      stream: stream === true,
+      onToken: typeof onToken === 'function' ? onToken : null,
+      signal: signal || null,
     });
     output = guarded?.text || '';
     rawUsage = guarded?.result?.usage || guarded?.result?.result?.usage || null;
