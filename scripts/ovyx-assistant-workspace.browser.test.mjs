@@ -29,10 +29,11 @@ const streamFixtureServer = createServer((request, response) => {
     response.end('Not found');
     return;
   }
-  // Attach body listeners before switching the request into flowing mode.
-  // This guarantees the end event is observed even when Chromium has already
-  // delivered the small JSON body by the time the fixture callback runs.
-  request.on('end', () => {
+  // The request body is irrelevant to this deterministic SSE fixture.
+  // Drain it and begin the response immediately; waiting for request "end"
+  // can leave the browser fetch pending when the intercepted request is
+  // continued to this separate local socket.
+  request.resume();
     const answer = 'The Assistant is streaming live.';
     const completed = {
       ok: true, text: answer, message: answer, answer,
@@ -65,9 +66,7 @@ const streamFixtureServer = createServer((request, response) => {
       response.write(frames[frameIndex++]);
       setTimeout(writeNextFrame, 10);
     };
-    writeNextFrame();
-  });
-  request.resume();
+  writeNextFrame();
 });
 await new Promise((resolve, reject) => {
   streamFixtureServer.once('error', reject);
