@@ -951,11 +951,33 @@ try {
           finally { streamHoldSettled = true; }
           return;
         }
-        // Send the intercepted follow-up request to the real loopback SSE fixture.
-        // A real HTTP socket lets Chromium's native fetch reader consume the
-        // event stream; route.fulfill() left this response pending in CI.
-        console.log('[' + target.name + '] SSE fixture: forwarding response ' + streamRequestCount + '.');
-        await route.continue({ url: streamFixtureUrl });
+        // Keep the SSE response on the same origin as the Pages app.
+        // Redirecting this browser fetch to a second loopback origin can stall
+        // Chromium's response reader during private-network/CORS negotiation.
+        // The complete deterministic event stream still exercises the native
+        // fetch ReadableStream and SSE parser without cross-origin transport.
+        const answer = 'The Assistant is streaming live.';
+        const completed = {
+          ok: true, text: answer, message: answer, answer,
+          actions: [], plan: [], provider: 'ovyx-native', routedProvider: 'cloudflare-workers-ai',
+          personalConnectionUsed: false, model: 'test-cloudflare-model', mode: 'balanced',
+          usage: { prompt_tokens: 12, completion_tokens: 8, total_tokens: 20 },
+          quota: { mode: 'test' }, conversationId: 'assistant-stream-test', native: true,
+          history: { saved: true },
+        };
+        const frames = [
+          'event: connected\\ndata: {"ts":1}\\n\\n',
+          'event: start\\ndata: {"mode":"workspace-assistant"}\\n\\n',
+          'event: token\\ndata: ' + JSON.stringify({ text: answer }) + '\\n\\n',
+          'event: complete\\ndata: ' + JSON.stringify(completed) + '\\n\\n',
+          'event: done\\ndata: {"ts":2}\\n\\n',
+        ];
+        await route.fulfill({
+          status: 200,
+          contentType: 'text/event-stream; charset=utf-8',
+          headers: { 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' },
+          body: frames.join(''),
+        });
         return;
       }
       const callNumber = aiPayloads.length;
