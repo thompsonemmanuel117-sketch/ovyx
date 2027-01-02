@@ -243,7 +243,7 @@ try {
     // Confirm formatted code remains safe and useful in the real message DOM.
     await page.evaluate(() => {
       const W = window.WebStudio;
-      W.appendMessage('agent', '## Safe response\\n\\n```js\\nconst ready = true;\\n```\\n\\n<img src=x onerror=alert(1)>');
+      W.appendMessage('agent', '## Safe response\n\n```js\nconst ready = true;\n```\n\n<img src=x onerror=alert(1)>');
       // Flush the public renderer before observing the newly appended row.
       W.renderThread();
     });
