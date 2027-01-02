@@ -249,7 +249,10 @@ try {
     });
     const lastMessage = page.locator('#ws-agent-thread .ovyx-ws-msg.agent').last();
     await page.waitForFunction(() => {
-      const row = document.querySelector('#ws-agent-thread .ovyx-ws-msg.agent:last-of-type');
+      // Activity/status elements may follow the newest message in the thread,
+      // so :last-of-type is not a reliable way to select the last agent message.
+      const rows = document.querySelectorAll('#ws-agent-thread .ovyx-ws-msg.agent');
+      const row = rows[rows.length - 1];
       return !!row?.querySelector('.ovyx-ws-code-card pre') &&
         row.querySelector('[data-ws-message-body]')?.textContent.includes('Safe response');
     }, null, { polling: 100, timeout: 10000 });
