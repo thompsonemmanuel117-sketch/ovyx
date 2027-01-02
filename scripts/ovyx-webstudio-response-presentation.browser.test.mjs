@@ -260,7 +260,7 @@ try {
       '[' + target.name + '] formatted code must remain present in the visible code block.');
     assert.equal(await lastMessage.locator('img').count(), 0,
       '[' + target.name + '] model-provided HTML must remain text, never become an executable DOM node.');
-    assert.match(await lastMessage.innerText(), /<img src=x onerror=alert\\(1\\)>/);
+    assert.match(await lastMessage.innerText(), /<img src=x onerror=alert\(1\)>/);
 
     // Exercise Ask-mode incremental rendering without making a live AI request.
     await page.evaluate(() => {
