@@ -242,15 +242,22 @@ try {
 
     // Confirm formatted code remains safe and useful in the real message DOM.
     await page.evaluate(() => {
-      window.WebStudio.appendMessage('agent', '## Safe response\n\n```js\nconst ready = true;\n```\n\n<img src=x onerror=alert(1)>');
+      const W = window.WebStudio;
+      W.appendMessage('agent', '## Safe response\\n\\n```js\\nconst ready = true;\\n```\\n\\n<img src=x onerror=alert(1)>');
+      // Flush the public renderer before observing the newly appended row.
+      W.renderThread();
     });
     const lastMessage = page.locator('#ws-agent-thread .ovyx-ws-msg.agent').last();
-    await lastMessage.locator('.ovyx-ws-code-card').waitFor({ state: 'visible', timeout: 10000 });
+    await page.waitForFunction(() => {
+      const row = document.querySelector('#ws-agent-thread .ovyx-ws-msg.agent:last-of-type');
+      return !!row?.querySelector('.ovyx-ws-code-card pre') &&
+        row.querySelector('[data-ws-message-body]')?.textContent.includes('Safe response');
+    }, null, { polling: 100, timeout: 10000 });
     assert.equal(await lastMessage.locator('.ovyx-ws-code-card pre').evaluate(node => node.textContent.trim()), 'const ready = true;',
       '[' + target.name + '] formatted code must remain present in the visible code block.');
     assert.equal(await lastMessage.locator('img').count(), 0,
       '[' + target.name + '] model-provided HTML must remain text, never become an executable DOM node.');
-    assert.match(await lastMessage.innerText(), /<img src=x onerror=alert\(1\)>/);
+    assert.match(await lastMessage.innerText(), /<img src=x onerror=alert\\(1\\)>/);
 
     // Exercise Ask-mode incremental rendering without making a live AI request.
     await page.evaluate(() => {
