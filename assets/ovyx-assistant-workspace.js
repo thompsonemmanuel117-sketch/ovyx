@@ -1973,13 +1973,16 @@
           if (finalText.startsWith(visible)) pending = finalText.slice(visible.length);
           else { visible = ''; pending = finalText; }
         }
+        // Tokens are rendered progressively while the response is arriving.
+        // Once the server has sent its complete event, drain the final buffered
+        // text synchronously instead of waiting for another throttled timer tick.
+        // This guarantees send() can release its request lock even in a
+        // backgrounded or heavily loaded browser tab.
         finishing = true;
         if (timer) clearTimeout(timer);
         timer = null;
-        return new Promise(resolve => {
-          finishResolve = resolve;
-          timer = setTimeout(flushOne, pending ? 25 : 0);
-        });
+        finishNow();
+        return Promise.resolve();
       },
       cancel(finalText = '') {
         if (closed) return;
