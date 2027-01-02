@@ -32,7 +32,7 @@ try {
       // Navigate through the same public shell entry point used by the app.
       // The lower-level route authority can update the route model without
       // completing the mobile shell's active-view/layout transition.
-      const navigate = window.switchView || window.Router?.go;
+      const navigate = window.Router?.go || window.switchView;
       if (typeof navigate === 'function') navigate('webstudio');
       else {
         const route = window.OVYXRouteAuthority?.go;
