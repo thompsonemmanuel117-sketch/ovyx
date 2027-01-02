@@ -12,7 +12,14 @@ if (!baseURL) throw new Error('OVYX_E2E_BASE_URL must point to the local or depl
 // route.fulfill() can expose event-stream headers while Chromium's ReadableStream
 // remains pending, which does not exercise the application's real stream reader.
 const streamFixtureServer = createServer((request, response) => {
-  response.setHeader('Access-Control-Allow-Origin', '*');
+  // The fixture is reached through a cross-origin loopback redirect from
+  // the Pages test origin. Echo the requesting origin and explicitly permit
+  // credentialed/private-network preflights so Chromium can expose the SSE
+  // response body to the native fetch reader.
+  const requestOrigin = String(request.headers.origin || '');
+  response.setHeader('Access-Control-Allow-Origin', requestOrigin || '*');
+  response.setHeader('Access-Control-Allow-Credentials', 'true');
+  response.setHeader('Access-Control-Allow-Private-Network', 'true');
   response.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   response.setHeader(
     'Access-Control-Allow-Headers',
